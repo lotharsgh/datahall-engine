@@ -1,4 +1,17 @@
-import math
+import ast, math
+
+FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   # allowed names
+
+def names_in(formula):
+    """Variable names a formula uses, read from its syntax tree."""
+    tree = ast.parse(formula, mode="eval")
+    return [n.id for n in ast.walk(tree)
+            if isinstance(n, ast.Name) and n.id not in FUNCS]
+
+def evaluate(formula, inputs):
+    return eval(formula, {"__builtins__": {}, **FUNCS}, inputs)
+
+
 
 class Node:
     def __init__(self, name, func=None, deps=(), value=None,
@@ -48,7 +61,7 @@ class Graph:
             path = self.in_progress[start:] + [name]       # just the loop part
 
 ##            self.in_progress.clear()
-            raise ValueError(f"\nDependency cycle: {' -> '.join(path)}")
+            raise ValueError(f"Dependency cycle: {' -> '.join(path)}")
 
         n = self.nodes[name]
 
@@ -137,4 +150,3 @@ print(g.get("hall_area_m2"))
 print(g.explain("floor_load_kpa"))
 print()
 print(g.explain("facility_kw"))
-
