@@ -1,29 +1,33 @@
-import ast, math
+import math
+import ast
 
-FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   # allowed names
+FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
 
 def names_in(formula):
-    """Variable names a formula uses, read from its syntax tree."""
+    """Node names a formula uses, read from its syntax tree (no duplicates)."""
+   
     tree = ast.parse(formula, mode="eval")
-    return [n.id for n in ast.walk(tree)
-            if isinstance(n, ast.Name) and n.id not in FUNCS]
+    nodes = [n for n in ast.walk(tree)
+                     if isinstance(n, ast.Name) and n.id not in FUNCS]
+
+    names = [n.id for n in sorted(nodes, key=lambda n: n.col_offset)]
+
+    return list(dict.fromkeys(names))          # dedupe, keep order
 
 def evaluate(formula, inputs):
+    """Run a formula with its inputs bound by name. Formulas are our own code, not user input."""
+    
     return eval(formula, {"__builtins__": {}, **FUNCS}, inputs)
 
 
-
 class Node:
-    def __init__(self, name, func=None, deps=(), value=None,
-                          formula="", units="", assumption="", source=""):
+    def __init__(self, name, formula="", value=None,
+                          units="", assumption="", source=""):
         self.name = name
-        self.func = func            # the calculation (None for inputs)
-        self.deps = list(deps)      # names of nodes this one needs
-        self.value = value
-        self.dirty = func is not None   # calculated nodes start "stale"
-	
-        #auditing
         self.formula = formula
+        self.deps = names_in(formula) if formula else []   # derived, not listed
+        self.value = value
+        self.dirty = bool(formula)
         self.units = units
         self.assumption = assumption
         self.source = source			# where the rule /number came from
@@ -35,8 +39,8 @@ class Graph:
         self.nodes = {}
         self.in_progress = []
 
-    def add(self, name, func=None, deps=(), value=None, **info):
-        self.nodes[name] = Node(name, func, deps, value, **info)
+    def add(self, name,formula="", value=None, **info):
+        self.nodes[name] = Node(name, formula, value, **info)
 
     def dependents(self, name):
         """Nodes that list `name` as a dependency (the arrows out of it)."""
@@ -69,9 +73,8 @@ class Graph:
 
         try:
             if n.dirty:
-              args = [self.get(d) for d in n.deps]   # recursion = dependency order
-              n.inputs = dict(zip(n.deps, args))
-              n.value = n.func(*args)
+              n.inputs = {d: self.get(d) for d in n.deps}   	# recursion = dependency order
+              n.value = evaluate(n.formula, n.inputs)
               n.dirty = False
               print(f"  recomputed {name} = {n.value}")
          
@@ -82,10 +85,11 @@ class Graph:
 
     def explain(self, name):
         """A readable record of how a node got its value."""
+        
         n = self.nodes[name]
         value = self.get(name)                       # make sure it's up to date
         lines = [f"{name} = {value} {n.units}"]
-        if n.func is None:
+        if not n.formula:
             lines.append("  (input)")
         else:
             lines.append(f"  formula:    {n.formula}")
@@ -104,33 +108,32 @@ class Graph:
 g = Graph()
 g.add("it_load_kw", value=10_000, units="kW", source="project requirement")
 g.add("density_kw", value=40, units="kW/rack", source="project requirement")
-g.add("pue", value=1.3, units="", assumption="design PUE",
-      source="TBD: OCP Open Data Center Spec")
+g.add("pue", value=1.3, assumption="design PUE", source="TBD: OCP Open Data Center Spec")
 g.add("rack_weight_kg", value=1200, units="kg", assumption="loaded rack weight",
       source="TBD: OCP Open Data Center Spec")
 
-g.add("racks", lambda load, d: math.ceil(load / d), ["it_load_kw", "density_kw"],
-      formula="ceil(it_load_kw / density_kw)", units="racks")
-g.add("hall_area_m2", lambda r: r * 3.0, ["racks"],
-      formula="racks * 3.0", units="m²",
+g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
+g.add("hall_area_m2",   "racks * 3.0", units="m²",
       assumption="3.0 m² per rack including aisles (illustrative)")
-g.add("facility_kw", lambda load, p: load * p, ["it_load_kw", "pue"],
-      formula="it_load_kw * pue", units="kW")
-g.add("floor_load_kpa", lambda r, w, a: r * w * 9.81 / 1000 / a,
-      ["racks", "rack_weight_kg", "hall_area_m2"],
-      formula="racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
+g.add("facility_kw",    "it_load_kw * pue", units="kW")
+g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
       assumption="weight spread evenly over the hall floor")
+
+
+# cycle test
+g.add("a", "b + 1")
+g.add("b", "a + 1")
 
 
 print("First run:")
 g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
 
-print("\nChange density 40 -> 80 kW/rack:")
+print("Change density 40 -> 80 kW/rack:")
 g.set("density_kw", 80)
 g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
 
-g.add("a", lambda b: b + 1, ["b"])
-g.add("b", lambda a: a + 1, ["a"])
+#g.add("a", lambda b: b + 1, ["b"])
+#g.add("b", lambda a: a + 1, ["a"])
 
 try:
   g.get("a")
