@@ -69,6 +69,10 @@ class Graph:
 
         n = self.nodes[name]
 
+        for d in n.deps:
+            if d not in self.nodes:
+                raise ValueError(f"'{name}' uses unknown node '{d}' in formula: {n.formula}")
+
         self.in_progress.append(name)
 
         try:
@@ -153,3 +157,11 @@ print(g.get("hall_area_m2"))
 print(g.explain("floor_load_kpa"))
 print()
 print(g.explain("facility_kw"))
+
+g.add("oops", "racks * rack_wieght_kg")
+try:
+	g.get("oops")
+except ValueError as e:
+	print(f"Caught: {e}")
+
+		
