@@ -187,47 +187,51 @@ class Graph:
         print(f"wrote {path}")
 
 
+def build_graph():
+    """The data hall design: inputs, criteria and calculations."""
+    
+    g = Graph()
 
-g = Graph()
+    g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
+                 source="Rule of thumb (illustrative)")
+    g.add("g", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
 
-g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
-             source="Rule of thumb (illustrative)")
-g.add("g", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
+    g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
+    g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
+    g.add("pue", value=1.3, assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
+          source="TBD: OCP Open Data Center Spec")
 
-g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
-g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
-g.add("pue", value=1.3, assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
-g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
-      source="TBD: OCP Open Data Center Spec")
-
-g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
-g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
-g.add("facility_kw",    "it_load_kw * pue", units="kW")
-g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
-      assumption="weight spread evenly over the hall floor")
-
-
-print("First run:")
-g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-
-print("Change density 40 -> 80 kW/rack:")
-g.set("density_kw", 80)
-g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
+    g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
+    g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
+    g.add("facility_kw",    "it_load_kw * pue", units="kW")
+    g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
+          assumption="weight spread evenly over the hall floor")
 
 
-g.set("density_kw", 0)
-try:
-    g.get("hall_area_m2")
-except ZeroDivisionError:
-    print("caught divide by zero")
 
-g.set("density_kw", 40)
-print(g.get("hall_area_m2"))
-
-print(g.explain("floor_load_kpa"))
-print()
-print(g.explain("facility_kw"))
-
-g.report("calc_report.md")
+if __name__ = "__main__"
+    print("First run:")
+    g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
+    
+    print("Change density 40 -> 80 kW/rack:")
+    g.set("density_kw", 80)
+    g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
+    
+    
+    g.set("density_kw", 0)
+    try:
+        g.get("hall_area_m2")
+    except ZeroDivisionError:
+        print("caught divide by zero")
+    
+    g.set("density_kw", 40)
+    print(g.get("hall_area_m2"))
+    
+    print(g.explain("floor_load_kpa"))
+    print()
+    print(g.explain("facility_kw"))
+    
+    g.report("calc_report.md")
 
 		
