@@ -25,10 +25,10 @@ def fmt(x):
 
 def names_in(formula):
     """Node names a formula uses, read from its syntax tree (no duplicates)."""
-   
+
     tree = ast.parse(formula, mode="eval")
     nodes = [n for n in ast.walk(tree)
-                     if isinstance(n, ast.Name) and n.id not in FUNCS]
+                if isinstance(n, ast.Name) and n.id not in FUNCS]
 
     names = [n.id for n in sorted(nodes, key=lambda n: n.col_offset)]
 
@@ -36,13 +36,13 @@ def names_in(formula):
 
 def evaluate(formula, inputs):
     """Run a formula with its inputs bound by name. Formulas are our own code, not user input."""
-    
+
     return eval(formula, {"__builtins__": {}, **FUNCS}, inputs)
 
 
 class Node:
     def __init__(self, name, formula="", value=None,
-                          units="", assumption="", category="", source=""):
+                    units="", assumption="", category="", source=""):
         self.name = name
         self.formula = formula
         self.deps = names_in(formula) if formula else []   # derived, not listed
@@ -53,7 +53,7 @@ class Node:
         self.category = category
         self.source = source			# where the rule /number came from
         self.inputs = {}				# dep name > the value used in the last computation
-        
+
 
 class Graph:
     def __init__(self):
@@ -98,11 +98,11 @@ class Graph:
 
         try:
             if n.dirty:
-              n.inputs = {d: self.get(d) for d in n.deps}   	# recursion = dependency order
-              n.value = evaluate(n.formula, n.inputs)
-              n.dirty = False
-              print(f"  recomputed {name} = {n.value}")
-         
+                n.inputs = {d: self.get(d) for d in n.deps}   	# recursion = dependency order
+                n.value = evaluate(n.formula, n.inputs)
+                n.dirty = False
+                print(f"  recomputed {name} = {n.value}")
+
         finally:
             self.in_progress.remove(name)
 
@@ -110,7 +110,7 @@ class Graph:
 
     def explain(self, name):
         """A readable record of how a node got its value."""
-        
+
         n = self.nodes[name]
         value = self.get(name)                       # make sure it's up to date
         lines = [f"{name} = {value} {n.units}"]
@@ -121,12 +121,12 @@ class Graph:
             ins = ", ".join(f"{k} = {v} {self.nodes[k].units}"
                             for k, v in n.inputs.items())
             lines.append(f"  inputs:     {ins}")
-        
+
         if n.assumption:
             lines.append(f"  assumption: {n.assumption}")
         if n.source:
             lines.append(f"  source:     {n.source}")
-        
+
         return "\n".join(lines)
 
 
@@ -156,20 +156,20 @@ class Graph:
         calcs  = [self.nodes[n] for n in names if self.nodes[n].formula]
 
         lines = [f"# {title}", "",
-                 f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
+                    f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
         lines += ["## Inputs", "",
-                  "| Name | Value | Units | Assumption | Category | Source |",
-                  "| --- | --- | --- | --- | --- | --- |"]
+                    "| Name | Value | Units | Assumption | Category | Source |",
+                    "| --- | --- | --- | --- | --- | --- |"]
         for n in inputs:
             lines.append(f"| `{n.name}` | {fmt(n.value)} | {n.units} "
-                         f"| {n.assumption} | {n.category} | {n.source} |")
+                        f"| {n.assumption} | {n.category} | {n.source} |")
         lines.append("")
 
         lines += ["## Calculations", ""]
         for i, n in enumerate(calcs, 1):
             value = self.get(n.name)
             lines += [f"### {i}. `{n.name}` = {fmt(value)} {n.units}", "",
-                      f"- **Formula:** `{n.formula}`"]
+                        f"- **Formula:** `{n.formula}`"]
             ins = ", ".join(f"`{k}` = {fmt(v)} {self.nodes[k].units}".rstrip()
                             for k, v in n.inputs.items())
             lines.append(f"- **Inputs:** {ins}")
@@ -189,49 +189,52 @@ class Graph:
 
 def build_graph():
     """The data hall design: inputs, criteria and calculations."""
-    
+
     g = Graph()
 
     g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
-                 source="Rule of thumb (illustrative)")
+            source="Rule of thumb (illustrative)")
     g.add("g", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
 
     g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
     g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
     g.add("pue", value=1.3, assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
     g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
-          source="TBD: OCP Open Data Center Spec")
+            source="TBD: OCP Open Data Center Spec")
 
     g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
     g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
     g.add("facility_kw",    "it_load_kw * pue", units="kW")
     g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
-          assumption="weight spread evenly over the hall floor")
+            assumption="weight spread evenly over the hall floor")
+
+    return g
 
 
 
-if __name__ = "__main__"
+if __name__ == "__main__":
+
+    g = build_graph()
+
     print("First run:")
     g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-    
+
     print("Change density 40 -> 80 kW/rack:")
     g.set("density_kw", 80)
     g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-    
-    
+
+
     g.set("density_kw", 0)
     try:
         g.get("hall_area_m2")
     except ZeroDivisionError:
         print("caught divide by zero")
-    
+
     g.set("density_kw", 40)
     print(g.get("hall_area_m2"))
-    
+
     print(g.explain("floor_load_kpa"))
     print()
     print(g.explain("facility_kw"))
-    
-    g.report("calc_report.md")
 
-		
+    g.report("calc_report.md")
