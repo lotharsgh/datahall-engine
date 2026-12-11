@@ -1,7 +1,27 @@
 import math
 import ast
 
-FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
+
+###FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
+FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt}   	# names formulas may use
+
+CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2}
+
+
+def fmt(x):
+    """Format numbers for the report: thousands separators, no trailing zeros."""
+
+    if isinstance(x, bool):
+        return str(x)
+
+    if isinstance(x, int):
+        return f"{x:,}"
+
+    if isinstance(x, float):
+        return f"{x:,.3f}".rstrip("0").rstrip(".")
+
+    return str(x)
+
 
 def names_in(formula):
     """Node names a formula uses, read from its syntax tree (no duplicates)."""
@@ -22,7 +42,7 @@ def evaluate(formula, inputs):
 
 class Node:
     def __init__(self, name, formula="", value=None,
-                          units="", assumption="", source=""):
+                          units="", assumption="", category="", source=""):
         self.name = name
         self.formula = formula
         self.deps = names_in(formula) if formula else []   # derived, not listed
@@ -30,6 +50,7 @@ class Node:
         self.dirty = bool(formula)
         self.units = units
         self.assumption = assumption
+        self.category = category
         self.source = source			# where the rule /number came from
         self.inputs = {}				# dep name > the value used in the last computation
         
@@ -109,24 +130,81 @@ class Graph:
         return "\n".join(lines)
 
 
+    def order(self):
+        """All node names, each after everything it depends on."""
+        seen, result = set(), []
+        def visit(name):
+            if name in seen:
+                return
+            seen.add(name)
+            for d in self.nodes[name].deps:
+                visit(d)
+            result.append(name)        # added only after all its deps
+        for name in self.nodes:
+            visit(name)
+        return result
+
+
+    def report(self, path, title="Data hall calculation report"):
+        """Write every input and calculation, in dependency order, to a Markdown file."""
+        from datetime import date
+        names = self.order()
+
+        inputs = [self.nodes[n] for n in names if not self.nodes[n].formula]
+        inputs.sort(key=lambda n: (CATEGORY_ORDER.get(n.category, 99), n.name))
+
+        calcs  = [self.nodes[n] for n in names if self.nodes[n].formula]
+
+        lines = [f"# {title}", "",
+                 f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
+        lines += ["## Inputs", "",
+                  "| Name | Value | Units | Assumption | Category | Source |",
+                  "| --- | --- | --- | --- | --- | --- |"]
+        for n in inputs:
+            lines.append(f"| `{n.name}` | {fmt(n.value)} | {n.units} "
+                         f"| {n.assumption} | {n.category} | {n.source} |")
+        lines.append("")
+
+        lines += ["## Calculations", ""]
+        for i, n in enumerate(calcs, 1):
+            value = self.get(n.name)
+            lines += [f"### {i}. `{n.name}` = {fmt(value)} {n.units}", "",
+                      f"- **Formula:** `{n.formula}`"]
+            ins = ", ".join(f"`{k}` = {fmt(v)} {self.nodes[k].units}".rstrip()
+                            for k, v in n.inputs.items())
+            lines.append(f"- **Inputs:** {ins}")
+            if n.assumption:
+                lines.append(f"- **Assumption:** {n.assumption}")
+            if n.category:
+                lines.append(f"- **Category:** {n.category}")
+            if n.source:
+                lines.append(f"- **Source:** {n.source}")
+            lines.append("")
+
+
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines))
+        print(f"wrote {path}")
+
+
+
 g = Graph()
-g.add("it_load_kw", value=10_000, units="kW", source="project requirement")
-g.add("density_kw", value=40, units="kW/rack", source="project requirement")
-g.add("pue", value=1.3, assumption="design PUE", source="TBD: OCP Open Data Center Spec")
-g.add("rack_weight_kg", value=1200, units="kg", assumption="loaded rack weight",
+
+g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
+             source="Rule of thumb (illustrative)")
+g.add("g", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
+
+g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
+g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
+g.add("pue", value=1.3, assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
+g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
       source="TBD: OCP Open Data Center Spec")
 
 g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
-g.add("hall_area_m2",   "racks * 3.0", units="m²",
-      assumption="3.0 m² per rack including aisles (illustrative)")
+g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
 g.add("facility_kw",    "it_load_kw * pue", units="kW")
 g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
       assumption="weight spread evenly over the hall floor")
-
-
-# cycle test
-g.add("a", "b + 1")
-g.add("b", "a + 1")
 
 
 print("First run:")
@@ -135,14 +213,6 @@ g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
 print("Change density 40 -> 80 kW/rack:")
 g.set("density_kw", 80)
 g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-
-#g.add("a", lambda b: b + 1, ["b"])
-#g.add("b", lambda a: a + 1, ["a"])
-
-try:
-  g.get("a")
-except ValueError as e:
-  print(f"Caught: {e}")
 
 
 g.set("density_kw", 0)
@@ -158,10 +228,6 @@ print(g.explain("floor_load_kpa"))
 print()
 print(g.explain("facility_kw"))
 
-g.add("oops", "racks * rack_wieght_kg")
-try:
-	g.get("oops")
-except ValueError as e:
-	print(f"Caught: {e}")
+g.report("calc_report.md")
 
 		
