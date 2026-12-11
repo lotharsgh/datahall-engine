@@ -1,41 +1,234 @@
 import pytest
-from graph_engine import Graph, build_graph
 
+import graph_engine
+from graph_engine import Graph, build_graph, fmt, names_in, evaluate
+
+
+# ---------------------------------------------------------------- fixtures
 
 @pytest.fixture
 def g():
-    """A fresh graph for every test, so tests can't affect each other."""
+    """The data hall graph, fresh for every test. Tests set the inputs they rely on."""
     return build_graph()
 
 
+def toy_graph():
+    """A tiny made-up graph for testing engine behavior, independent of the design.
+
+        x ──> a ──> c
+        y ──> b
+    """
+    t = Graph()
+    t.add("x", value=1)
+    t.add("y", value=2)
+    t.add("a", "x * 10")
+    t.add("b", "y * 10")
+    t.add("c", "a + 1")
+    return t
+
+
+# ---------------------------------------------------------------- formula helpers
+
+def test_names_in_finds_names_in_formula_order_without_duplicates():
+    assert names_in("ceil(b / a) + b") == ["b", "a"]
+
+
+def test_names_in_skips_allowed_functions():
+    assert "ceil" not in names_in("ceil(x)")
+
+
+def test_formula_syntax_error_fails_when_added():
+    t = Graph()
+    with pytest.raises(SyntaxError):
+        t.add("bad", "x +")
+
+
+def test_evaluate_binds_inputs_by_name():
+    assert evaluate("a - b", {"b": 1, "a": 10}) == 9
+
+
+def test_evaluate_blocks_python_builtins():
+    with pytest.raises(NameError):
+        evaluate("open('secrets.txt')", {})
+
+
+# ---------------------------------------------------------------- data hall worked examples
+
 def test_racks_from_load_and_density(g):
-    assert g.get("racks") == 250                 # ceil(10000 / 40)
+    g.set("it_load_kw", 10_000)
+    g.set("density_kw", 40)
+    assert g.get("racks") == 250                      # ceil(10000 / 40)
+
+
+def test_racks_round_up(g):
+    g.set("it_load_kw", 10_001)
+    g.set("density_kw", 40)
+    assert g.get("racks") == 251                      # a partial rack is still a rack
+
 
 def test_floor_load(g):
+    g.set("it_load_kw", 10_000)
+    g.set("density_kw", 40)
+    g.set("rack_weight_kg", 1200)
+    g.set("area_per_rack_m2", 3.0)
+    # 250 racks * 1200 kg * 9.81 / 1000 / 750 m² = 3.924 kPa
     assert g.get("floor_load_kpa") == pytest.approx(3.924)
 
-def test_density_change_recomputes_downstream(g):
-    g.get("facility_kw")                         # compute once
-    g.set("density_kw", 80)
-    assert g.get("racks") == 125
-    assert g.get("hall_area_m2") == pytest.approx(375)
-    assert not g.nodes["facility_kw"].dirty      # not downstream: untouched
 
-def test_cycle_is_reported():
-    g = Graph()
-    g.add("a", "b + 1")
-    g.add("b", "a + 1")
+# ---------------------------------------------------------------- dirty marking, caching, laziness
+
+def test_change_marks_only_downstream_dirty():
+    t = toy_graph()
+    for name in ["a", "b", "c"]:
+        t.get(name)                                   # everything computed and clean
+    t.set("x", 5)
+    assert t.nodes["a"].dirty                         # direct dependent
+    assert t.nodes["c"].dirty                         # propagated two levels
+    assert not t.nodes["b"].dirty                     # not downstream of x
+    assert t.get("c") == 51
+
+
+def test_clean_node_is_not_recomputed(monkeypatch):
+    calls = []
+    real = graph_engine.evaluate
+    def counting(formula, inputs):
+        calls.append(formula)
+        return real(formula, inputs)
+    monkeypatch.setattr(graph_engine, "evaluate", counting)
+
+    t = toy_graph()
+    t.get("a")
+    t.get("a")
+    assert calls == ["x * 10"]                        # computed once, then cached
+
+
+def test_nothing_computes_until_asked(monkeypatch):
+    calls = []
+    monkeypatch.setattr(graph_engine, "evaluate", lambda f, i: calls.append(f))
+    toy_graph()
+    assert calls == []                                # lazy: building the graph computes nothing
+
+
+# ---------------------------------------------------------------- dependency order
+
+def test_order_puts_dependencies_first_in_a_diamond():
+    t = Graph()
+    t.add("d", "b + c")                               # added in scrambled order on purpose
+    t.add("b", "a * 2")
+    t.add("c", "a * 3")
+    t.add("a", value=1)
+    order = t.order()
+    assert order.index("a") < order.index("b") < order.index("d")
+    assert order.index("a") < order.index("c") < order.index("d")
+    assert t.get("d") == 5
+
+
+# ---------------------------------------------------------------- errors and guardrails
+
+def test_cycle_is_reported_with_path():
+    t = Graph()
+    t.add("a", "b + 1")
+    t.add("b", "a + 1")
+    with pytest.raises(ValueError, match="a -> b -> a"):
+        t.get("a")
+
+
+def test_self_cycle_is_reported():
+    t = Graph()
+    t.add("s", "s + 1")
     with pytest.raises(ValueError, match="cycle"):
-        g.get("a")
+        t.get("s")
+
 
 def test_unknown_node_is_reported(g):
     g.add("oops", "racks * rack_wieght_kg")
     with pytest.raises(ValueError, match="unknown node 'rack_wieght_kg'"):
         g.get("oops")
 
-def test_stack_clean_after_error(g):
+
+def test_graph_works_after_an_error(g):
     g.set("density_kw", 0)
     with pytest.raises(ZeroDivisionError):
         g.get("hall_area_m2")
+    g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
+    g.set("area_per_rack_m2", 3.0)
     assert g.get("hall_area_m2") == pytest.approx(750)   # no false cycle
+
+
+def test_cannot_set_calculated_node(g):
+    with pytest.raises(ValueError, match="calculated"):
+        g.set("racks", 100)
+
+
+def test_cannot_set_constant(g):
+    with pytest.raises(ValueError, match="constant"):
+        g.set("g_accel", 3.71)
+
+
+# ---------------------------------------------------------------- provenance and output
+
+def test_inputs_record_values_actually_used():
+    t = toy_graph()
+    t.get("a")
+    assert t.nodes["a"].inputs == {"x": 1}
+
+
+def test_explain_shows_formula_and_inputs():
+    t = toy_graph()
+    text = t.explain("c")
+    assert "a + 1" in text
+    assert "a = 10" in text
+
+
+def test_explain_input_shows_assumption_and_source(g):
+    text = g.explain("pue")
+    assert "(input)" in text
+    assert "assumption: design PUE" in text
+    assert "source:     TBD: OCP Open Data Center Spec" in text
+
+
+@pytest.mark.parametrize("value, expected", [
+    (13000.0, "13,000"),
+    (3.924, "3.924"),
+    (10_000, "10,000"),
+    (1.3, "1.3"),
+    ("text", "text"),
+    (True, "True"),
+])
+def test_fmt(value, expected):
+    assert fmt(value) == expected
+
+
+def test_report_has_sections(g, tmp_path):
+    path = tmp_path / "report.md"
+    g.report(str(path))
+    text = path.read_text(encoding="utf-8")
+    assert "## Inputs" in text
+    assert "## Calculations" in text
+    assert "`racks`" in text
+    assert "Changes from baseline" not in text        # baseline report: no changes section
+
+
+def test_scenario_report_lists_changes(g, tmp_path):
+    path = tmp_path / "scenario.md"
+    g.report(str(path), changes=[("density_kw", 40, 80, "kW/rack")])
+    text = path.read_text(encoding="utf-8")
+    assert "## Changes from baseline" in text
+    assert "| `density_kw` | 40 | 80 | kW/rack |" in text
+
+
+def test_scenario_report_with_no_changes_says_so(g, tmp_path):
+    path = tmp_path / "same.md"
+    g.report(str(path), changes=[])
+    assert "None: this is the baseline design." in path.read_text(encoding="utf-8")
+
+
+def test_report_shows_category_and_source_for_calculations(tmp_path):
+    t = toy_graph()
+    t.add("d", "a * 2", units="kW", category="criterion", source="hand calc, sheet 3")
+    path = tmp_path / "calc.md"
+    t.report(str(path))
+    text = path.read_text(encoding="utf-8")
+    assert "- **Category:** criterion" in text
+    assert "- **Source:** hand calc, sheet 3" in text
