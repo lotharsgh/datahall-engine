@@ -68,8 +68,12 @@ class Graph:
         return [n for n in self.nodes.values() if name in n.deps]
 
     def set(self, name, value):
-        """Change an input and mark everything downstream as stale."""
-        self.nodes[name].value = value
+        n = self.nodes[name]
+        if n.formula:
+            raise ValueError(f"'{name}' is calculated, not an input")
+        if n.category == "constant":
+            raise ValueError(f"'{name}' is a constant and can't be changed")
+        n.value = value
         self._mark_dirty(name)
 
     def _mark_dirty(self, name):
@@ -145,7 +149,7 @@ class Graph:
         return result
 
 
-    def report(self, path, title="Data hall calculation report"):
+    def report(self, path, title="Data hall calculation report", changes=None):
         """Write every input and calculation, in dependency order, to a Markdown file."""
         from datetime import date
         names = self.order()
@@ -157,11 +161,21 @@ class Graph:
 
         lines = [f"# {title}", "",
                     f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
+        if changes:
+            lines += ["## Changes from baseline", "",
+                      "| Input | Baseline | This scenario | Units |",
+                      "| --- | --- | --- | --- |"]
+            for name, old, new, units in changes:
+                lines.append(f"| `{name}` | {fmt(old)} | {fmt(new)} | {units} |")
+            lines.append("")
+        elif changes is not None:
+            lines += ["## Changes from baseline", "", "None: this is the baseline design.", ""]
+
         lines += ["## Inputs", "",
                     "| Name | Value | Units | Assumption | Category | Source |",
                     "| --- | --- | --- | --- | --- | --- |"]
         for n in inputs:
-            lines.append(f"| `{n.name}` | {fmt(n.value)} | {n.units} "
+            lines.append(f"| `{n.name}` | {fmt(n.value)} | {n.units or '-'} "
                         f"| {n.assumption} | {n.category} | {n.source} |")
         lines.append("")
 
@@ -194,18 +208,18 @@ def build_graph():
 
     g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
             source="Rule of thumb (illustrative)")
-    g.add("g", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
+    g.add("g_accel", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
 
     g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
     g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
-    g.add("pue", value=1.3, assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("pue", value=1.3, units="", assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
     g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
             source="TBD: OCP Open Data Center Spec")
 
     g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
     g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
     g.add("facility_kw",    "it_load_kw * pue", units="kW")
-    g.add("floor_load_kpa", "racks * rack_weight_kg * g / 1000 / hall_area_m2", units="kPa",
+    g.add("floor_load_kpa", "racks * rack_weight_kg * g_accel / 1000 / hall_area_m2", units="kPa",
             assumption="weight spread evenly over the hall floor")
 
     return g
