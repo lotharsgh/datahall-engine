@@ -5,7 +5,7 @@ import ast
 ###FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
 FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt}   	# names formulas may use
 
-CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2}
+CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
 
 def fmt(x):
@@ -42,7 +42,7 @@ def evaluate(formula, inputs):
 
 class Node:
     def __init__(self, name, formula="", value=None,
-                    units="", assumption="", category="", source=""):
+                    units="", assumption="", category="", source="", message=""):
         self.name = name
         self.formula = formula
         self.deps = names_in(formula) if formula else []   # derived, not listed
@@ -52,6 +52,7 @@ class Node:
         self.assumption = assumption
         self.category = category
         self.source = source			# where the rule /number came from
+        self.message = message
         self.inputs = {}				# dep name > the value used in the last computation
 
 
@@ -142,11 +143,18 @@ class Graph:
                 return
             seen.add(name)
             for d in self.nodes[name].deps:
+                if d not in self.nodes:
+                    raise ValueError(f"'{name} uses unknown node '{d}' in formula: {self.nodes[name].formula}")
                 visit(d)
             result.append(name)        # added only after all its deps
         for name in self.nodes:
             visit(name)
         return result
+
+
+    def violations(self):
+        """Checks that currently fail."""
+        return [n for n in self.nodes.values() if n.category == "check" and not self.get(n.name)]
 
 
     def report(self, path, title="Data hall calculation report", changes=None):
@@ -157,7 +165,8 @@ class Graph:
         inputs = [self.nodes[n] for n in names if not self.nodes[n].formula]
         inputs.sort(key=lambda n: (CATEGORY_ORDER.get(n.category, 99), n.name))
 
-        calcs  = [self.nodes[n] for n in names if self.nodes[n].formula]
+        calcs  = [self.nodes[n] for n in names if self.nodes[n].formula and self.nodes[n].category != "check"]
+        checks = [self.nodes[n] for n in names if (self.nodes[n].category=="check")]
 
         lines = [f"# {title}", "",
                     f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
@@ -195,6 +204,13 @@ class Graph:
                 lines.append(f"- **Source:** {n.source}")
             lines.append("")
 
+        lines += ["## Checks", "",
+                    "| Name | Formula | PASS/FAIL | Message |",
+                    "| --- | --- | --- | --- |"]
+        for n in checks:
+            lines.append(f"| `{n.name}` | `{n.formula}` | {'PASS' if {self.get(n.name)} else 'FAIL'} | {'{n.message}' if not n.value else ''} |")
+        lines.append("")
+
 
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))
@@ -215,12 +231,18 @@ def build_graph():
     g.add("pue", value=1.3, units="", assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
     g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
             source="TBD: OCP Open Data Center Spec")
-
+    g.add("slab_capacity_kpa", value=12.0, units="kPa", category="criterion",
+            assumption="slab rated live load (illustrative)",
+            source="TBD: structural engineer")
+    
     g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
     g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
     g.add("facility_kw",    "it_load_kw * pue", units="kW")
     g.add("floor_load_kpa", "racks * rack_weight_kg * g_accel / 1000 / hall_area_m2", units="kPa",
             assumption="weight spread evenly over the hall floor")
+
+    g.add("slab_ok", "floor_load_kpa <= slab_capacity_kpa",
+            category="check",message="Floor load exceeds the slab rating")
 
     return g
 

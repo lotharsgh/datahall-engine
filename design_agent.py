@@ -80,6 +80,10 @@ def run_tool(name, args):
     if name == "list_calculations":
         return [{"name": n.name, "value": g.get(n.name), "units": n.units, "formula": n.formula}
                 for n in g.nodes.values() if n.formula]
+    if name == "list_violations":
+        return [{"check": n.name, "message": n.message, "rule": n.formula,
+                 "values": n.inputs}
+                for n in g.violations()]
     if name == "set_param":
         n = g.nodes.get(args["name"])
         if n is None:

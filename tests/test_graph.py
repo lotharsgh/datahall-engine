@@ -146,6 +146,14 @@ def test_unknown_node_is_reported(g):
         g.get("oops")
 
 
+def test_report_with_unknown_node_gives_clear_error(tmp_path):
+    # Regression: order() would raise a bare KeyError here.
+    t = toy_graph()
+    t.add("bad", "a + missing")
+    with pytest.raises(ValueError, match="unknown node 'missing'"):
+        t.report(str(tmp_path / "r.md"))
+
+
 def test_graph_works_after_an_error(g):
     g.set("density_kw", 0)
     with pytest.raises(ZeroDivisionError):
@@ -166,7 +174,30 @@ def test_cannot_set_constant(g):
         g.set("g_accel", 3.71)
 
 
-# ---------------------------------------------------------------- provenance and output
+# ---------------------------------------------------------------- checks
+
+def test_slab_check_passes_for_normal_racks(g):
+    g.set("it_load_kw", 10_000)
+    g.set("density_kw", 40)
+    g.set("rack_weight_kg", 1200)
+    g.set("area_per_rack_m2", 3.0)
+    g.set("slab_capacity_kpa", 12.0)
+    assert g.get("slab_ok") is True               # 3.924 kPa <= 12 kPa
+    assert g.violations() == []
+
+
+def test_heavy_racks_fail_slab_check(g):
+    g.set("it_load_kw", 10_000)
+    g.set("density_kw", 40)
+    g.set("rack_weight_kg", 10_000)
+    g.set("area_per_rack_m2", 3.0)
+    g.set("slab_capacity_kpa", 12.0)
+    # 250 racks * 10000 kg * 9.81 / 1000 / 750 m² = 32.7 kPa > 12 kPa
+    assert g.get("slab_ok") is False
+    assert [n.name for n in g.violations()] == ["slab_ok"]
+
+
+# ---------------------------------------------------------------- traceability and output
 
 def test_inputs_record_values_actually_used():
     t = toy_graph()

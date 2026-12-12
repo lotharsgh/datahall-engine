@@ -10,6 +10,7 @@ Generated 2026-12-11 by graph_engine.py.
 | `area_per_rack_m2` | 3 | m²/rack | including aisles (illustrative) | criterion | Rule of thumb (illustrative) |
 | `pue` | 1.3 | - | design PUE | criterion | TBD: OCP Open Data Center Spec |
 | `rack_weight_kg` | 1,200 | kg | loaded rack weight | criterion | TBD: OCP Open Data Center Spec |
+| `slab_capacity_kpa` | 12 | kPa | slab rated live load (illustrative) | criterion | TBD: structural engineer |
 | `density_kw` | 40 | kW/rack |  | requirement | project requirement |
 | `it_load_kw` | 10,000 | kW |  | requirement | project requirement |
 
@@ -35,3 +36,9 @@ Generated 2026-12-11 by graph_engine.py.
 - **Formula:** `racks * rack_weight_kg * g_accel / 1000 / hall_area_m2`
 - **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 1,200 kg, `g_accel` = 9.81 m/s², `hall_area_m2` = 750 m²
 - **Assumption:** weight spread evenly over the hall floor
+
+## Checks
+
+| Name | Formula | PASS/FAIL | Message |
+| --- | --- | --- | --- |
+| `slab_ok` | `floor_load_kpa <= slab_capacity_kpa` | PASS |  |
