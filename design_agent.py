@@ -31,6 +31,11 @@ tools = [
     {"name": "list_calculations",
      "description": "List all calculated values with their current results, units and formulas.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "list_violations",
+     "description": ("List every design check that currently fails, with its message, "
+                     "the rule it checks and the input values that caused the failure. "
+                     "Returns an empty list when all checks pass."),
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "set_param",
      "description": ("Change an input parameter. Returns every calculated value that "
                      "changed, with before and after values, plus a list of those unchanged. "
@@ -100,6 +105,9 @@ def run_tool(name, args):
         after = {c: g.get(c) for c in calcs}
         changed = {c: {"before": before[c], "after": after[c], "units": g.nodes[c].units}
                    for c in calcs if before[c] != after[c]}
+        for c in changed:
+            if g.nodes[c].category == "check" and not after[c]:
+                changed[c]["message"] = g.nodes[c].message
 
         return {"input": args["name"], "old": old, "new": args["value"],
                 "changed": changed,
