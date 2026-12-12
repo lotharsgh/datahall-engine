@@ -84,7 +84,7 @@ def render(g, path="view.html", open_browser=True):
                    "Slab" if slab_ok else "Slab (fails load check)"),
         boxes_mesh(b["racks"], "#444441", "Racks"),
         boxes_mesh(b["cold_aisles"], "#378ADD", "Cold aisles"),
-        boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.08),
+        boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.30),
     ]
     if b["hot_aisles"]:
         traces.insert(3, boxes_mesh(b["hot_aisles"], "#E24B4A", "Hot aisles"))
