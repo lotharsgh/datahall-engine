@@ -7,9 +7,16 @@ Generated 2026-12-11 by graph_engine.py.
 | Name | Value | Units | Assumption | Category | Source |
 | --- | --- | --- | --- | --- | --- |
 | `g_accel` | 9.81 | m/s² |  | constant | Gravity, standard |
-| `area_per_rack_m2` | 3 | m²/rack | including aisles (illustrative) | criterion | Rule of thumb (illustrative) |
+| `cold_aisle_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `end_clearance_m` | 1.5 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `hot_aisle_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `max_racks_per_row` | 20 | racks |  | criterion | TBD: OCP Open Data Center Spec |
 | `pue` | 1.3 | - | design PUE | criterion | TBD: OCP Open Data Center Spec |
+| `rack_depth_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `rack_height_m` | 2.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `rack_weight_kg` | 1,200 | kg | loaded rack weight | criterion | TBD: OCP Open Data Center Spec |
+| `rack_width_m` | 0.6 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `side_clearance_m` | 1.5 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `slab_capacity_kpa` | 12 | kPa | slab rated live load (illustrative) | criterion | TBD: structural engineer |
 | `density_kw` | 40 | kW/rack |  | requirement | project requirement |
 | `it_load_kw` | 10,000 | kW |  | requirement | project requirement |
@@ -21,20 +28,45 @@ Generated 2026-12-11 by graph_engine.py.
 - **Formula:** `ceil(it_load_kw / density_kw)`
 - **Inputs:** `it_load_kw` = 10,000 kW, `density_kw` = 40 kW/rack
 
-### 2. `hall_area_m2` = 750 m²
+### 2. `racks_per_row` = 20 racks
 
-- **Formula:** `racks * area_per_rack_m2`
-- **Inputs:** `racks` = 250 racks, `area_per_rack_m2` = 3 m²/rack
+- **Formula:** `min(max_racks_per_row, racks)`
+- **Inputs:** `max_racks_per_row` = 20 racks, `racks` = 250 racks
 
-### 3. `facility_kw` = 13,000 kW
+### 3. `rows` = 13 
+
+- **Formula:** `ceil(racks / racks_per_row)`
+- **Inputs:** `racks` = 250 racks, `racks_per_row` = 20 racks
+
+### 4. `row_pairs` = 7 
+
+- **Formula:** `ceil(rows / 2)`
+- **Inputs:** `rows` = 13
+
+### 5. `hall_length_m` = 15 m
+
+- **Formula:** `racks_per_row * rack_width_m + 2 * end_clearance_m`
+- **Inputs:** `racks_per_row` = 20 racks, `rack_width_m` = 0.6 m, `end_clearance_m` = 1.5 m
+
+### 6. `hall_width_m` = 35.4 m
+
+- **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
+- **Inputs:** `row_pairs` = 7, `rack_depth_m` = 1.2 m, `cold_aisle_m` = 1.2 m, `hot_aisle_m` = 1.2 m, `side_clearance_m` = 1.5 m
+
+### 7. `hall_area_m2` = 531 m²
+
+- **Formula:** `hall_length_m * hall_width_m`
+- **Inputs:** `hall_length_m` = 15 m, `hall_width_m` = 35.4 m
+
+### 8. `facility_kw` = 13,000 kW
 
 - **Formula:** `it_load_kw * pue`
 - **Inputs:** `it_load_kw` = 10,000 kW, `pue` = 1.3
 
-### 4. `floor_load_kpa` = 3.924 kPa
+### 9. `floor_load_kpa` = 5.542 kPa
 
 - **Formula:** `racks * rack_weight_kg * g_accel / 1000 / hall_area_m2`
-- **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 1,200 kg, `g_accel` = 9.81 m/s², `hall_area_m2` = 750 m²
+- **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 1,200 kg, `g_accel` = 9.81 m/s², `hall_area_m2` = 531 m²
 - **Assumption:** weight spread evenly over the hall floor
 
 ## Checks

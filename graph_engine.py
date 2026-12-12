@@ -3,7 +3,7 @@ import ast
 
 
 ###FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
-FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt}   	# names formulas may use
+FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max}   	# names formulas may use
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
@@ -222,9 +222,23 @@ def build_graph():
 
     g = Graph()
 
-    g.add("area_per_rack_m2", value=3.0, units="m²/rack", assumption="including aisles (illustrative)", category="criterion",
-            source="Rule of thumb (illustrative)")
+    #---- Constants
+
     g.add("g_accel", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
+
+
+    #---- Geometry Nodes
+
+    g.add("rack_width_m", value=0.6, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("rack_depth_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("rack_height_m", value=2.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("cold_aisle_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("hot_aisle_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("max_racks_per_row", value=20, units="racks", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("end_clearance_m", value=1.5, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+    g.add("side_clearance_m", value=1.5, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
+
+
 
     g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
     g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
@@ -235,8 +249,17 @@ def build_graph():
             assumption="slab rated live load (illustrative)",
             source="TBD: structural engineer")
     
+
+    #---- Calculations
+
     g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
-    g.add("hall_area_m2",   "racks * area_per_rack_m2", units="m²")
+    g.add("racks_per_row",  "min(max_racks_per_row, racks)", units="racks")
+    g.add("rows",           "ceil(racks / racks_per_row)")
+    g.add("row_pairs",	    "ceil(rows / 2)")
+    g.add("hall_length_m",  "racks_per_row * rack_width_m + 2 * end_clearance_m", units="m")
+    g.add("hall_width_m",   "row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m", units="m")
+    g.add("hall_area_m2",	"hall_length_m * hall_width_m", units="m²")
+
     g.add("facility_kw",    "it_load_kw * pue", units="kW")
     g.add("floor_load_kpa", "racks * rack_weight_kg * g_accel / 1000 / hall_area_m2", units="kPa",
             assumption="weight spread evenly over the hall floor")

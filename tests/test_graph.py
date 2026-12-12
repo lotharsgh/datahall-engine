@@ -70,9 +70,8 @@ def test_floor_load(g):
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
     g.set("rack_weight_kg", 1200)
-    g.set("area_per_rack_m2", 3.0)
-    # 250 racks * 1200 kg * 9.81 / 1000 / 750 m² = 3.924 kPa
-    assert g.get("floor_load_kpa") == pytest.approx(3.924)
+    # 250 racks * 1200 kg * 9.81 / 1000 / 531 m² = 2943 / 531 ~= 5.542 kPa
+    assert g.get("floor_load_kpa") == pytest.approx(2943 / 531)
 
 
 # ---------------------------------------------------------------- dirty marking, caching, laziness
@@ -160,8 +159,7 @@ def test_graph_works_after_an_error(g):
         g.get("hall_area_m2")
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
-    g.set("area_per_rack_m2", 3.0)
-    assert g.get("hall_area_m2") == pytest.approx(750)   # no false cycle
+    assert g.get("hall_area_m2") == pytest.approx(531)   # no false cycle
 
 
 def test_cannot_set_calculated_node(g):
@@ -180,7 +178,6 @@ def test_slab_check_passes_for_normal_racks(g):
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
     g.set("rack_weight_kg", 1200)
-    g.set("area_per_rack_m2", 3.0)
     g.set("slab_capacity_kpa", 12.0)
     assert g.get("slab_ok") is True               # 3.924 kPa <= 12 kPa
     assert g.violations() == []
@@ -190,7 +187,6 @@ def test_heavy_racks_fail_slab_check(g):
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
     g.set("rack_weight_kg", 10_000)
-    g.set("area_per_rack_m2", 3.0)
     g.set("slab_capacity_kpa", 12.0)
     # 250 racks * 10000 kg * 9.81 / 1000 / 750 m² = 32.7 kPa > 12 kPa
     assert g.get("slab_ok") is False
@@ -263,3 +259,42 @@ def test_report_shows_category_and_source_for_calculations(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "- **Category:** criterion" in text
     assert "- **Source:** hand calc, sheet 3" in text
+
+
+# ---------------------------------------------------------------- hall geometry
+
+def set_layout(g, it_load_kw, density_kw):
+    """Set every input the layout depends on, so tests don't rely on baseline values."""
+    for name, value in [("it_load_kw", it_load_kw), ("density_kw", density_kw),
+                        ("rack_width_m", 0.6), ("rack_depth_m", 1.2),
+                        ("cold_aisle_m", 1.2), ("hot_aisle_m", 1.2),
+                        ("max_racks_per_row", 20),
+                        ("end_clearance_m", 1.5), ("side_clearance_m", 1.5)]:
+        g.set(name, value)
+
+
+def test_layout_for_250_racks(g):
+    set_layout(g, 10_000, 40)                         # 250 racks
+    assert g.get("racks_per_row") == 20
+    assert g.get("rows") == 13                        # ceil(250 / 20)
+    assert g.get("row_pairs") == 7                    # ceil(13 / 2)
+    assert g.get("hall_length_m") == pytest.approx(15.0)    # 20 * 0.6 + 2 * 1.5
+    assert g.get("hall_width_m") == pytest.approx(35.4)     # 7 * 3.6 + 6 * 1.2 + 3.0
+    assert g.get("hall_area_m2") == pytest.approx(531.0)
+
+
+def test_layout_for_125_racks(g):
+    set_layout(g, 10_000, 80)                         # 125 racks
+    assert g.get("rows") == 7                         # ceil(125 / 20)
+    assert g.get("row_pairs") == 4
+    assert g.get("hall_width_m") == pytest.approx(21.0)     # 4 * 3.6 + 3 * 1.2 + 3.0
+    assert g.get("hall_area_m2") == pytest.approx(315.0)
+
+
+def test_short_row_when_fewer_racks_than_row_length(g):
+    set_layout(g, 400, 40)                            # 10 racks, fewer than 20 per row
+    assert g.get("racks_per_row") == 10               # min() caps the row
+    assert g.get("rows") == 1
+    assert g.get("row_pairs") == 1
+    assert g.get("hall_length_m") == pytest.approx(9.0)     # 10 * 0.6 + 3.0
+    assert g.get("hall_width_m") == pytest.approx(6.6)      # 1 * 3.6 + 0 + 3.0
