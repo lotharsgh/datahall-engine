@@ -26,7 +26,7 @@ agent> I changed density_kw from 40 to 80 kW/rack.
 - Facility power: unchanged at 13,000 kW
 ```
 
-See [`examples/`](examples/) for a generated scenario calculation package.
+See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a generated scenario calculation package.
 
 ## Design notes
 
@@ -48,7 +48,7 @@ See [`examples/`](examples/) for a generated scenario calculation package.
 ## Run it
 
 ```
-pip install anthropic pytest
+pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
 python -m pytest                # tests
 python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
@@ -59,7 +59,7 @@ python -m pytest --cov=graph_engine --cov-report=term-missing    # Test for code
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite
+- [x] Test suite (31 tests, 100% line coverage)
 - [ ] Rule files per discipline, schema validation, worked-example tests
 - [ ] Check nodes (pass/fail limits) in reports and the agent
 - [ ] CI with GitHub Actions
