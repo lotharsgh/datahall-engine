@@ -2,6 +2,7 @@
 
 [![tests](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml)
 
+![Data hall design studio: heavy racks fail the slab check](docs/Studio_SlabFailure.png)
 
 A small, auditable design engine for data center halls. You give it requirements (IT load, rack density, design criteria) and it computes a coordinated design. Every number traces back to its formula, inputs, assumption and source. An AI design agent answers what-if questions using only computed results and writes a calculation package for each scenario.
 
@@ -45,7 +46,7 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 | --- | --- |
 | `graph_engine.py` | `Node`, `Graph`, formula helpers, report generation, `build_graph()` |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
-| `tests/test_graph.py` | pytest suite: 31 tests, 100% line coverage: formula parsing, worked examples, recompute and caching, dependency order, cycles and unknown nodes, guards, traceability, report output |
+| `tests/test_graph.py` | pytest suite: 41 tests, 100% line coverage: formula parsing, worked examples, recompute and caching, dependency order, cycles and unknown nodes, guards, traceability, report output |
 | `calc_report.md` | Calculation package for the baseline design |
 
 ## Run it
@@ -53,8 +54,11 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 ```
 pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
-python -m pytest                # tests
+python -m pytest                # tests, includes tests for the viewer
 python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
+python view.py                  # Start up the static viewer (in a browser)
+python -m streamlit run app.py  # Start up the studio viewer (in a browser) with live parameter controls
+
 python -m pytest --cov=graph_engine --cov-report=term-missing    # Test for code coverage
 ```
 
@@ -62,7 +66,7 @@ python -m pytest --cov=graph_engine --cov-report=term-missing    # Test for code
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (31 tests, 100% line coverage)
+- [x] Test suite (41 tests, 100% line coverage)
 - [ ] Rule files per discipline, schema validation, worked-example tests
 - [ ] Check nodes (pass/fail limits) in reports and the agent
 - [ ] CI with GitHub Actions

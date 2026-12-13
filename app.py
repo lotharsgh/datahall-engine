@@ -4,6 +4,7 @@ Run with:  streamlit run app.py
 """
 import tempfile
 from pathlib import Path
+from datetime import datetime
 
 import streamlit as st
 
@@ -54,5 +55,7 @@ with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "calc_report.md"
     g.report(str(path), title="Data hall calculation report (studio scenario)", changes=changes)
     report_text = path.read_text(encoding="utf-8")
+
+stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
 st.download_button("Download calculation package", report_text,
-                   file_name="calc_report.md", mime="text/markdown")
+                   file_name=f"calc_report_{stamp}.md", mime="text/markdown")
