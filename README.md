@@ -1,6 +1,3 @@
-
-
-
 # Data Hall Parametric Engine
 
 [![tests](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml)
@@ -47,9 +44,11 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 
 | File | Purpose |
 | --- | --- |
-| `graph_engine.py` | `Node`, `Graph`, formula helpers, report generation, `build_graph()` |
+| `graph_engine.py` | `Node`, `Graph`, formula helpers, checks, report generation, `build_graph()` |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
-| `tests/test_graph.py` | pytest suite: 41 tests, 100% line coverage: formula parsing, worked examples, recompute and caching, dependency order, cycles and unknown nodes, guards, traceability, report output |
+| `view.py` | 3D view of the hall (Plotly): rows, hot and cold aisles, slab colored by the load check |
+| `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D view, calculation package download |
+| `tests/` | pytest suite, 43 tests: engine behavior, worked examples, geometry, checks, report and view layout |
 | `calc_report.md` | Calculation package for the baseline design |
 
 ## Run it
@@ -69,10 +68,11 @@ python -m pytest --cov=graph_engine --cov-report=term-missing    # Test for code
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (41 tests, 100% line coverage)
+- [x] Test suite (43 tests, graph_engine.py and view.py at 100% line coverage)
 - [ ] Rule files per discipline, schema validation, worked-example tests
-- [ ] Check nodes (pass/fail limits) in reports and the agent
-- [ ] CI with GitHub Actions
+- [x] Check nodes (pass/fail limits) in reports and the agent
+- [x] CI with GitHub Actions
+- [x] 3D view (Plotly) and live design studio (Streamlit)
 - [ ] Civil/site discipline: earthworks, berm, sightlines
 - [ ] Intake agent: plain-English brief to validated parameters
 - [ ] Options comparison

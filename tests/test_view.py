@@ -38,3 +38,22 @@ def test_paired_rows_face_across_the_cold_aisle():
 def test_last_row_can_be_partial():
     b = layout_boxes(layout_values(25, 20, 2, 1))
     assert len(b["racks"]) == 25               # 20 in the first row, 5 in the second
+
+
+def test_render_writes_html(tmp_path):
+    from graph_engine import build_graph
+    from view import render
+    path = tmp_path / "view.html"
+    render(build_graph(), str(path), open_browser=False)
+    html = path.read_text(encoding="utf-8")
+    assert "Racks" in html and "Cold aisles" in html
+
+
+def test_render_opens_browser_when_asked(tmp_path, monkeypatch):
+    import view
+    from graph_engine import build_graph
+    opened = []
+    monkeypatch.setattr(view.webbrowser, "open", lambda url: opened.append(url))
+    view.render(build_graph(), str(tmp_path / "view.html"), open_browser=True)
+    assert len(opened) == 1
+    assert opened[0].startswith("file:")       # a file URL to the written page
