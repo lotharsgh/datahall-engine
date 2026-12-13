@@ -24,8 +24,8 @@ you> What happens to the floor load and hall size if we go to 80 kW per rack?
 
 agent> I changed density_kw from 40 to 80 kW/rack.
 - Racks: 250 -> 125
-- Hall area: 750 m² -> 375 m²
-- Floor load: unchanged at 3.924 kPa
+- Hall area: 531 m² -> 315 m²
+- Floor load: 5.542 -> 4.671 kPa
 - Facility power: unchanged at 13,000 kW
 ```
 

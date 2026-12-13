@@ -2,3 +2,4 @@ anthropic
 pytest
 pytest-cov
 plotly
+streamlit
