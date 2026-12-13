@@ -1,8 +1,13 @@
+
+
+
 # Data Hall Parametric Engine
 
 [![tests](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml)
 
-![Data hall design studio: heavy racks fail the slab check](docs/Studio_SlabFailure.png)
+https://github.com/user-attachments/assets/d6076380-8249-4f63-9788-563d78b2cc25
+
+#![Data hall design studio: heavy racks fail the slab check](docs/Studio_SlabFailure.png)
 
 A small, auditable design engine for data center halls. You give it requirements (IT load, rack density, design criteria) and it computes a coordinated design. Every number traces back to its formula, inputs, assumption and source. An AI design agent answers what-if questions using only computed results and writes a calculation package for each scenario.
 
