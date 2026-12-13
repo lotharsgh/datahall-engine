@@ -72,8 +72,8 @@ def boxes_mesh(boxes, color, name, opacity=1.0):
                      name=name, showlegend=True, flatshading=True)
 
 
-def render(g, path="view.html", open_browser=True):
-    """Write an interactive 3D view of the current design to an HTML file."""
+def make_figure(g):
+    """Build the 3D figure for the current design (used by render() and the studio app)."""
     import plotly.graph_objects as go
     v = {name: g.get(name) for name in VIEW_NODES}
     b = layout_boxes(v)
@@ -84,7 +84,7 @@ def render(g, path="view.html", open_browser=True):
                    "Slab" if slab_ok else "Slab (fails load check)"),
         boxes_mesh(b["racks"], "#444441", "Racks"),
         boxes_mesh(b["cold_aisles"], "#378ADD", "Cold aisles"),
-        boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.30),
+        boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.15),
     ]
     if b["hot_aisles"]:
         traces.insert(3, boxes_mesh(b["hot_aisles"], "#E24B4A", "Hot aisles"))
@@ -99,7 +99,12 @@ def render(g, path="view.html", open_browser=True):
                                  xaxis_title="Length (m)",
                                  yaxis_title="Width (m)",
                                  zaxis_title="Height (m)"))
-    fig.write_html(path, include_plotlyjs="cdn")
+    return fig
+
+
+def render(g, path="view.html", open_browser=True):
+    """Write an interactive 3D view of the current design to an HTML file."""
+    make_figure(g).write_html(path, include_plotlyjs="cdn")
     if open_browser:
         webbrowser.open(Path(path).resolve().as_uri())
     return path
