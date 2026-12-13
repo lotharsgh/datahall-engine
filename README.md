@@ -8,6 +8,7 @@ A small, auditable design engine for data center halls. You give it requirements
 
 > The engineering rules here are simplified and illustrative, not for construction. The point of the project is the engine: how requirements become traceable, coordinated engineering outputs.
 
+
 ## What it does
 
 - **Parametric dependency graph.** Each value is a node. Change an input and only the nodes downstream of it recompute (incremental, lazy evaluation).
@@ -16,6 +17,10 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Calculation package output.** A Markdown report with design inputs grouped by category, then every calculation in dependency order. Scenario reports include a *Changes from baseline* table.
 - **Guardrails.** Clear errors for dependency cycles and for formulas that reference unknown nodes; exception-safe cleanup; calculated values and physical constants cannot be set.
 - **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned.
+- **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs; hall length and width follow from the layout.
+- **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
+- **3D view and design studio.** A Plotly view of the hall and a Streamlit studio where sliders rerun the engine live.
+
 
 ## Example
 
@@ -32,6 +37,7 @@ agent> I changed density_kw from 40 to 80 kW/rack.
 
 See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a generated scenario calculation package.
 
+
 ## Design notes
 
 **Tools shape agent behavior more than prompts do.** The first version of `set_param` returned only the new value, so the agent made seven tool calls to reconstruct a before/after comparison. Returning a full diff (changed values before and after, unchanged values with their numbers) brought that to one or two calls with a complete, grounded answer, without loosening the "numbers only from tools" rule.
@@ -39,6 +45,7 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 **Single source of truth.** Writing formulas as strings that are parsed (`ast`) and evaluated with a restricted namespace keeps the report text and the computation from drifting apart. Formulas are project code, not user input; a production system would use a restricted expression parser instead of `eval`.
 
 **Domain rules as data (next).** The node definitions will move from `build_graph()` into per-discipline rule files (power, civil, ...) validated against a schema, so domain engineers can contribute rules, with worked-example tests, without editing the engine.
+
 
 ## Files
 
@@ -51,6 +58,7 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 | `tests/` | pytest suite, 43 tests: engine behavior, worked examples, geometry, checks, report and view layout |
 | `calc_report.md` | Calculation package for the baseline design |
 
+
 ## Run it
 
 ```
@@ -61,8 +69,9 @@ python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
 python view.py                  # Start up the static viewer (in a browser)
 python -m streamlit run app.py  # Start up the studio viewer (in a browser) with live parameter controls
 
-python -m pytest --cov=graph_engine --cov-report=term-missing    # Test for code coverage
+python -m pytest --cov=graph_engine --cov=view --cov-report=term-missing    # Test for code coverage
 ```
+
 
 ## Roadmap
 
