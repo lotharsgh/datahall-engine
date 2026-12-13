@@ -1,12 +1,13 @@
 # Data hall calculation report
 
-Generated 2026-12-12 by graph_engine.py.
+Generated 2026-12-13 by graph_engine.py.
 
 ## Inputs
 
 | Name | Value | Units | Assumption | Category | Source |
 | --- | --- | --- | --- | --- | --- |
 | `g_accel` | 9.81 | m/s² |  | constant | Gravity, standard |
+| `clear_height_m` | 4.2 | m | finished floor to ceiling | criterion | TBD: architect |
 | `cold_aisle_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `end_clearance_m` | 1.5 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `hot_aisle_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
@@ -18,6 +19,7 @@ Generated 2026-12-12 by graph_engine.py.
 | `rack_width_m` | 0.6 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `side_clearance_m` | 1.5 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `slab_capacity_kpa` | 12 | kPa | slab rated live load (illustrative) | criterion | TBD: structural engineer |
+| `slab_thickness_m` | 0.2 | m | structural slab thickness (illustrative) | criterion | TBD: structural engineer |
 | `density_kw` | 40 | kW/rack |  | requirement | project requirement |
 | `it_load_kw` | 10,000 | kW |  | requirement | project requirement |
 

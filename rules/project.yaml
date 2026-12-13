@@ -1,0 +1,14 @@
+discipline: project
+
+inputs:
+  - name: it_load_kw
+    value: 10000
+    units: kW
+    category: requirement
+    source: project requirement
+
+  - name: density_kw
+    value: 40
+    units: kW/rack
+    category: requirement
+    source: project requirement

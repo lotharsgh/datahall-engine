@@ -1,3 +1,10 @@
+[run]
+source = .
+omit = 
+    tests/*
+    app.py
+    design_agent.py
+
 [report]
 exclude_lines =
     if __name__ == .__main__.:

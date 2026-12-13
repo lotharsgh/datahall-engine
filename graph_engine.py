@@ -2,7 +2,6 @@ import math
 import ast
 
 
-###FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "g": 9.81}   	# names formulas may use
 FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max}   	# names formulas may use
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
@@ -42,7 +41,8 @@ def evaluate(formula, inputs):
 
 class Node:
     def __init__(self, name, formula="", value=None,
-                    units="", assumption="", category="", source="", message=""):
+                    units="", assumption="", category="", source="", message="",
+                    discipline=""):
         self.name = name
         self.formula = formula
         self.deps = names_in(formula) if formula else []   # derived, not listed
@@ -53,6 +53,7 @@ class Node:
         self.category = category
         self.source = source			# where the rule /number came from
         self.message = message
+        self.discipline = discipline		# which rule file defined it
         self.inputs = {}				# dep name > the value used in the last computation
 
 
@@ -144,7 +145,7 @@ class Graph:
             seen.add(name)
             for d in self.nodes[name].deps:
                 if d not in self.nodes:
-                    raise ValueError(f"'{name} uses unknown node '{d}' in formula: {self.nodes[name].formula}")
+                    raise ValueError(f"'{name}' uses unknown node '{d}' in formula: {self.nodes[name].formula}")
                 visit(d)
             result.append(name)        # added only after all its deps
         for name in self.nodes:
@@ -208,7 +209,10 @@ class Graph:
                     "| Name | Formula | PASS/FAIL | Message |",
                     "| --- | --- | --- | --- |"]
         for n in checks:
-            lines.append(f"| `{n.name}` | `{n.formula}` | {'PASS' if {self.get(n.name)} else 'FAIL'} | {'{n.message}' if not n.value else ''} |")
+            ok = self.get(n.name)
+            status = "PASS" if ok else "FAIL"
+            msg = "" if ok else n.message
+            lines.append(f"| `{n.name}` | `{n.formula}` | {status} | {msg} |")
         lines.append("")
 
 
@@ -218,56 +222,9 @@ class Graph:
 
 
 def build_graph():
-    """The data hall design: inputs, criteria and calculations."""
-
-    g = Graph()
-
-    #---- Constants
-
-    g.add("g_accel", value=9.81, units="m/s²", category="constant",source="Gravity, standard")
-
-
-    #---- Geometry Nodes
-
-    g.add("rack_width_m", value=0.6, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("rack_depth_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("rack_height_m", value=2.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("cold_aisle_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("hot_aisle_m", value=1.2, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("max_racks_per_row", value=20, units="racks", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("end_clearance_m", value=1.5, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("side_clearance_m", value=1.5, units="m", category="criterion", source="TBD: OCP Open Data Center Spec")
-
-
-
-    g.add("it_load_kw", value=10_000, units="kW", category="requirement",source="project requirement")
-    g.add("density_kw", value=40, units="kW/rack", category="requirement", source="project requirement")
-    g.add("pue", value=1.3, units="", assumption="design PUE", category="criterion", source="TBD: OCP Open Data Center Spec")
-    g.add("rack_weight_kg", value=1200, units="kg", category="criterion", assumption="loaded rack weight",
-            source="TBD: OCP Open Data Center Spec")
-    g.add("slab_capacity_kpa", value=12.0, units="kPa", category="criterion",
-            assumption="slab rated live load (illustrative)",
-            source="TBD: structural engineer")
-    
-
-    #---- Calculations
-
-    g.add("racks",          "ceil(it_load_kw / density_kw)", units="racks")
-    g.add("racks_per_row",  "min(max_racks_per_row, racks)", units="racks")
-    g.add("rows",           "ceil(racks / racks_per_row)")
-    g.add("row_pairs",	    "ceil(rows / 2)")
-    g.add("hall_length_m",  "racks_per_row * rack_width_m + 2 * end_clearance_m", units="m")
-    g.add("hall_width_m",   "row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m", units="m")
-    g.add("hall_area_m2",	"hall_length_m * hall_width_m", units="m²")
-
-    g.add("facility_kw",    "it_load_kw * pue", units="kW")
-    g.add("floor_load_kpa", "racks * rack_weight_kg * g_accel / 1000 / hall_area_m2", units="kPa",
-            assumption="weight spread evenly over the hall floor")
-
-    g.add("slab_ok", "floor_load_kpa <= slab_capacity_kpa",
-            category="check",message="Floor load exceeds the slab rating")
-
-    return g
+    """The data hall design, loaded from the rule files in rules/."""
+    from rules import load_rules        # imported here: rules.py imports Graph from this file
+    return load_rules()
 
 
 

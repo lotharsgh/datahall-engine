@@ -1,0 +1,20 @@
+discipline: electrical
+
+inputs:
+  - name: pue
+    value: 1.3
+    units: ""
+    category: criterion
+    assumption: design PUE
+    source: "TBD: OCP Open Data Center Spec"
+
+calculations:
+  - name: facility_kw
+    formula: it_load_kw * pue
+    units: kW
+
+examples:
+  - node: facility_kw
+    given: {it_load_kw: 10000, pue: 1.3}
+    expect: 13000
+    note: 10000 kW x 1.3 = 13000 kW

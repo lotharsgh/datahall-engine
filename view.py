@@ -11,7 +11,8 @@ import graph_engine
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
-              "hall_length_m", "hall_width_m", "floor_load_kpa", "slab_ok"]
+              "hall_length_m", "hall_width_m", "clear_height_m", "slab_thickness_m",
+              "floor_load_kpa", "slab_ok"]
 
 # One box as 8 corners and 12 triangles (2 per face), as Plotly's Mesh3d expects.
 _I = [7, 0, 0, 0, 4, 4, 6, 6, 4, 0, 3, 2]
@@ -48,14 +49,15 @@ def layout_boxes(v):
                   for p in range(pairs - 1)]
 
     L, W = v["hall_length_m"], v["hall_width_m"]
+    slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]
     return {"racks": racks,
             "cold_aisles": cold_aisles,
             "hot_aisles": hot_aisles,
-            "slab": [(0.0, 0.0, -0.2, L, W, 0.2)],
-            "shell": [(0.0, 0.0, 0.0, L, W, h + 2.0)]}
+            "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
+            "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
 
 
-def boxes_mesh(boxes, color, name, opacity=1.0):
+def boxes_mesh(boxes, color, name, opacity=1.0, group=None):
     """One Mesh3d trace holding many boxes (one trace per layer keeps it fast)."""
     import plotly.graph_objects as go
     xs, ys, zs, i, j, k = [], [], [], [], [], []
@@ -69,7 +71,28 @@ def boxes_mesh(boxes, color, name, opacity=1.0):
         j += [base + n for n in _J]
         k += [base + n for n in _K]
     return go.Mesh3d(x=xs, y=ys, z=zs, i=i, j=j, k=k, color=color, opacity=opacity,
-                     name=name, showlegend=True, flatshading=True)
+                     name=name, showlegend=True, flatshading=True, legendgroup=group)
+
+
+def boxes_edges(boxes, color="#2C2C2A", name="Rack outlines", group="racks"):
+    """Outline every box with its 12 edges, in one line trace.
+    A None between points lifts the pen, so many boxes fit in one trace."""
+    import plotly.graph_objects as go
+    xs, ys, zs = [], [], []
+    for x, y, z, dx, dy, dz in boxes:
+        X, Y, Z = x + dx, y + dy, z + dz
+        bottom = [(x, y, z), (X, y, z), (X, Y, z), (x, Y, z), (x, y, z)]
+        top = [(x, y, Z), (X, y, Z), (X, Y, Z), (x, Y, Z), (x, y, Z)]
+        verticals = [[(x, y, z), (x, y, Z)], [(X, y, z), (X, y, Z)],
+                     [(X, Y, z), (X, Y, Z)], [(x, Y, z), (x, Y, Z)]]
+        for path in [bottom, top, *verticals]:
+            for px, py, pz in path:
+                xs.append(px); ys.append(py); zs.append(pz)
+            xs.append(None); ys.append(None); zs.append(None)
+    return go.Scatter3d(x=xs, y=ys, z=zs, mode="lines",
+                        line=dict(color=color, width=2),
+                        name=name, legendgroup=group, showlegend=False,
+                        hoverinfo="skip")
 
 
 def make_figure(g):
@@ -82,7 +105,8 @@ def make_figure(g):
     traces = [
         boxes_mesh(b["slab"], "#B4B2A9" if slab_ok else "#E24B4A",
                    "Slab" if slab_ok else "Slab (fails load check)"),
-        boxes_mesh(b["racks"], "#444441", "Racks"),
+        boxes_mesh(b["racks"], "#444441", "Racks", group="racks"),
+        boxes_edges(b["racks"], color="#B4B2A9"),
         boxes_mesh(b["cold_aisles"], "#378ADD", "Cold aisles"),
         boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.15),
     ]

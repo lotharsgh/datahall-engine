@@ -1,0 +1,57 @@
+discipline: structural
+
+inputs:
+  - name: g_accel
+    value: 9.81
+    units: m/s²
+    category: constant
+    source: Gravity, standard
+
+  - name: rack_weight_kg
+    value: 1200
+    units: kg
+    category: criterion
+    assumption: loaded rack weight
+    source: "TBD: OCP Open Data Center Spec"
+
+  - name: slab_capacity_kpa
+    value: 12.0
+    units: kPa
+    category: criterion
+    assumption: slab rated live load (illustrative)
+    source: "TBD: structural engineer"
+
+  - name: slab_thickness_m
+    value: 0.2
+    units: m
+    category: criterion
+    assumption: structural slab thickness (illustrative)
+    source: "TBD: structural engineer"
+
+calculations:
+  - name: floor_load_kpa
+    formula: racks * rack_weight_kg * g_accel / 1000 / hall_area_m2
+    units: kPa
+    assumption: weight spread evenly over the hall floor
+
+checks:
+  - name: slab_ok
+    rule: floor_load_kpa <= slab_capacity_kpa
+    message: Floor load exceeds the slab rating
+
+examples:
+  - node: floor_load_kpa
+    given: {racks: 250, rack_weight_kg: 1200, g_accel: 9.81, hall_area_m2: 531}
+    expect: 5.5424
+    rel: 1.0e-4
+    note: 250 x 1200 kg x 9.81 / 1000 = 2943 kN; 2943 / 531 m² = 5.5424 kPa
+
+  - node: slab_ok
+    given: {floor_load_kpa: 5.54, slab_capacity_kpa: 12.0}
+    expect: true
+    note: 5.54 <= 12 passes
+
+  - node: slab_ok
+    given: {floor_load_kpa: 13.86, slab_capacity_kpa: 12.0}
+    expect: false
+    note: 3000 kg racks give 13.86 kPa, above the 12 kPa rating

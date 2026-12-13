@@ -1,0 +1,85 @@
+discipline: architectural
+
+inputs:
+  - {name: rack_width_m, value: 0.6, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_depth_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_height_m, value: 2.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: cold_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: hot_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: max_racks_per_row, value: 20, units: racks, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: end_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: clear_height_m, value: 4.2, units: m, category: criterion, assumption: finished floor to ceiling, source: "TBD: architect"}
+
+calculations:
+  - name: racks
+    formula: ceil(it_load_kw / density_kw)
+    units: racks
+
+  - name: racks_per_row
+    formula: min(max_racks_per_row, racks)
+    units: racks
+
+  - name: rows
+    formula: ceil(racks / racks_per_row)
+
+  - name: row_pairs
+    formula: ceil(rows / 2)
+
+  - name: hall_length_m
+    formula: racks_per_row * rack_width_m + 2 * end_clearance_m
+    units: m
+
+  - name: hall_width_m
+    formula: row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m
+    units: m
+
+  - name: hall_area_m2
+    formula: hall_length_m * hall_width_m
+    units: m²
+
+examples:
+  - node: racks
+    given: {it_load_kw: 10000, density_kw: 40}
+    expect: 250
+    note: 10000 / 40 = 250 racks
+
+  - node: racks
+    given: {it_load_kw: 10001, density_kw: 40}
+    expect: 251
+    note: 250.025 rounds up; a partial rack is still a rack
+
+  - node: racks_per_row
+    given: {max_racks_per_row: 20, racks: 10}
+    expect: 10
+    note: fewer racks than a full row, so the row is short
+
+  - node: rows
+    given: {racks: 250, racks_per_row: 20}
+    expect: 13
+    note: 250 / 20 = 12.5, rounded up
+
+  - node: row_pairs
+    given: {rows: 13}
+    expect: 7
+    note: 13 / 2 = 6.5, rounded up; the last pair has one row
+
+  - node: hall_length_m
+    given: {racks_per_row: 20, rack_width_m: 0.6, end_clearance_m: 1.5}
+    expect: 15.0
+    note: 20 x 0.6 + 2 x 1.5 = 15.0 m
+
+  - node: hall_width_m
+    given: {row_pairs: 7, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}
+    expect: 35.4
+    note: 7 x (2 x 1.2 + 1.2) + 6 x 1.2 + 2 x 1.5 = 25.2 + 7.2 + 3.0 = 35.4 m
+
+  - node: hall_width_m
+    given: {row_pairs: 1, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}
+    expect: 6.6
+    note: one pair has no hot aisle; 3.6 + 0 + 3.0 = 6.6 m
+
+  - node: hall_area_m2
+    given: {hall_length_m: 15.0, hall_width_m: 35.4}
+    expect: 531.0
+    note: 15.0 x 35.4 = 531 m²

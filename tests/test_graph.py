@@ -298,3 +298,11 @@ def test_short_row_when_fewer_racks_than_row_length(g):
     assert g.get("row_pairs") == 1
     assert g.get("hall_length_m") == pytest.approx(9.0)     # 10 * 0.6 + 3.0
     assert g.get("hall_width_m") == pytest.approx(6.6)      # 1 * 3.6 + 0 + 3.0
+
+def test_report_shows_failing_check(g, tmp_path):
+    # Regression: the Checks table showed PASS and a literal "{n.message}" for a failing check.
+    g.set("rack_weight_kg", 3000)                  # 13.86 kPa > 12 kPa
+    path = tmp_path / "r.md"
+    g.report(str(path))
+    text = path.read_text(encoding="utf-8")
+    assert "| FAIL | Floor load exceeds the slab rating |" in text

@@ -1,0 +1,71 @@
+# CLAUDE.md
+
+Guidance for AI coding agents (and people) working in this repository.
+
+## What this project is
+
+A parametric design engine for data center halls. Engineering rules live in YAML files in `rules/`, one file per discipline. `graph_engine.py` turns them into a dependency graph that computes every value, records where it came from, and writes a calculation package. The engine knows nothing about data centers; the rule files do.
+
+## Adding or changing an engineering rule
+
+Domain rules go in `rules/<discipline>.yaml`. Do not put engineering rules in Python files.
+
+Each file has a `discipline` and up to four lists:
+
+```yaml
+discipline: civil
+
+inputs:          # values a person sets
+  - name: existing_grade_m
+    value: 1520
+    units: m
+    category: requirement      # requirement | criterion | constant
+    source: site survey        # required: where the value came from
+    assumption: average existing elevation
+
+calculations:    # values the engine computes
+  - name: cut_depth_m
+    formula: existing_grade_m - pad_elevation_m
+    units: m
+    assumption: flat existing grade
+
+checks:          # pass/fail rules
+  - name: berm_fits_site
+    rule: berm_footprint_m2 <= available_area_m2
+    message: Berm does not fit between the highway and the facility
+
+examples:        # worked examples: one per calculation or check, at least
+  - node: cut_depth_m
+    given: {existing_grade_m: 1520, pad_elevation_m: 1518}
+    expect: 2.0
+    note: 1520 - 1518 = 2.0 m
+```
+
+Rules:
+
+- **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.
+- **Every input needs a `source`.** If the value is not confirmed yet, write `TBD: <who or what will confirm it>`. Never invent a source.
+- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`. A formula can use nodes from any rule file.
+- **A name is defined once** across all files. The loader rejects duplicates.
+- **Every calculation and check needs at least one worked example.** `given` must list exactly the formula's direct inputs. `expect` is the result worked out by hand, not copied from running the code. `note` shows the hand calculation. Use `rel` (relative tolerance, default 1e-6) when the expected value is rounded.
+- **Changing a formula is a rule change.** Update its examples with new hand calculations in the same commit, and say why in the commit message. Never edit an `expect` value only to make a test pass.
+
+## Checking your work
+
+```
+python -m pytest
+```
+
+This validates every rule file against the schema in `rules.py`, runs every worked example, and runs the engine tests. A rule file with a missing source, a misspelled field, an unknown node name or a duplicate name fails with a message naming the file and the rule.
+
+If you change any rule, regenerate the baseline calculation package and commit it with the change:
+
+```
+python graph_engine.py
+```
+
+## Code changes
+
+- `graph_engine.py` (engine), `rules.py` (loader and schema), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
+- The engine and viewers contain no engineering values; they only display what the rules compute.
+- Do not commit generated files: `reports/`, `view.html`, `.coverage`.

@@ -12,6 +12,17 @@ import graph_engine
 from view import make_figure
 
 st.set_page_config(page_title="Data hall design studio", layout="wide")
+
+st.markdown("""
+<style>
+.block-container {padding-top: 1.5rem; padding-bottom: 0.5rem;}
+[data-testid="stMetricValue"] {font-size: 1.6rem;}
+[data-testid="stMetric"] {padding: 0;}
+</style>
+""", unsafe_allow_html=True)
+
+st.subheader("Data hall design studio")
+
 st.title("Data hall design studio")
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
@@ -42,11 +53,20 @@ cols[4].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
 failing = g.violations()
 if failing:
     for n in failing:
-        st.error(f"{n.name}: {n.message}  ({n.formula})")
+        st.markdown(f":red[**FAIL** {n.name}: {n.message} (`{n.formula}`)]")
 else:
-    st.success("All checks pass")
+    st.markdown(":green[**All checks pass**]")
 
-st.plotly_chart(make_figure(g))
+#st.plotly_chart(make_figure(g))
+fig = make_figure(g)
+fig.update_layout(
+    title=None,                                   # the metrics row above already says this
+    height=750,                                   # default is 450 px
+    margin=dict(l=0, r=0, t=30, b=0),
+    legend=dict(orientation="h", x=0, y=1.0),     # legend across the top, not eating the side
+    scene_camera=dict(eye=dict(x=1.0, y=-1.0, z=0.7)),   # closer than the default 1.25
+)
+st.plotly_chart(fig, use_container_width=True)
 
 # The calculation package for exactly this scenario
 changes = [(name, baseline[name], g.nodes[name].value, g.nodes[name].units)
