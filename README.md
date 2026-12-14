@@ -2,6 +2,10 @@
 
 [![tests](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/lotharsgh/datahall-engine/actions/workflows/tests.yml)
 
+[![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://lotharsgh-datahall-engine-app-2jf9vm.streamlit.app)
+
+**Try it live:** [lotharsgh-datahall-engine-app-2jf9vm.streamlit.app](https://lotharsgh-datahall-engine-app-2jf9vm.streamlit.app). Move the sliders and watch the hall, checks and calculation package update. (If it has been idle, it takes about a minute to wake up.)
+
 https://github.com/user-attachments/assets/d6076380-8249-4f63-9788-563d78b2cc25
 
 A small, auditable design engine for data center halls. You give it requirements (IT load, rack density, design criteria) and it computes a coordinated design. Every number traces back to its formula, inputs, assumption and source. An AI design agent answers what-if questions using only computed results and writes a calculation package for each scenario.
