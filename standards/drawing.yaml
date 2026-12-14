@@ -1,0 +1,30 @@
+# How the design is drawn. No engineering values here; those live in rules/.
+# Layer names match the keys layout_boxes() returns. Layers draw in this order.
+standard: drawing
+source: project choice
+
+layers:
+  slab:
+    label: Slab
+    color: "#B4B2A9"
+    check: slab_ok              # drawn in the fail style when this check fails
+  racks:
+    label: Racks
+    color: "#444441"
+    outline: {color: "#B4B2A9", width: 2}
+  cold_aisles:
+    label: Cold aisles
+    color: "#378ADD"
+    thickness_m: 0.02           # floor marking, not a physical object
+  hot_aisles:
+    label: Hot aisles
+    color: "#E24B4A"
+    thickness_m: 0.02
+  shell:
+    label: Hall shell
+    color: "#D3D1C7"
+    opacity: 0.15
+
+fail:
+  color: "#E24B4A"
+  label_suffix: " (fails check)"

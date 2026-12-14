@@ -6,6 +6,9 @@ from pathlib import Path
 import webbrowser
 
 import graph_engine
+from standards import load_drawing
+
+DRAWING = load_drawing()            # colours, opacity, outlines: standards/drawing.yaml
 
 # Values the view reads from the graph.
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
@@ -45,8 +48,10 @@ def layout_boxes(v):
         remaining -= n
         racks += [(x0 + i * pitch, y, 0.0, w, d, h) for i in range(n)]
 
-    cold_aisles = [(x0, pair_y(p) + d, 0.0, row_len, cold, 0.02) for p in range(pairs)]
-    hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, 0.02)
+    cold_t = DRAWING.layers["cold_aisles"].thickness_m
+    hot_t = DRAWING.layers["hot_aisles"].thickness_m
+    cold_aisles = [(x0, pair_y(p) + d, 0.0, row_len, cold, cold_t) for p in range(pairs)]
+    hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, hot_t)
                   for p in range(pairs - 1)]
 
     L, W = v["hall_length_m"], v["hall_width_m"]
@@ -75,7 +80,7 @@ def boxes_mesh(boxes, color, name, opacity=1.0, group=None):
                      name=name, showlegend=True, flatshading=True, legendgroup=group)
 
 
-def boxes_edges(boxes, color="#2C2C2A", name="Rack outlines", group="racks"):
+def boxes_edges(boxes, color, width, name, group):
     """Outline every box with its 12 edges, in one line trace.
     A None between points lifts the pen, so many boxes fit in one trace."""
     import plotly.graph_objects as go
@@ -91,7 +96,7 @@ def boxes_edges(boxes, color="#2C2C2A", name="Rack outlines", group="racks"):
                 xs.append(px); ys.append(py); zs.append(pz)
             xs.append(None); ys.append(None); zs.append(None)
     return go.Scatter3d(x=xs, y=ys, z=zs, mode="lines",
-                        line=dict(color=color, width=2),
+                        line=dict(color=color, width=width),
                         name=name, legendgroup=group, showlegend=False,
                         hoverinfo="skip")
 
@@ -102,18 +107,20 @@ def make_figure(g):
     v = {name: g.get(name) for name in VIEW_NODES}
     b = layout_boxes(v)
 
-    slab_ok = v["slab_ok"]
-    traces = [
-        boxes_mesh(b["slab"], "#B4B2A9" if slab_ok else "#E24B4A",
-                   "Slab" if slab_ok else "Slab (fails load check)"),
-        boxes_mesh(b["racks"], "#444441", "Racks", group="racks"),
-        boxes_edges(b["racks"], color="#B4B2A9"),
-        boxes_mesh(b["cold_aisles"], "#378ADD", "Cold aisles"),
-        boxes_mesh(b["shell"], "#D3D1C7", "Hall shell", opacity=0.15),
-    ]
-    if b["hot_aisles"]:
-        traces.insert(3, boxes_mesh(b["hot_aisles"], "#E24B4A", "Hot aisles"))
+    traces = []
+    for name, style in DRAWING.layers.items():       # YAML order is draw and legend order
+        boxes = b[name]
+        if not boxes:
+            continue                                 # e.g. a single row pair has no hot aisle
+        color, label = style.color, style.label
+        if style.check and not g.get(style.check):
+            color, label = DRAWING.fail.color, label + DRAWING.fail.label_suffix
+        traces.append(boxes_mesh(boxes, color, label, opacity=style.opacity, group=name))
+        if style.outline:
+            traces.append(boxes_edges(boxes, style.outline.color, style.outline.width,
+                                      f"{style.label} outlines", group=name))
 
+    slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
              f"{v['hall_length_m']:.1f} x {v['hall_width_m']:.1f} m | floor load "
              f"{v['floor_load_kpa']:.2f} kPa, slab check {'PASS' if slab_ok else 'FAIL'}")

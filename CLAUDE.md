@@ -68,4 +68,5 @@ python graph_engine.py
 
 - `graph_engine.py` (engine), `rules.py` (loader and schema), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
+- Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` returns.
 - Do not commit generated files: `reports/`, `view.html`, `.coverage`.

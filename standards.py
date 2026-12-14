@@ -1,0 +1,54 @@
+"""Load the drawing standard from standards/drawing.yaml.
+
+The standard says how each layer of the design is drawn: colour, opacity,
+outline, and which check turns it red. Both viewers (Plotly now, three.js
+later) read the same file, so a colour changes in one place.
+"""
+from pathlib import Path
+from typing import Annotated, Literal
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+DRAWING_FILE = Path(__file__).parent / "standards" / "drawing.yaml"
+
+Color = Annotated[str, Field(pattern=r"^#[0-9A-Fa-f]{6}$")]     # "#RRGGBB"
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")       # a misspelled field is an error
+
+
+class Outline(Strict):
+    color: Color
+    width: float = Field(gt=0)
+
+
+class Layer(Strict):
+    label: str = Field(min_length=1)
+    color: Color
+    opacity: float = Field(default=1.0, ge=0, le=1)
+    outline: Outline | None = None
+    thickness_m: float | None = Field(default=None, gt=0)
+    check: str | None = None                       # a check node in rules/
+
+
+class FailStyle(Strict):
+    color: Color
+    label_suffix: str
+
+
+class Drawing(Strict):
+    standard: Literal["drawing"]
+    source: str = Field(min_length=1)
+    layers: dict[str, Layer]                       # YAML order = draw order
+    fail: FailStyle
+
+
+def load_drawing(path=DRAWING_FILE):
+    """Read and validate the drawing standard."""
+    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    try:
+        return Drawing.model_validate(data)
+    except ValidationError as e:
+        raise ValueError(f"{Path(path).name}: invalid drawing standard\n{e}") from e

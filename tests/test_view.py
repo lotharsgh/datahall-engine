@@ -74,7 +74,7 @@ def test_render_opens_browser_when_asked(tmp_path, monkeypatch):
 def test_edges_outline_every_box():
     from view import boxes_edges
     boxes = [(0, 0, 0, 0.6, 1.2, 2.2), (0.6, 0, 0, 0.6, 1.2, 2.2)]   # two racks touching
-    t = boxes_edges(boxes)
+    t = boxes_edges(boxes, "#B4B2A9", 2, "Rack outlines", "racks")
     assert list(t.x).count(None) == 2 * 6          # 6 pen lifts per box: bottom, top, 4 verticals
     assert max(z for z in t.z if z is not None) == pytest.approx(2.2)
 
