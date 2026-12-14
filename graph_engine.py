@@ -107,7 +107,7 @@ class Graph:
                 n.inputs = {d: self.get(d) for d in n.deps}   	# recursion = dependency order
                 n.value = evaluate(n.formula, n.inputs)
                 n.dirty = False
-                print(f"  recomputed {name} = {n.value}")
+                print(f"  recomputed {name} = {fmt(n.value)}")
 
         finally:
             self.in_progress.remove(name)
@@ -119,12 +119,12 @@ class Graph:
 
         n = self.nodes[name]
         value = self.get(name)                       # make sure it's up to date
-        lines = [f"{name} = {value} {n.units}"]
+        lines = [f"{name} = {fmt(value)} {n.units}"]
         if not n.formula:
             lines.append("  (input)")
         else:
             lines.append(f"  formula:    {n.formula}")
-            ins = ", ".join(f"{k} = {v} {self.nodes[k].units}"
+            ins = ", ".join(f"{k} = {fmt(v)} {self.nodes[k].units}"
                             for k, v in n.inputs.items())
             lines.append(f"  inputs:     {ins}")
 
