@@ -1,0 +1,31 @@
+discipline: white_space
+
+inputs:
+  - name: rack_gap_m
+    value: 0.0
+    units: m
+    category: criterion
+    source: "TBD: rack vendor"
+    assumption: bayed racks bolt side to side, so no gap
+
+calculations:
+  - name: row_length_m
+    formula: racks_per_row * rack_width_m + (racks_per_row - 1) * rack_gap_m
+    units: m
+    assumption: gaps only between racks, none at the row ends
+
+examples:
+  - node: row_length_m
+    given: {racks_per_row: 20, rack_width_m: 0.6, rack_gap_m: 0.0}
+    expect: 12.0
+    note: bayed racks; 20 x 0.6 + 19 x 0 = 12.0 m
+
+  - node: row_length_m
+    given: {racks_per_row: 20, rack_width_m: 0.6, rack_gap_m: 0.05}
+    expect: 12.95
+    note: 20 x 0.6 + 19 x 0.05 = 12.0 + 0.95 = 12.95 m; 20 racks have 19 gaps
+
+  - node: row_length_m
+    given: {racks_per_row: 1, rack_width_m: 0.6, rack_gap_m: 0.05}
+    expect: 0.6
+    note: one rack has no gap; 1 x 0.6 + 0 x 0.05 = 0.6 m

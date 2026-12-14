@@ -269,7 +269,8 @@ def set_layout(g, it_load_kw, density_kw):
                         ("rack_width_m", 0.6), ("rack_depth_m", 1.2),
                         ("cold_aisle_m", 1.2), ("hot_aisle_m", 1.2),
                         ("max_racks_per_row", 20),
-                        ("end_clearance_m", 1.5), ("side_clearance_m", 1.5)]:
+                        ("end_clearance_m", 1.5), ("side_clearance_m", 1.5),
+                        ("rack_gap_m", 0.0)]:
         g.set(name, value)
 
 
@@ -299,6 +300,14 @@ def test_short_row_when_fewer_racks_than_row_length(g):
     assert g.get("hall_length_m") == pytest.approx(9.0)     # 10 * 0.6 + 3.0
     assert g.get("hall_width_m") == pytest.approx(6.6)      # 1 * 3.6 + 0 + 3.0
 
+
+def test_rack_gap_lengthens_the_hall(g):
+    set_layout(g, 10_000, 40)                         # 20 racks per row
+    g.set("rack_gap_m", 0.05)
+    assert g.get("row_length_m") == pytest.approx(12.95)    # 20 * 0.6 + 19 * 0.05
+    assert g.get("hall_length_m") == pytest.approx(15.95)   # 12.95 + 3.0
+
+
 def test_report_shows_failing_check(g, tmp_path):
     # Regression: the Checks table showed PASS and a literal "{n.message}" for a failing check.
     g.set("rack_weight_kg", 3000)                  # 13.86 kPa > 12 kPa
@@ -306,3 +315,10 @@ def test_report_shows_failing_check(g, tmp_path):
     g.report(str(path))
     text = path.read_text(encoding="utf-8")
     assert "| FAIL | Floor load exceeds the slab rating |" in text
+
+
+def test_explain_hides_float_noise():
+    from graph_engine import build_graph
+    text = build_graph().explain("hall_area_m2")
+    assert "hall_area_m2 = 531 m²" in text           # stored as 530.9999999999999
+    assert "hall_width_m = 35.4 m" in text

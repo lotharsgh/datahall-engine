@@ -3,13 +3,15 @@ import pytest
 from view import layout_boxes
 
 
-def layout_values(racks, per_row, rows, pairs):
+def layout_values(racks, per_row, rows, pairs, gap=0.0):
+    row_len = per_row * 0.6 + (per_row - 1) * gap
     return dict(racks=racks, racks_per_row=per_row, rows=rows, row_pairs=pairs,
                 rack_width_m=0.6, rack_depth_m=1.2, rack_height_m=2.2,
+                rack_gap_m=gap, row_length_m=row_len,
                 cold_aisle_m=1.2, hot_aisle_m=1.2,
                 end_clearance_m=1.5, side_clearance_m=1.5,
                 clear_height_m=4.2, slab_thickness_m=0.2,
-                hall_length_m=per_row * 0.6 + 3.0,
+                hall_length_m=row_len + 3.0,
                 hall_width_m=pairs * 3.6 + (pairs - 1) * 1.2 + 3.0)
 
 
@@ -75,3 +77,12 @@ def test_edges_outline_every_box():
     t = boxes_edges(boxes)
     assert list(t.x).count(None) == 2 * 6          # 6 pen lifts per box: bottom, top, 4 verticals
     assert max(z for z in t.z if z is not None) == pytest.approx(2.2)
+
+
+def test_bayed_racks_touch_and_gapped_racks_do_not():
+    bayed = sorted(layout_boxes(layout_values(20, 20, 1, 1))["racks"])
+    assert bayed[1][0] == pytest.approx(bayed[0][0] + 0.6)         # next rack starts where the last ends
+    gapped = sorted(layout_boxes(layout_values(20, 20, 1, 1, gap=0.05))["racks"])
+    assert gapped[1][0] == pytest.approx(gapped[0][0] + 0.65)      # 0.6 rack + 0.05 gap
+    last = gapped[-1]
+    assert last[0] + last[3] == pytest.approx(1.5 + 12.95)         # row ends at row_length_m

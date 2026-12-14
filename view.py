@@ -9,7 +9,7 @@ import graph_engine
 
 # Values the view reads from the graph.
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
-              "rack_width_m", "rack_depth_m", "rack_height_m",
+              "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
               "hall_length_m", "hall_width_m", "clear_height_m", "slab_thickness_m",
               "floor_load_kpa", "slab_ok"]
@@ -30,7 +30,8 @@ def layout_boxes(v):
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
     per_row, pairs = int(v["racks_per_row"]), int(v["row_pairs"])
     x0 = v["end_clearance_m"]
-    row_len = per_row * w
+    pitch = w + v["rack_gap_m"]              # rack centre to rack centre along a row
+    row_len = v["row_length_m"]
     pair_pitch = 2 * d + cold + hot
 
     def pair_y(p):
@@ -42,7 +43,7 @@ def layout_boxes(v):
         y = pair_y(p) if side == 0 else pair_y(p) + d + cold
         n = min(per_row, remaining)
         remaining -= n
-        racks += [(x0 + i * w, y, 0.0, w * 0.95, d, h) for i in range(n)]
+        racks += [(x0 + i * pitch, y, 0.0, w, d, h) for i in range(n)]
 
     cold_aisles = [(x0, pair_y(p) + d, 0.0, row_len, cold, 0.02) for p in range(pairs)]
     hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, 0.02)

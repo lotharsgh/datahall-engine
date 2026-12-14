@@ -14,6 +14,7 @@ Generated 2026-12-13 by graph_engine.py.
 | `max_racks_per_row` | 20 | racks |  | criterion | TBD: OCP Open Data Center Spec |
 | `pue` | 1.3 | - | design PUE | criterion | TBD: OCP Open Data Center Spec |
 | `rack_depth_m` | 1.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
+| `rack_gap_m` | 0 | m | bayed racks bolt side to side, so no gap | criterion | TBD: rack vendor |
 | `rack_height_m` | 2.2 | m |  | criterion | TBD: OCP Open Data Center Spec |
 | `rack_weight_kg` | 1,200 | kg | loaded rack weight | criterion | TBD: OCP Open Data Center Spec |
 | `rack_width_m` | 0.6 | m |  | criterion | TBD: OCP Open Data Center Spec |
@@ -45,27 +46,33 @@ Generated 2026-12-13 by graph_engine.py.
 - **Formula:** `ceil(rows / 2)`
 - **Inputs:** `rows` = 13
 
-### 5. `hall_length_m` = 15 m
+### 5. `row_length_m` = 12 m
 
-- **Formula:** `racks_per_row * rack_width_m + 2 * end_clearance_m`
-- **Inputs:** `racks_per_row` = 20 racks, `rack_width_m` = 0.6 m, `end_clearance_m` = 1.5 m
+- **Formula:** `racks_per_row * rack_width_m + (racks_per_row - 1) * rack_gap_m`
+- **Inputs:** `racks_per_row` = 20 racks, `rack_width_m` = 0.6 m, `rack_gap_m` = 0 m
+- **Assumption:** gaps only between racks, none at the row ends
 
-### 6. `hall_width_m` = 35.4 m
+### 6. `hall_length_m` = 15 m
+
+- **Formula:** `row_length_m + 2 * end_clearance_m`
+- **Inputs:** `row_length_m` = 12 m, `end_clearance_m` = 1.5 m
+
+### 7. `hall_width_m` = 35.4 m
 
 - **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
 - **Inputs:** `row_pairs` = 7, `rack_depth_m` = 1.2 m, `cold_aisle_m` = 1.2 m, `hot_aisle_m` = 1.2 m, `side_clearance_m` = 1.5 m
 
-### 7. `hall_area_m2` = 531 m²
+### 8. `hall_area_m2` = 531 m²
 
 - **Formula:** `hall_length_m * hall_width_m`
 - **Inputs:** `hall_length_m` = 15 m, `hall_width_m` = 35.4 m
 
-### 8. `facility_kw` = 13,000 kW
+### 9. `facility_kw` = 13,000 kW
 
 - **Formula:** `it_load_kw * pue`
 - **Inputs:** `it_load_kw` = 10,000 kW, `pue` = 1.3
 
-### 9. `floor_load_kpa` = 5.542 kPa
+### 10. `floor_load_kpa` = 5.542 kPa
 
 - **Formula:** `racks * rack_weight_kg * g_accel / 1000 / hall_area_m2`
 - **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 1,200 kg, `g_accel` = 9.81 m/s², `hall_area_m2` = 531 m²
