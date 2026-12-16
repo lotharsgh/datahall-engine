@@ -3,6 +3,7 @@
 The view only displays values the engine computed; it holds no engineering rules.
 """
 from pathlib import Path
+import json
 import webbrowser
 
 import graph_engine
@@ -101,32 +102,61 @@ def boxes_edges(boxes, color, width, name, group):
                         hoverinfo="skip")
 
 
-def make_figure(g):
-    """Build the 3D figure for the current design (used by render() and the studio app)."""
-    import plotly.graph_objects as go
+def scene(g):
+    """The design as plain data: every layer's style and boxes, ready for any viewer.
+
+    Both viewers draw this: make_figure() here, and web/index.html (three.js)
+    from the JSON that write_scene() saves. x along the rows, y across, z up, metres.
+    """
     v = {name: g.get(name) for name in VIEW_NODES}
     b = layout_boxes(v)
-
-    traces = []
+    layers = []
     for name, style in DRAWING.layers.items():       # YAML order is draw and legend order
         boxes = b[name]
         if not boxes:
             continue                                 # e.g. a single row pair has no hot aisle
+        failed = bool(style.check) and not g.get(style.check)
         color, label = style.color, style.label
-        if style.check and not g.get(style.check):
+        if failed:
             color, label = DRAWING.fail.color, label + DRAWING.fail.label_suffix
-        traces.append(boxes_mesh(boxes, color, label, opacity=style.opacity, group=name))
-        if style.outline:
-            traces.append(boxes_edges(boxes, style.outline.color, style.outline.width,
-                                      f"{style.label} outlines", group=name))
+        layers.append({"name": name, "label": label, "color": color,
+                       "opacity": style.opacity, "failed": failed,
+                       "outline": style.outline.model_dump() if style.outline else None,
+                       "boxes": [[round(c, 4) for c in box] for box in boxes]})
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
              f"{v['hall_length_m']:.1f} x {v['hall_width_m']:.1f} m | floor load "
              f"{v['floor_load_kpa']:.2f} kPa, slab check {'PASS' if slab_ok else 'FAIL'}")
+    return {"title": title, "units": "m", "up": "z",
+            "hall": {"length_m": round(v["hall_length_m"], 4),
+                     "width_m": round(v["hall_width_m"], 4),
+                     "height_m": round(v["clear_height_m"], 4)},
+            "layers": layers}
+
+
+def write_scene(g, path="web/scene.json"):
+    """Save the scene as JSON for the three.js viewer."""
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(scene(g)), encoding="utf-8")
+    return path
+
+
+def make_figure(g):
+    """Build the 3D figure for the current design (used by render() and the studio app)."""
+    import plotly.graph_objects as go
+    s = scene(g)
+    traces = []
+    for layer in s["layers"]:
+        boxes, name = layer["boxes"], layer["name"]
+        traces.append(boxes_mesh(boxes, layer["color"], layer["label"],
+                                 opacity=layer["opacity"], group=name))
+        if layer["outline"]:
+            traces.append(boxes_edges(boxes, layer["outline"]["color"], layer["outline"]["width"],
+                                      f"{layer['label']} outlines", group=name))
 
     fig = go.Figure(traces)
-    fig.update_layout(title=title,
+    fig.update_layout(title=s["title"],
                       scene=dict(aspectmode="data",
                                  xaxis_title="Length (m)",
                                  yaxis_title="Width (m)",
@@ -143,4 +173,6 @@ def render(g, path="view.html", open_browser=True):
 
 
 if __name__ == "__main__":
-    render(graph_engine.build_graph())
+    g = graph_engine.build_graph()
+    print("wrote", write_scene(g))
+    render(g)

@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data hall viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #2c2c2a; }
+  #app { position: fixed; inset: 0; }
+  #title { position: fixed; top: 12px; left: 16px; font-weight: 600; }
+  #legend { position: fixed; top: 42px; left: 16px; background: #ffffffcc;
+            padding: 8px 10px; border-radius: 6px; }
+  #legend label { display: flex; gap: 6px; align-items: center; margin: 3px 0; cursor: pointer; }
+  .swatch { width: 12px; height: 12px; border-radius: 2px; }
+  #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
+         padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+  #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="title">Loading scene…</div>
+<div id="legend"></div>
+<div id="tip"></div>
+<div id="help">Drag to orbit · right-drag to pan · scroll to zoom · hover a rack</div>
+
+<!-- An import map tells the browser where "three" lives, so the code below can
+     import it by name, the same way Python imports a package. -->
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+// ---------------------------------------------------------------- the scene data
+// The studio can hand the scene in directly (window.SCENE); otherwise read scene.json,
+// which `python view.py` writes. Python computes everything; this page only draws.
+let data = window.SCENE;
+if (!data) {
+  try {
+    data = await (await fetch("scene.json", { cache: "no-store" })).json();   // no-store: always read the newest file
+  } catch (e) {
+    document.getElementById("title").textContent =
+      "Could not read scene.json. From the repo folder run: python -m http.server " +
+      "and open http://localhost:8000/web/";
+    throw e;
+  }
+}
+document.getElementById("title").textContent = data.title;
+
+// ---------------------------------------------------------------- renderer, camera, lights
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById("app").appendChild(renderer.domElement);
+
+const world = new THREE.Scene();
+world.background = new THREE.Color("#f4f3ef");
+
+// Our boxes are z-up (the engineering convention); three.js defaults to y-up.
+// Telling the camera which way is up is simpler than converting every box.
+const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 2000);
+camera.up.set(0, 0, 1);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;            // eases to a stop instead of halting
+
+world.add(new THREE.HemisphereLight(0xffffff, 0x8a8a80, 2.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.5);
+sun.position.set(-30, -40, 60);           // from one corner, so box faces shade differently
+world.add(sun);
+
+// ---------------------------------------------------------------- layers
+const unitBox = new THREE.BoxGeometry(1, 1, 1);    // 1 m cube centred on the origin
+const pickable = [];                               // meshes the mouse can hover
+
+function makeLayer(layer) {
+  const group = new THREE.Group();
+  const transparent = layer.opacity < 1;
+  const material = new THREE.MeshStandardMaterial({
+    color: layer.color, opacity: layer.opacity, transparent,
+    depthWrite: !transparent,            // see-through shell must not hide what is inside it
+  });
+
+  // One InstancedMesh per layer: the GPU draws all 250 racks in one call,
+  // each copy of the unit cube with its own size and position (its matrix).
+  const mesh = new THREE.InstancedMesh(unitBox, material, layer.boxes.length);
+  const m = new THREE.Matrix4();
+  layer.boxes.forEach(([x, y, z, dx, dy, dz], i) => {
+    m.makeScale(dx, dy, dz).setPosition(x + dx / 2, y + dy / 2, z + dz / 2);  // corner -> centre
+    mesh.setMatrixAt(i, m);
+  });
+  mesh.userData.layer = layer;
+  group.add(mesh);
+  if (!transparent) pickable.push(mesh);
+
+  if (layer.outline) {
+    // Every box's 12 edges in one LineSegments object (one draw call).
+    // EdgesGeometry gives the cube's edges as point pairs from -0.5 to +0.5.
+    const e = new THREE.EdgesGeometry(unitBox).attributes.position.array;
+    const pts = [];
+    for (const [x, y, z, dx, dy, dz] of layer.boxes) {
+      for (let k = 0; k < e.length; k += 3) {
+        pts.push(x + (e[k] + 0.5) * dx, y + (e[k + 1] + 0.5) * dy, z + (e[k + 2] + 0.5) * dz);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    // WebGL draws lines 1 px wide whatever width is asked for, so outline.width is ignored here.
+    group.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.outline.color })));
+  }
+  return group;
+}
+
+const legend = document.getElementById("legend");
+for (const layer of data.layers) {
+  const group = makeLayer(layer);
+  world.add(group);
+
+  // Legend row: a checkbox that shows or hides the layer.
+  const row = document.createElement("label");
+  row.innerHTML = `<input type="checkbox" checked>` +
+                  `<span class="swatch" style="background:${layer.color}"></span>${layer.label}`;
+  row.querySelector("input").addEventListener("change", (ev) => { group.visible = ev.target.checked; });
+  legend.appendChild(row);
+}
+
+// ---------------------------------------------------------------- frame the hall
+const { length_m: L, width_m: W, height_m: H } = data.hall;
+const centre = new THREE.Vector3(L / 2, W / 2, H / 3);
+const d = Math.max(L, W) * 1.1;
+camera.position.set(centre.x + 0.7 * d, centre.y - 0.7 * d, 0.6 * d);
+controls.target.copy(centre);
+
+// ---------------------------------------------------------------- hover: which box is this?
+const tip = document.getElementById("tip");
+const ray = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+renderer.domElement.addEventListener("pointermove", (ev) => {
+  mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);  // to -1..1
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(pickable.filter((p) => p.parent.visible))[0];
+  if (!hit) { tip.style.display = "none"; return; }
+  const layer = hit.object.userData.layer;
+  const [x, y, z, dx, dy, dz] = layer.boxes[hit.instanceId];
+  tip.textContent = `${layer.label} #${hit.instanceId + 1}: ` +
+                    `${dx.toFixed(2)} x ${dy.toFixed(2)} x ${dz.toFixed(2)} m ` +
+                    `at x ${x.toFixed(2)}, y ${y.toFixed(2)} m`;
+  tip.style.left = ev.clientX + 14 + "px";
+  tip.style.top = ev.clientY + 14 + "px";
+  tip.style.display = "block";
+});
+
+// ---------------------------------------------------------------- resize and draw loop
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+renderer.setAnimationLoop(() => {
+  controls.update();
+  renderer.render(world, camera);
+});
+</script>
+</body>
+</html>
