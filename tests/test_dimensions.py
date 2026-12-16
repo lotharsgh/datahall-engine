@@ -1,0 +1,44 @@
+import math
+
+import pytest
+
+from graph_engine import build_graph
+from view import DRAWING, layout_dimensions, scene
+from test_view import layout_values
+
+
+def test_each_dimension_measures_the_value_it_labels():
+    v = layout_values(250, 20, 13, 7, gap=0.05)
+    for dim in layout_dimensions(v):
+        assert math.dist(dim["start"], dim["end"]) == pytest.approx(v[dim["name"]]), dim["name"]
+
+
+def test_chains_add_up_to_the_overall_dimension():
+    v = layout_values(40, 20, 2, 1)                   # one pair: no hot aisle in the chain
+    dims = layout_dimensions(v)
+    along = [d for d in dims if d["start"][1] == -DRAWING.dimensions.offset_m]
+    assert sum(math.dist(d["start"], d["end"]) for d in along) == pytest.approx(v["hall_length_m"])
+    assert "hot_aisle_m" not in [d["name"] for d in dims]
+
+
+def test_dimensions_sit_outside_the_hall():
+    for dim in layout_dimensions(layout_values(250, 20, 13, 7)):
+        x, y, _ = dim["start"]
+        assert x < 0 or y < 0, dim["name"]            # beyond the x = 0 or y = 0 edge
+
+
+def test_extension_lines_run_from_the_features_past_the_dimension_line():
+    st = DRAWING.dimensions
+    hall_width = next(d for d in layout_dimensions(layout_values(250, 20, 13, 7))
+                      if d["name"] == "hall_width_m")
+    (fx, _, _), (tx, _, _) = hall_width["extensions"][0]
+    assert fx == pytest.approx(-st.extension_gap_m)              # starts just off the wall
+    assert tx == pytest.approx(-2 * st.offset_m - st.extension_overshoot_m)   # outer tier, plus a bit
+
+
+def test_scene_shows_values_and_keeps_node_names_for_hover():
+    s = scene(build_graph())
+    hl = next(d for d in s["dimensions"] if d["name"] == "hall_length_m")
+    assert hl["text"] == "15"
+    assert hl["label"] == "hall_length_m = 15 m"
+    assert s["dimension_style"]["extension_gap_m"] == DRAWING.dimensions.extension_gap_m

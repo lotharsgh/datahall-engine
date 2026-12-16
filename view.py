@@ -7,6 +7,7 @@ import json
 import webbrowser
 
 import graph_engine
+from graph_engine import fmt
 from standards import load_drawing
 
 DRAWING = load_drawing()            # colours, opacity, outlines: standards/drawing.yaml
@@ -62,6 +63,55 @@ def layout_boxes(v):
             "hot_aisles": hot_aisles,
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
+
+
+def layout_dimensions(v):
+    """Dimension strings for the drawing, drafting style: outside the hall, in tiers.
+
+    Returns a list of dicts: node name, the dimension line (start, end) whose length
+    equals that node's value, and two extension lines from the measured features out
+    to just past the dimension line. Inner tier: a chain of the parts (one typical row
+    pair across the hall, clearances and row along it). Outer tier: the overall size.
+    x runs along the rows, y across them; everything sits on the floor plane.
+    """
+    w, d = v["rack_width_m"], v["rack_depth_m"]
+    cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
+    end, side = v["end_clearance_m"], v["side_clearance_m"]
+    L, W, row = v["hall_length_m"], v["hall_width_m"], v["row_length_m"]
+    st = DRAWING.dimensions
+    off, gap, over, z = st.offset_m, st.extension_gap_m, st.extension_overshoot_m, 0.05
+
+    def across(name, y0, y1, tier, x0, x1):
+        """A dimension measured across the hall (along y), drawn beyond the x = 0 edge.
+        x0 and x1 are where the two measured features begin (0 = the hall wall)."""
+        xd = -tier * off
+        return {"name": name, "start": (xd, y0, z), "end": (xd, y1, z),
+                "extensions": [((x0 - gap, y0, z), (xd - over, y0, z)),
+                               ((x1 - gap, y1, z), (xd - over, y1, z))]}
+
+    def along(name, x0, x1, tier, y0, y1):
+        """A dimension measured along the hall (along x), drawn beyond the y = 0 edge."""
+        yd = -tier * off
+        return {"name": name, "start": (x0, yd, z), "end": (x1, yd, z),
+                "extensions": [((x0, y0 - gap, z), (x0, yd - over, z)),
+                               ((x1, y1 - gap, z), (x1, yd - over, z))]}
+
+    # Across the hall: the first row pair as the typical bay, then the overall width.
+    ys = [0, side, side + d, side + d + cold, side + 2 * d + cold]
+    names = ["side_clearance_m", "rack_depth_m", "cold_aisle_m", "rack_depth_m"]
+    if v["row_pairs"] > 1:                           # a single pair has no hot aisle
+        ys.append(ys[-1] + hot)
+        names.append("hot_aisle_m")
+    dims = [across(n, y0, y1, 1, 0 if y0 == 0 else end, end)
+            for n, y0, y1 in zip(names, ys, ys[1:])]
+    dims.append(across("hall_width_m", 0, W, 2, 0, 0))
+
+    # Along the hall: clearance, row, clearance, then the overall length.
+    xs = [0, end, end + row, L]
+    dims += [along(n, x0, x1, 1, 0 if x0 == 0 else side, 0 if x1 == L else side)
+             for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "end_clearance_m"], xs, xs[1:])]
+    dims.append(along("hall_length_m", 0, L, 2, 0, 0))
+    return dims
 
 
 def boxes_mesh(boxes, color, name, opacity=1.0, group=None):
@@ -128,11 +178,22 @@ def scene(g):
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
              f"{v['hall_length_m']:.1f} x {v['hall_width_m']:.1f} m | floor load "
              f"{v['floor_load_kpa']:.2f} kPa, slab check {'PASS' if slab_ok else 'FAIL'}")
+    def pt(p):
+        return [round(c, 4) for c in p]
+
+    # On the drawing a dimension shows its value; hovering it shows the node it comes from.
+    dimensions = [{"name": dim["name"], "text": fmt(v[dim["name"]]),
+                   "label": f"{dim['name']} = {fmt(v[dim['name']])} m",
+                   "start": pt(dim["start"]), "end": pt(dim["end"]),
+                   "extensions": [[pt(a), pt(b)] for a, b in dim["extensions"]]}
+                  for dim in layout_dimensions(v)]
     return {"title": title, "units": "m", "up": "z",
             "hall": {"length_m": round(v["hall_length_m"], 4),
                      "width_m": round(v["hall_width_m"], 4),
                      "height_m": round(v["clear_height_m"], 4)},
-            "layers": layers}
+            "layers": layers,
+            "dimension_style": DRAWING.dimensions.model_dump(),
+            "dimensions": dimensions}
 
 
 def write_scene(g, path="web/scene.json"):

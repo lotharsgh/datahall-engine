@@ -26,6 +26,13 @@ layers:
     opacity: 0.3
     outline: {color: "#8A887F", width: 2}
 
+dimensions:                     # dimension lines and their labels
+  color: "#2C2C2A"
+  text_px: 12
+  offset_m: 1.0                 # tiers outside the hall: details at 1 x offset, overall at 2 x
+  extension_gap_m: 0.15         # small gap so extension lines don't touch the object
+  extension_overshoot_m: 0.25   # extension lines run a little past the dimension line
+
 fail:
   color: "#E24B4A"
   label_suffix: " (fails check)"

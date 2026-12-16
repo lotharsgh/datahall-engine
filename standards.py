@@ -38,10 +38,19 @@ class FailStyle(Strict):
     label_suffix: str
 
 
+class DimensionStyle(Strict):
+    color: Color
+    text_px: int = Field(gt=0)                     # label size on screen
+    offset_m: float = Field(gt=0)                  # spacing of the dimension tiers outside the hall
+    extension_gap_m: float = Field(ge=0)           # gap between a feature and its extension line
+    extension_overshoot_m: float = Field(ge=0)     # extension line runs this far past the dimension line
+
+
 class Drawing(Strict):
     standard: Literal["drawing"]
     source: str = Field(min_length=1)
     layers: dict[str, Layer]                       # YAML order = draw order
+    dimensions: DimensionStyle
     fail: FailStyle
 
 

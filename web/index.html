@@ -7,10 +7,17 @@
   html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #2c2c2a; }
   #app { position: fixed; inset: 0; }
   #title { position: fixed; top: 12px; left: 16px; font-weight: 600; }
-  #legend { position: fixed; top: 42px; left: 16px; background: #ffffffcc;
+  #legend { position: fixed; top: 52px; right: 16px; background: #ffffffcc;   /* right: dimensions sit top and left */
             padding: 8px 10px; border-radius: 6px; }
   #legend label { display: flex; gap: 6px; align-items: center; margin: 3px 0; cursor: pointer; }
   .swatch { width: 12px; height: 12px; border-radius: 2px; }
+  #modes { position: fixed; top: 12px; right: 16px; display: flex; gap: 6px; align-items: center;
+           background: #ffffffcc; padding: 6px 8px; border-radius: 6px; }
+  #modes button { font: inherit; padding: 3px 10px; border: 1px solid #b4b2a9; border-radius: 4px;
+                  background: #fff; cursor: pointer; }
+  #modes button.on { background: #2c2c2a; color: #fff; border-color: #2c2c2a; }
+  #modes label { display: flex; gap: 4px; align-items: center; margin-left: 6px; cursor: pointer; }
+  .dim { padding: 0 2px; white-space: nowrap; pointer-events: auto; cursor: help; }
   #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
          padding: 4px 8px; border-radius: 4px; font-size: 12px; }
   #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
@@ -20,8 +27,13 @@
 <div id="app"></div>
 <div id="title">Loading scene…</div>
 <div id="legend"></div>
+<div id="modes">
+  <button id="mode3d" class="on">3D</button>
+  <button id="modeplan">Plan</button>
+  <label><input id="showdims" type="checkbox" checked>Dimensions</label>
+</div>
 <div id="tip"></div>
-<div id="help">Drag to orbit · right-drag to pan · scroll to zoom · hover a rack</div>
+<div id="help">Drag to orbit (3D) · right-drag to pan · scroll to zoom · hover a rack</div>
 
 <!-- An import map tells the browser where "three" lives, so the code below can
      import it by name, the same way Python imports a package. -->
@@ -35,6 +47,7 @@
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
 // ---------------------------------------------------------------- the scene data
 // The studio can hand the scene in directly (window.SCENE); otherwise read scene.json,
@@ -52,26 +65,61 @@ if (!data) {
 }
 document.getElementById("title").textContent = data.title;
 
-// ---------------------------------------------------------------- renderer, camera, lights
+// ---------------------------------------------------------------- renderers, lights
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.getElementById("app").appendChild(renderer.domElement);
 
+// A second renderer for text: it places ordinary HTML labels over the 3D picture,
+// at the screen position of a point in the scene. Mouse events pass through it.
+const labels = new CSS2DRenderer();
+labels.setSize(innerWidth, innerHeight);
+Object.assign(labels.domElement.style, { position: "fixed", top: "0", pointerEvents: "none" });
+document.body.appendChild(labels.domElement);
+
 const world = new THREE.Scene();
 world.background = new THREE.Color("#f4f3ef");
-
-// Our boxes are z-up (the engineering convention); three.js defaults to y-up.
-// Telling the camera which way is up is simpler than converting every box.
-const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 2000);
-camera.up.set(0, 0, 1);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;            // eases to a stop instead of halting
-
 world.add(new THREE.HemisphereLight(0xffffff, 0x8a8a80, 2.0));
 const sun = new THREE.DirectionalLight(0xffffff, 1.5);
 sun.position.set(-30, -40, 60);           // from one corner, so box faces shade differently
 world.add(sun);
+
+// ---------------------------------------------------------------- two cameras: 3D and plan
+const { length_m: L, width_m: W, height_m: H } = data.hall;
+const centre = new THREE.Vector3(L / 2, W / 2, 0);
+
+// 3D: perspective, z-up (our boxes are z-up; three.js defaults to y-up).
+const persp = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 2000);
+persp.up.set(0, 0, 1);
+const d = Math.max(L, W) * 1.1;
+persp.position.set(centre.x + 0.7 * d, centre.y - 0.7 * d, 0.6 * d);
+const perspControls = new OrbitControls(persp, renderer.domElement);
+perspControls.target.set(centre.x, centre.y, H / 3);
+perspControls.enableDamping = true;       // eases to a stop instead of halting
+
+// Plan: orthographic (no perspective, true to scale), looking straight down.
+// Screen-up is -x, so the rows run across the screen and the long side fills it.
+const ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000);
+ortho.up.set(-1, 0, 0);
+ortho.position.set(centre.x, centre.y, 100);
+ortho.lookAt(centre);
+const orthoControls = new OrbitControls(ortho, renderer.domElement);
+orthoControls.target.copy(centre);
+orthoControls.enableRotate = false;       // a plan stays a plan: pan and zoom only
+orthoControls.enabled = false;
+
+function fitPlan() {
+  // Show the hall plus the dimensions outside it, whatever the window's shape.
+  const margin = 2 * data.dimension_style.offset_m + 1.5;     // two tiers of dimensions
+  const aspect = innerWidth / innerHeight;
+  const half = Math.max((L + 2 * margin) / 2, (W + 2 * margin) / 2 / aspect);
+  Object.assign(ortho, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
+  ortho.updateProjectionMatrix();
+}
+fitPlan();
+
+let camera = persp, controls = perspControls;
 
 // ---------------------------------------------------------------- layers
 const unitBox = new THREE.BoxGeometry(1, 1, 1);    // 1 m cube centred on the origin
@@ -115,25 +163,85 @@ function makeLayer(layer) {
   return group;
 }
 
+const groups = {}, boxes = {};                     // layer name -> its group and checkbox
 const legend = document.getElementById("legend");
 for (const layer of data.layers) {
   const group = makeLayer(layer);
   world.add(group);
+  groups[layer.name] = group;
 
   // Legend row: a checkbox that shows or hides the layer.
   const row = document.createElement("label");
   row.innerHTML = `<input type="checkbox" checked>` +
                   `<span class="swatch" style="background:${layer.color}"></span>${layer.label}`;
-  row.querySelector("input").addEventListener("change", (ev) => { group.visible = ev.target.checked; });
+  boxes[layer.name] = row.querySelector("input");
+  boxes[layer.name].addEventListener("change", applyVisibility);
   legend.appendChild(row);
 }
 
-// ---------------------------------------------------------------- frame the hall
-const { length_m: L, width_m: W, height_m: H } = data.hall;
-const centre = new THREE.Vector3(L / 2, W / 2, H / 3);
-const d = Math.max(L, W) * 1.1;
-camera.position.set(centre.x + 0.7 * d, centre.y - 0.7 * d, 0.6 * d);
-controls.target.copy(centre);
+// ---------------------------------------------------------------- dimensions
+// Python placed each dimension outside the hall, drafting style: the dimension line
+// (its length equals the node's value), two extension lines from the measured features,
+// and the text. Here: draw them, with a 45-degree slash at each end as on architectural
+// drawings, and the value just outside the line so it never covers it.
+const style = data.dimension_style;
+const dimGroup = new THREE.Group();
+const dimLabels = [];
+const slash = 0.2;                                 // half-length of the end slashes, metres
+const pts = [];
+const hallCentre = new THREE.Vector3(L / 2, W / 2, 0);
+for (const dim of data.dimensions) {
+  const a = new THREE.Vector3(...dim.start), b = new THREE.Vector3(...dim.end);
+  const along = b.clone().sub(a).normalize();
+  let out = new THREE.Vector3(-along.y, along.x, 0);                  // perpendicular, in plan
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  if (out.dot(mid.clone().sub(hallCentre)) < 0) out.negate();        // point away from the hall
+  const tick = along.clone().add(out).multiplyScalar(slash * Math.SQRT1_2);
+
+  pts.push(...dim.start, ...dim.end);                                 // dimension line
+  for (const p of [a, b]) pts.push(p.x - tick.x, p.y - tick.y, p.z, p.x + tick.x, p.y + tick.y, p.z);
+  for (const [f, t] of dim.extensions) pts.push(...f, ...t);          // extension lines
+
+  const div = document.createElement("div");
+  div.className = "dim";
+  div.textContent = dim.text;                      // the value on the drawing
+  div.title = dim.label;                           // hover: which node it comes from
+  Object.assign(div.style, { color: style.color, fontSize: style.text_px + "px" });
+  const label = new CSS2DObject(div);
+  label.position.copy(mid).addScaledVector(out, 0.35);                // just outside the line
+  dimGroup.add(label);
+  dimLabels.push(label);
+}
+const dimGeom = new THREE.BufferGeometry();
+dimGeom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+dimGroup.add(new THREE.LineSegments(dimGeom, new THREE.LineBasicMaterial({ color: style.color })));
+world.add(dimGroup);
+
+// ---------------------------------------------------------------- what is shown
+const showDims = document.getElementById("showdims");
+showDims.addEventListener("change", applyVisibility);
+let mode = "3d";
+
+function applyVisibility() {
+  for (const name in groups) groups[name].visible = boxes[name].checked;
+  // A plan is a cut below the ceiling: the shell's roof would cover everything.
+  if (mode === "plan" && groups.shell) groups.shell.visible = false;
+  dimGroup.visible = showDims.checked;
+  // The label renderer does not look at parents' visibility, so set each label too.
+  for (const label of dimLabels) label.visible = showDims.checked;
+}
+
+function setMode(next) {
+  mode = next;
+  controls.enabled = false;
+  [camera, controls] = mode === "plan" ? [ortho, orthoControls] : [persp, perspControls];
+  controls.enabled = true;
+  document.getElementById("mode3d").classList.toggle("on", mode === "3d");
+  document.getElementById("modeplan").classList.toggle("on", mode === "plan");
+  applyVisibility();
+}
+document.getElementById("mode3d").addEventListener("click", () => setMode("3d"));
+document.getElementById("modeplan").addEventListener("click", () => setMode("plan"));
 
 // ---------------------------------------------------------------- hover: which box is this?
 const tip = document.getElementById("tip");
@@ -156,13 +264,16 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
 
 // ---------------------------------------------------------------- resize and draw loop
 addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
+  persp.aspect = innerWidth / innerHeight;
+  persp.updateProjectionMatrix();
+  fitPlan();
   renderer.setSize(innerWidth, innerHeight);
+  labels.setSize(innerWidth, innerHeight);
 });
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(world, camera);
+  labels.render(world, camera);
 });
 </script>
 </body>
