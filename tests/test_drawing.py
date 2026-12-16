@@ -10,7 +10,7 @@ standard: drawing
 source: project choice
 layers:
   racks: {label: Racks, color: "#444441"}
-dimensions: {color: "#2C2C2A", text_px: 12, offset_m: 1.0, extension_gap_m: 0.15, extension_overshoot_m: 0.25}
+dimensions: {color: "#2C2C2A", text_px: 12, offset_m: 1.0, extension_gap_m: 0.15, extension_overshoot_m: 0.25, min_extension_m: 0.3}
 fail: {color: "#E24B4A", label_suffix: " (fails check)"}
 """
 

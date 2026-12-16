@@ -32,6 +32,7 @@ dimensions:                     # dimension lines and their labels
   offset_m: 1.0                 # tiers outside the hall: details at 1 x offset, overall at 2 x
   extension_gap_m: 0.15         # small gap so extension lines don't touch the object
   extension_overshoot_m: 0.25   # extension lines run a little past the dimension line
+  min_extension_m: 0.3          # shorter ones are stubs: left out
 
 fail:
   color: "#E24B4A"

@@ -4,6 +4,7 @@ The view only displays values the engine computed; it holds no engineering rules
 """
 from pathlib import Path
 import json
+import math
 import webbrowser
 
 import graph_engine
@@ -111,6 +112,32 @@ def layout_dimensions(v):
     dims += [along(n, x0, x1, 1, 0 if x0 == 0 else side, 0 if x1 == L else side)
              for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "end_clearance_m"], xs, xs[1:])]
     dims.append(along("hall_length_m", 0, L, 2, 0, 0))
+    return tidy_extensions(dims, st.min_extension_m)
+
+
+def tidy_extensions(dims, min_len):
+    """Drafting rules for extension lines, applied after the dimensions are placed:
+
+    1. One line per feature: where dimensions share a boundary (a chain, or an inner
+       and an outer tier), keep only the longest extension from that point.
+    2. No stubs: drop an extension shorter than min_len; the dimension line is
+       already close enough to the feature to show what it measures.
+    """
+    def key(a, b):                                   # where it starts, and which way it runs
+        n = math.dist(a, b) or 1.0
+        return (tuple(round(c, 4) for c in a),
+                tuple(round((q - p) / n, 3) for p, q in zip(a, b)))
+
+    longest = {}
+    for i, dim in enumerate(dims):
+        for j, (a, b) in enumerate(dim["extensions"]):
+            k, length = key(a, b), math.dist(a, b)
+            if k not in longest or length > longest[k][0]:
+                longest[k] = (length, i, j)
+    keep = {(i, j) for _, i, j in longest.values()}
+    for i, dim in enumerate(dims):
+        dim["extensions"] = [e for j, e in enumerate(dim["extensions"])
+                             if (i, j) in keep and math.dist(*e) >= min_len]
     return dims
 
 

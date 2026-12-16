@@ -44,6 +44,7 @@ class DimensionStyle(Strict):
     offset_m: float = Field(gt=0)                  # spacing of the dimension tiers outside the hall
     extension_gap_m: float = Field(ge=0)           # gap between a feature and its extension line
     extension_overshoot_m: float = Field(ge=0)     # extension line runs this far past the dimension line
+    min_extension_m: float = Field(ge=0)           # shorter extension lines are left out
 
 
 class Drawing(Strict):

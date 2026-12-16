@@ -42,3 +42,29 @@ def test_scene_shows_values_and_keeps_node_names_for_hover():
     assert hl["text"] == "15"
     assert hl["label"] == "hall_length_m = 15 m"
     assert s["dimension_style"]["extension_gap_m"] == DRAWING.dimensions.extension_gap_m
+
+
+def all_extensions(dims):
+    return [e for d in dims for e in d["extensions"]]
+
+
+def test_shared_boundaries_get_one_extension_line():
+    exts = all_extensions(layout_dimensions(layout_values(250, 20, 13, 7)))
+    starts = [tuple(a) for a, b in exts]
+    assert len(starts) == len(set(starts))           # no feature has two lines
+    assert len(exts) == 7 + 4                        # 7 boundaries across the hall, 4 along it
+
+
+def test_shared_boundary_keeps_the_longer_line():
+    exts = all_extensions(layout_dimensions(layout_values(250, 20, 13, 7)))
+    wall = next(b for a, b in exts if a[1] == 0 and a[0] < 0)   # from the y = 0 wall, outward
+    st = DRAWING.dimensions
+    assert wall[0] == pytest.approx(-2 * st.offset_m - st.extension_overshoot_m)   # reaches the outer tier
+
+
+def test_short_extensions_are_left_out():
+    from view import tidy_extensions
+    dims = [{"name": "a", "extensions": [((0, 0, 0), (0, -0.1, 0)),     # 0.1 m: a stub
+                                         ((1, 0, 0), (1, -2.0, 0))]}]  # 2 m: kept
+    kept = tidy_extensions(dims, min_len=0.3)[0]["extensions"]
+    assert kept == [((1, 0, 0), (1, -2.0, 0))]
