@@ -23,7 +23,8 @@ layers:
   shell:
     label: Hall shell
     color: "#D3D1C7"
-    opacity: 0.15
+    opacity: 0.3
+    outline: {color: "#8A887F", width: 2}
 
 fail:
   color: "#E24B4A"
