@@ -8,6 +8,8 @@
 
 https://github.com/user-attachments/assets/d6076380-8249-4f63-9788-563d78b2cc25
 
+*The video shows the earlier Plotly view. The studio now uses a three.js viewer with dimensions from the rules and a plan view.*
+
 A small, auditable design engine for data center halls. You give it requirements (IT load, rack density, design criteria) and it computes a coordinated design. Every number traces back to its formula, inputs, assumption and source. An AI design agent answers what-if questions using only computed results and writes a calculation package for each scenario.
 
 > The engineering rules here are simplified and illustrative, not for construction. The point of the project is the engine: how requirements become traceable, coordinated engineering outputs.
@@ -25,7 +27,11 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned.
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs; hall length and width follow from the layout.
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
-- **3D view and design studio.** A Plotly view of the hall and a Streamlit studio where sliders rerun the engine live.
+- **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
+- **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. Embedded in the studio and redrawn on every slider change; a Plotly view remains as a fallback for now.
+- **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name.
+- **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
+- **Design studio (Streamlit).** Sliders rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario.
 
 
 ## Example
@@ -79,9 +85,12 @@ Moving the rules out of Python changed no result: the regenerated baseline repor
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
 | `CLAUDE.md` | House rules for AI coding agents working in this repo |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
-| `view.py` | 3D view of the hall (Plotly): rows, hot and cold aisles, slab colored by the load check |
-| `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D view, calculation package download |
-| `tests/` | pytest suite, 67 tests: engine behavior, worked examples from the rule files, rule-file validation, geometry, checks, report and view layout |
+| `standards/drawing.yaml`, `standards.py` | Drawing standard (layer styles, fail style, dimension style) and its validated loader |
+| `view.py` | Layout (boxes and dimensions from computed values), `scene()` for any viewer, the three.js page with the scene built in, and the Plotly fallback |
+| `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
+| `web/scene.json` | Baseline scene, written by `python view.py` |
+| `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D viewer, calculation package download |
+| `tests/` | pytest suite, 98 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -92,8 +101,9 @@ pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
 python -m pytest                # tests, includes tests for the viewer
 python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
-python view.py                  # Start up the static viewer (in a browser)
-python -m streamlit run app.py  # Start up the studio viewer (in a browser) with live parameter controls
+python view.py                  # writes web/scene.json and opens the Plotly view
+python -m http.server           # then open http://localhost:8000/web/ for the three.js viewer on its own
+python -m streamlit run app.py  # the studio, with live sliders and the 3D viewer
 
 python -m pytest --cov --cov-report=term-missing    # Test for code coverage (settings in .coveragerc)
 ```
@@ -103,7 +113,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (67 tests; engine, rules and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (98 tests; engine, rules, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -111,8 +121,12 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [ ] Civil/site discipline: earthworks, berm, sightlines
 - [ ] Intake agent: plain-English brief to validated parameters
 - [ ] Options comparison
-- [ ] White-space rules: rack spacing (bayed racks), rack anchorage and overturning checks
-- [ ] Drawing standards file: colors and layers per standard, separate from design rules
-- [ ] 3D viewer (three.js) from a scene description
+- [x] White-space rules: rack spacing (bayed racks = no gap)
+- [x] Drawing standard: layer styles, fail style and dimension style, separate from design rules
+- [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
+- [ ] Remove the Plotly fallback; re-record the demo video with the three.js viewer
+- [ ] Structural: rack footprint load, rack anchorage and overturning checks
+- [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
+- [ ] Click a part in the viewer to see its formula, inputs and sources
 
 Built with Claude as a pair programmer.
