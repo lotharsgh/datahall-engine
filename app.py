@@ -9,7 +9,7 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
-from view import make_figure
+from view import make_figure, scene, viewer_html
 
 st.set_page_config(page_title="Data hall design studio", layout="wide")
 
@@ -57,16 +57,21 @@ if failing:
 else:
     st.markdown(":green[**All checks pass**]")
 
-#st.plotly_chart(make_figure(g))
-fig = make_figure(g)
-fig.update_layout(
-    title=None,                                   # the metrics row above already says this
-    height=750,                                   # default is 450 px
-    margin=dict(l=0, r=0, t=30, b=0),
-    legend=dict(orientation="h", x=0, y=1.0),     # legend across the top, not eating the side
-    scene_camera=dict(eye=dict(x=1.0, y=-1.0, z=0.7)),   # closer than the default 1.25
-)
-st.plotly_chart(fig, use_container_width=True)
+# The model: the three.js viewer, with Plotly kept as a fallback for now.
+# Both draw the same scene(g); every slider change reruns this script and redraws.
+viewer = st.radio("Viewer", ["3D viewer", "Plotly"], horizontal=True, label_visibility="collapsed")
+if viewer == "3D viewer":
+    st.iframe(viewer_html(scene(g)), height=750)          # an HTML string or a URL
+else:
+    fig = make_figure(g)
+    fig.update_layout(
+        title=None,                                   # the metrics row above already says this
+        height=750,                                   # default is 450 px
+        margin=dict(l=0, r=0, t=30, b=0),
+        legend=dict(orientation="h", x=0, y=1.0),     # legend across the top, not eating the side
+        scene_camera=dict(eye=dict(x=1.0, y=-1.0, z=0.7)),   # closer than the default 1.25
+    )
+    st.plotly_chart(fig, width="stretch")
 
 # The calculation package for exactly this scenario
 changes = [(name, baseline[name], g.nodes[name].value, g.nodes[name].units)

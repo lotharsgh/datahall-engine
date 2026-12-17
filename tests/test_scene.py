@@ -34,3 +34,29 @@ def test_write_scene_saves_json_the_viewer_can_read(tmp_path):
     path = write_scene(build_graph(), tmp_path / "web" / "scene.json")
     data = json.loads(path.read_text(encoding="utf-8"))
     assert data == json.loads(json.dumps(scene(build_graph())))   # round-trips exactly
+
+
+def test_viewer_html_carries_the_scene_into_the_page():
+    import re
+    from view import viewer_html
+    s = scene(build_graph())
+    html = viewer_html(s)
+    m = re.search(r"<script>window\.SCENE = (.*?);</script>", html)
+    assert json.loads(m.group(1)) == json.loads(json.dumps(s))   # the same data, read back
+    assert html.index("window.SCENE") < html.index('<script type="importmap">')   # set before the viewer runs
+
+
+def test_text_in_the_scene_cannot_close_the_script_tag():
+    from view import viewer_html
+    html = viewer_html({"title": "</script><b>oops</b>"})
+    assert "</script><b>oops" not in html             # would end the script tag early
+    assert "<\\/script><b>oops" in html               # escaped: still just text in the data
+
+
+def test_viewer_html_needs_its_slot(tmp_path):
+    import pytest
+    from view import viewer_html
+    page = tmp_path / "index.html"
+    page.write_text("<html>no import map here</html>", encoding="utf-8")
+    with pytest.raises(ValueError, match="expected one"):
+        viewer_html({}, page)

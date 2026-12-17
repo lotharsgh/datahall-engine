@@ -2,6 +2,6 @@ anthropic
 pytest
 pytest-cov
 plotly
-streamlit
+streamlit>=1.56          # st.iframe
 pyyaml
 pydantic

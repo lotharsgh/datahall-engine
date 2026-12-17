@@ -223,6 +223,24 @@ def scene(g):
             "dimensions": dimensions}
 
 
+VIEWER_PAGE = Path(__file__).parent / "web" / "index.html"
+_SCENE_SLOT = '<script type="importmap">'          # the scene goes in just before this tag
+
+
+def viewer_html(scene_data, page=VIEWER_PAGE):
+    """The three.js viewer page with the scene built in, for the studio to embed.
+
+    The page reads window.SCENE before it tries scene.json, so this one line
+    is all it needs. "</" is escaped so no text in the data can close the
+    <script> tag early and turn the rest of it into HTML.
+    """
+    html = Path(page).read_text(encoding="utf-8")
+    if html.count(_SCENE_SLOT) != 1:
+        raise ValueError(f"{Path(page).name}: expected one {_SCENE_SLOT} to put the scene before")
+    data = json.dumps(scene_data).replace("</", "<\\/")
+    return html.replace(_SCENE_SLOT, f"<script>window.SCENE = {data};</script>\n{_SCENE_SLOT}")
+
+
 def write_scene(g, path="web/scene.json"):
     """Save the scene as JSON for the three.js viewer."""
     Path(path).parent.mkdir(parents=True, exist_ok=True)
