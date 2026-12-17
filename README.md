@@ -128,5 +128,6 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
 - [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
 - [ ] Click a part in the viewer to see its formula, inputs and sources
+- [ ] Controls: BMS points list generated from the design, served by a BACnet/IP controller simulator; later, compare the design points list with a scan of what is installed (a commissioning check)
 
 Built with Claude as a pair programmer.
