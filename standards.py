@@ -25,6 +25,7 @@ class Outline(Strict):
 
 
 class Layer(Strict):
+    kind: Literal["boxes", "lines"] = "boxes"     # solid boxes, or line segments such as rebar
     label: str = Field(min_length=1)
     color: Color
     opacity: float = Field(default=1.0, ge=0, le=1)

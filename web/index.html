@@ -127,6 +127,14 @@ const pickable = [];                               // meshes the mouse can hover
 
 function makeLayer(layer) {
   const group = new THREE.Group();
+  if (layer.lines) {
+    // A lines layer (such as rebar): every segment in one LineSegments object.
+    const pts = layer.lines.flat();                  // [x0, y0, z0, x1, y1, z1, ...]
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
+    group.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.color })));
+    return group;
+  }
   const transparent = layer.opacity < 1;
   const material = new THREE.MeshStandardMaterial({
     color: layer.color, opacity: layer.opacity, transparent,

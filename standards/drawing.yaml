@@ -1,13 +1,32 @@
 # How the design is drawn. No engineering values here; those live in rules/.
-# Layer names match the keys layout_boxes() returns. Layers draw in this order.
+# Layer names match the keys layout_boxes() and layout_lines() return. Layers draw in this order.
 standard: drawing
 source: project choice
 
 layers:
+  footings:
+    label: Footings
+    color: "#9C9A92"
+    opacity: 0.5                # see-through, so the rebar inside shows
+    check: footing_frost_ok
   slab:
     label: Slab
     color: "#B4B2A9"
+    opacity: 0.6
     check: slab_ok              # drawn in the fail style when this check fails
+  slab_rebar:
+    kind: lines
+    label: Slab rebar
+    color: "#8B4513"            # rust brown
+    check: slab_bar_spacing_ok
+  footing_rebar:
+    kind: lines
+    label: Footing rebar
+    color: "#8B4513"
+  rebar_laps:
+    kind: lines
+    label: Laps and corner bars
+    color: "#E8912D"            # orange, so the laps stand out against the bars
   racks:
     label: Racks
     color: "#444441"

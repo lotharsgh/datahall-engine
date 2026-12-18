@@ -18,7 +18,13 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
               "hall_length_m", "hall_width_m", "clear_height_m", "slab_thickness_m",
-              "floor_load_kpa", "slab_ok"]
+              "floor_load_kpa", "slab_ok",
+              "footing_width_m", "footing_depth_m", "rebar_cover_m",
+              "footing_bars_bottom", "footing_bars_top", "footing_top_bar_depth_m",
+              "footing_top_bar_offset_m", "corner_detail",
+              "slab_bars_x", "slab_bars_y", "slab_bar_pitch_x_m", "slab_bar_pitch_y_m",
+              "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
+              "slab_lap_m", "slab_piece_reach_m", "footing_lap_m"]
 
 # One box as 8 corners and 12 triangles (2 per face), as Plotly's Mesh3d expects.
 _I = [7, 0, 0, 0, 4, 4, 6, 6, 4, 0, 3, 2]
@@ -59,11 +65,100 @@ def layout_boxes(v):
 
     L, W = v["hall_length_m"], v["hall_width_m"]
     slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]
-    return {"racks": racks,
+    fw, fd = v["footing_width_m"], v["footing_depth_m"]
+    ring = fd - slab_t                                # the footing below the slab
+    footings = [(0.0, 0.0, -fd, L, fw, ring),         # along y = 0
+                (0.0, W - fw, -fd, L, fw, ring),      # along y = W
+                (0.0, fw, -fd, fw, W - 2 * fw, ring),     # along x = 0, between the two above
+                (L - fw, fw, -fd, fw, W - 2 * fw, ring)]  # along x = L
+
+    return {"footings": footings,
+            "racks": racks,
             "cold_aisles": cold_aisles,
             "hot_aisles": hot_aisles,
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
+
+
+def _pieces(run, lap, reach, staggered):
+    """Stock pieces along one bar run: [(start, end), ...] in m from the run's start.
+
+    Each piece reaches `reach` further than the last (its stock length less one lap).
+    A staggered bar starts half a reach early, so its first piece is cut short.
+    """
+    shift = reach / 2 if staggered else 0.0
+    pieces, start = [], -shift
+    while True:
+        end = start + reach + lap
+        pieces.append((max(start, 0.0), min(end, run)))
+        if end >= run:
+            return pieces
+        start += reach
+
+
+def _ring_corners(L, W, offsets):
+    """Corner points of one footing bar loop. offsets: in from the S, E, N, W edges, in m."""
+    s, e, n, w = offsets
+    return [(w, s), (L - e, s), (L - e, W - n), (w, W - n), (w, s)]
+
+
+def layout_lines(v):
+    """Turn computed values into line segments (x0, y0, z0, x1, y1, z1), grouped by layer.
+
+    Args:
+        v: Computed values by node name (lengths in m, counts as numbers,
+            corner_detail 1 or 2).
+
+    Returns:
+        A dict of layer name to segments:
+        slab_rebar: one mat each way at slab_bar_depth_m, each bar cut into stock
+            pieces; every other bar staggered by half a piece.
+        footing_rebar: bottom bars near the footing bottom, spread across its
+            width; top bars at footing_top_bar_depth_m, the first on the anchor
+            bolt line footing_top_bar_offset_m in from the outer edge. Detail 1: bars swap inner and outer at each
+            corner (one long bar bent round). Detail 2: concentric loops.
+        rebar_laps: where pieces overlap (slab laps), plus the pre-bent L corner
+            bars of detail 2, which are all lap.
+    """
+    L, W, c = v["hall_length_m"], v["hall_width_m"], v["rebar_cover_m"]
+    lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
+    z = -v["slab_bar_depth_m"]
+    bars, laps = [], []
+    for i in range(int(v["slab_bars_x"])):            # run along x, spaced across y
+        y = c + i * v["slab_bar_pitch_x_m"]
+        pieces = _pieces(v["slab_bar_run_x_m"], lap, reach, staggered=i % 2 == 1)
+        bars += [(c + a, y, z, c + b, y, z) for a, b in pieces]
+        laps += [(c + nxt[0], y, z, c + cur[1], y, z) for cur, nxt in zip(pieces, pieces[1:])]
+    for j in range(int(v["slab_bars_y"])):            # run along y, spaced along x
+        x = c + j * v["slab_bar_pitch_y_m"]
+        pieces = _pieces(v["slab_bar_run_y_m"], lap, reach, staggered=j % 2 == 1)
+        bars += [(x, c + a, z, x, c + b, z) for a, b in pieces]
+        laps += [(x, c + nxt[0], z, x, c + cur[1], z) for cur, nxt in zip(pieces, pieces[1:])]
+
+    fw, flap = v["footing_width_m"], v["footing_lap_m"]
+    detail = int(v["corner_detail"])
+    rings = []
+    top = v["footing_top_bar_offset_m"]              # on the anchor bolt line, from the outer edge
+    for count, zf, first, alone in [
+            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + c, c, fw / 2),   # a lone bottom bar: mid-width
+            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"], top, top)]:  # a lone top bar: on its line
+        if count == 1:
+            offsets = [alone]
+        else:
+            offsets = [first + k * (fw - c - first) / (count - 1) for k in range(count)]
+        for k, o in enumerate(offsets):
+            swapped = offsets[count - 1 - k]          # the middle bar stays in the middle
+            sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
+            corners = _ring_corners(L, W, sides)
+            rings += [(x0, y0, zf, x1, y1, zf) for (x0, y0), (x1, y1) in zip(corners, corners[1:])]
+            if detail == 2:                           # an L bar at each corner, legs one lap long
+                for (cx, cy), (dx, dy), (ex, ey) in [((o, o), (1, 0), (0, 1)),
+                                                     ((L - o, o), (-1, 0), (0, 1)),
+                                                     ((L - o, W - o), (-1, 0), (0, -1)),
+                                                     ((o, W - o), (1, 0), (0, -1))]:
+                    laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
+                             (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
+    return {"slab_rebar": bars, "footing_rebar": rings, "rebar_laps": laps}
 
 
 def layout_dimensions(v):
@@ -179,6 +274,26 @@ def boxes_edges(boxes, color, width, name, group):
                         hoverinfo="skip")
 
 
+def lines_trace(lines, color, name, group):
+    """Draw line segments (such as rebar) as one Plotly line trace, with a legend entry.
+
+    Args:
+        lines: Segments as (x0, y0, z0, x1, y1, z1), in m.
+        color: Line colour, "#RRGGBB".
+        name: Legend label.
+        group: Legend group, so the legend toggles the layer.
+
+    Returns:
+        A plotly Scatter3d trace.
+    """
+    import plotly.graph_objects as go
+    xs, ys, zs = [], [], []
+    for x0, y0, z0, x1, y1, z1 in lines:
+        xs += [x0, x1, None]; ys += [y0, y1, None]; zs += [z0, z1, None]   # None lifts the pen
+    return go.Scatter3d(x=xs, y=ys, z=zs, mode="lines", line=dict(color=color, width=2),
+                        name=name, legendgroup=group, showlegend=True, hoverinfo="skip")
+
+
 def scene(g):
     """The design as plain data: every layer's style and boxes, ready for any viewer.
 
@@ -186,11 +301,11 @@ def scene(g):
     from the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
     v = {name: g.get(name) for name in VIEW_NODES}
-    b = layout_boxes(v)
+    shapes = {**layout_boxes(v), **layout_lines(v)}
     layers = []
     for name, style in DRAWING.layers.items():       # YAML order is draw and legend order
-        boxes = b[name]
-        if not boxes:
+        items = shapes[name]
+        if not items:
             continue                                 # e.g. a single row pair has no hot aisle
         failed = bool(style.check) and not g.get(style.check)
         color, label = style.color, style.label
@@ -199,7 +314,7 @@ def scene(g):
         layers.append({"name": name, "label": label, "color": color,
                        "opacity": style.opacity, "failed": failed,
                        "outline": style.outline.model_dump() if style.outline else None,
-                       "boxes": [[round(c, 4) for c in box] for box in boxes]})
+                       style.kind: [[round(c, 4) for c in item] for item in items]})
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
@@ -254,7 +369,11 @@ def make_figure(g):
     s = scene(g)
     traces = []
     for layer in s["layers"]:
-        boxes, name = layer["boxes"], layer["name"]
+        name = layer["name"]
+        if "lines" in layer:
+            traces.append(lines_trace(layer["lines"], layer["color"], layer["label"], group=name))
+            continue
+        boxes = layer["boxes"]
         traces.append(boxes_mesh(boxes, layer["color"], layer["label"],
                                  opacity=layer["opacity"], group=name))
         if layer["outline"]:

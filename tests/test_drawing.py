@@ -2,7 +2,7 @@ import pytest
 
 from graph_engine import build_graph
 from standards import load_drawing
-from view import DRAWING, layout_boxes
+from view import DRAWING, layout_boxes, layout_lines
 from test_view import layout_values
 
 GOOD = """
@@ -37,8 +37,11 @@ def test_bad_style_is_rejected(tmp_path, bad, why):
 
 
 def test_every_drawn_layer_has_a_style_and_every_style_is_drawn():
-    b = layout_boxes(layout_values(250, 20, 13, 7))
-    assert set(b) == set(DRAWING.layers)
+    v = layout_values(250, 20, 13, 7)
+    boxes, lines = layout_boxes(v), layout_lines(v)
+    assert set(boxes) | set(lines) == set(DRAWING.layers)
+    for name, style in DRAWING.layers.items():           # each layer is drawn as the kind it says
+        assert name in (lines if style.kind == "lines" else boxes), name
 
 
 def test_layer_checks_name_real_checks():
@@ -58,7 +61,8 @@ def test_figure_uses_the_standard():
     from view import make_figure
     fig = make_figure(build_graph())
     meshes = [t for t in fig.data if t.type == "mesh3d"]
-    assert [t.name for t in meshes] == [s.label for s in DRAWING.layers.values()]   # YAML order
+    assert [t.name for t in meshes] == [s.label for s in DRAWING.layers.values()
+                                        if s.kind == "boxes"]                        # YAML order
     shell = next(t for t in meshes if t.name == DRAWING.layers["shell"].label)
     assert shell.opacity == DRAWING.layers["shell"].opacity
 
