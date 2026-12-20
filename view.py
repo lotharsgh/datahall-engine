@@ -99,6 +99,12 @@ def _ring_corners(L, W, offsets):
     return [(w, s), (L - e, s), (L - e, W - n), (w, W - n), (w, s)]
 
 
+def _corner_legs(L, W, o):
+    """The four corners at offset `o` in from the edges, each with its two leg directions."""
+    return [((o, o), (1, 0), (0, 1)), ((L - o, o), (-1, 0), (0, 1)),
+            ((L - o, W - o), (-1, 0), (0, -1)), ((o, W - o), (1, 0), (0, -1))]
+
+
 def layout_lines(v):
     """Turn computed values into line segments (x0, y0, z0, x1, y1, z1), grouped by layer.
 
@@ -115,7 +121,8 @@ def layout_lines(v):
             bolt line footing_top_bar_offset_m in from the outer edge. Detail 1: bars swap inner and outer at each
             corner (one long bar bent round). Detail 2: concentric loops.
         rebar_laps: where pieces overlap (slab laps), plus the pre-bent L corner
-            bars of detail 2, which are all lap.
+            bars, which are all lap: detail 2 has one per bar at each corner; detail 1
+            has one at each outermost corner, which the swapping bars leave empty.
     """
     L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
     lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
@@ -151,12 +158,13 @@ def layout_lines(v):
             corners = _ring_corners(L, W, sides)
             rings += [(x0, y0, zf, x1, y1, zf) for (x0, y0), (x1, y1) in zip(corners, corners[1:])]
             if detail == 2:                           # an L bar at each corner, legs one lap long
-                for (cx, cy), (dx, dy), (ex, ey) in [((o, o), (1, 0), (0, 1)),
-                                                     ((L - o, o), (-1, 0), (0, 1)),
-                                                     ((L - o, W - o), (-1, 0), (0, -1)),
-                                                     ((o, W - o), (1, 0), (0, -1))]:
+                for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, o):
                     laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
                              (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
+        if detail == 1 and count >= 2:                # swapping leaves the outermost corner empty:
+            for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, offsets[0]):   # an L bar fills it
+                laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
+                         (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
     return {"slab_rebar": bars, "footing_rebar": rings, "rebar_laps": laps}
 
 
@@ -203,7 +211,9 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
     Same bars as layout_lines(), placed as they sit in the concrete: the two layers of
     the slab mat touch (one bar diameter apart vertically), lapped pieces lie side by
     side in contact (every other piece one diameter over), and footing bars bend round
-    their corners on the bend diameter from the rules.
+    their corners on the bend diameter from the rules. With detail 1 the bars of a
+    layer swap inner and outer at each corner and cross, so each sits one diameter
+    above the last, and an L bar fills the outermost corner they leave empty.
 
     Args:
         v: Computed values by node name, as for layout_lines(), plus the bar diameters
@@ -252,22 +262,29 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
             swapped = offsets[count - 1 - k]
             sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
             corners = _ring_corners(L, W, sides)
-            if detail == 1:                           # one long bar bent round each corner
+            if detail == 1:                           # one long bar bent round each corner;
+                zk = zf + k * db                      # swapping bars cross, so each rests on the one below
                 path = _rounded(corners, radius, bend_segments, closed=True)
-                ring_joints += [(x, y, zf, db) for x, y in path[:-1]]
+                ring_joints += [(x, y, zk, db) for x, y in path[:-1]]
+                rings += _tube_path(path, zk, db)
+                continue
             else:                                     # straight bars meet at the corners ...
                 path = corners
                 ring_joints += [(x, y, zf, db) for x, y in path[:-1]]
-                for (cx, cy), (dx, dy), (ex, ey) in [((o, o), (1, 0), (0, 1)),
-                                                     ((L - o, o), (-1, 0), (0, 1)),
-                                                     ((L - o, W - o), (-1, 0), (0, -1)),
-                                                     ((o, W - o), (1, 0), (0, -1))]:
+                for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, o):
                     sx, sy = cx + (dx + ex) * db, cy + (dy + ey) * db     # ... and an L bar lies beside them
                     leg = _rounded([(sx + dx * flap, sy + dy * flap), (sx, sy), (sx + ex * flap, sy + ey * flap)],
                                    radius, bend_segments, closed=False)
                     laps += _tube_path(leg, zf, db * lap_sleeve)
                     lap_joints += [(x, y, zf, db * lap_sleeve) for x, y in leg[1:-1]]
             rings += _tube_path(path, zf, db)
+        if detail == 1 and count >= 2:                # the L bar in the empty outermost corner,
+            for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, offsets[0]):   # beside the outer bars
+                sx, sy = cx + (dx + ex) * db, cy + (dy + ey) * db
+                leg = _rounded([(sx + dx * flap, sy + dy * flap), (sx, sy), (sx + ex * flap, sy + ey * flap)],
+                               radius, bend_segments, closed=False)
+                laps += _tube_path(leg, zf, db * lap_sleeve)
+                lap_joints += [(x, y, zf, db * lap_sleeve) for x, y in leg[1:-1]]
     return {"slab_rebar": {"tubes": slab, "joints": joints},
             "footing_rebar": {"tubes": rings, "joints": ring_joints},
             "rebar_laps": {"tubes": laps, "joints": lap_joints}}

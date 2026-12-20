@@ -280,9 +280,9 @@ calculations:
     assumption: as footing_bottom_pieces, for the top bars
 
   - name: footing_corner_bars
-    formula: 4 * (footing_bars_bottom + footing_bars_top) * (corner_detail == 2)
+    formula: 4 * (footing_bars_bottom + footing_bars_top) * (corner_detail == 2) + 4 * ((footing_bars_bottom >= 2) + (footing_bars_top >= 2)) * (corner_detail == 1)
     units: bars
-    assumption: one pre-bent L bar per footing bar at each of the four corners, legs one lap long
+    assumption: "detail 2: one pre-bent L bar per footing bar at each of the four corners; detail 1: where two or more bars swap inner and outer at a corner, the outermost corner position is left empty, so one L bar fills it at each corner; legs one lap long"
 
   - name: slab_rebar_weight_kg
     formula: slab_rebar_ordered_m * slab_bar_weight_kg_per_m
@@ -496,8 +496,13 @@ examples:
 
   - node: footing_corner_bars
     given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 1}
+    expect: 4
+    note: "detail 1: the 2 bottom bars swap at each corner, so 4 corners x 1 outer L bar = 4; the single top bar doesn't swap and needs none"
+
+  - node: footing_corner_bars
+    given: {footing_bars_bottom: 1, footing_bars_top: 1, corner_detail: 1}
     expect: 0
-    note: detail 1 bends the long bars, so no separate corner bars
+    note: single bars don't swap, so nothing is left empty at the corners
 
   - node: slab_rebar_weight_kg
     given: {slab_rebar_ordered_m: 4715.3, slab_bar_weight_kg_per_m: 0.9941}

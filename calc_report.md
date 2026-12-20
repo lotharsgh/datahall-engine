@@ -228,11 +228,11 @@ Generated 2026-12-20 by graph_engine.py.
 - **Inputs:** `footing_bars_top` = 1 bars, `corner_detail` = 1, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `footing_top_lap_m` = 2'-1" (0.635 m)
 - **Assumption:** as footing_bottom_pieces, for the top bars
 
-### 33. `footing_corner_bars` = 0 bars
+### 33. `footing_corner_bars` = 4 bars
 
-- **Formula:** `4 * (footing_bars_bottom + footing_bars_top) * (corner_detail == 2)`
+- **Formula:** `4 * (footing_bars_bottom + footing_bars_top) * (corner_detail == 2) + 4 * ((footing_bars_bottom >= 2) + (footing_bars_top >= 2)) * (corner_detail == 1)`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `corner_detail` = 1
-- **Assumption:** one pre-bent L bar per footing bar at each of the four corners, legs one lap long
+- **Assumption:** detail 2: one pre-bent L bar per footing bar at each of the four corners; detail 1: where two or more bars swap inner and outer at a corner, the outermost corner position is left empty, so one L bar fills it at each corner; legs one lap long
 
 ### 34. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
 

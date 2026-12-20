@@ -186,3 +186,30 @@ def test_scene_carries_solid_bars_when_the_standard_asks_for_them():
     assert len(layers["slab_rebar"]["tubes"]) == len(layers["slab_rebar"]["lines"])
     assert "tubes" not in layers["racks"]
 
+
+
+@pytest.mark.parametrize("detail", [1, 2])
+def test_drawn_corner_bars_match_the_rules(detail):
+    g = build_graph()
+    g.set("corner_detail", detail)
+    layers = {l["name"]: l for l in scene(g)["layers"]}
+    slab_z = -g.get("slab_bar_depth_m")
+    legs = [l for l in layers["rebar_laps"]["lines"] if l[2] != pytest.approx(slab_z)]
+    assert len(legs) == 2 * g.get("footing_corner_bars")              # two legs per L bar
+
+
+def test_detail_1_fills_the_empty_outer_corner_with_an_l_bar():
+    v = values()                                                      # detail 1, 2 bottom bars, 1 top
+    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
+    c = v["footing_side_cover_m"]
+    legs = [l for l in layout_lines(v)["rebar_laps"] if l[2] == pytest.approx(zb)]
+    assert len(legs) == 8                                             # 4 corners x 2 legs
+    assert any(l[3:5] == pytest.approx((c, c)) for l in legs)         # bent at the outermost corner
+
+
+def test_detail_1_bars_that_cross_rest_on_each_other():
+    v = values()
+    db = v["footing_bottom_bar_dia_m"]
+    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
+    levels = {round(b[2], 9) for b in layout_tubes(v)["footing_rebar"]["tubes"] if b[2] < zb + 3 * db}
+    assert levels == {round(zb, 9), round(zb + db, 9)}               # two bottom bars, one diameter apart
