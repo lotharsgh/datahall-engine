@@ -1,0 +1,40 @@
+# Studio controls: which inputs get a control in the design studio's sidebar, grouped by
+# discipline. Each section is a collapsible expander, in this order. A slider gives its
+# range as [min, max, step, unit] in the units shown for each display system (settings.yaml);
+# a pick-one control lists its choices instead. Only inputs worth quick what-ifs belong here;
+# everything else stays in the rule files and the design agent.
+studio: controls
+source: house standard for the design studio
+
+sections:
+  - title: Project
+    expanded: true
+    controls:
+      - {node: it_load_kw, label: IT load, si: [1000, 50000, 500, kW], us: [1000, 50000, 500, kW]}
+      - {node: density_kw, label: Rack density, si: [10, 150, 5, kW/rack], us: [10, 150, 5, kW/rack]}
+
+  - title: Electrical
+    controls:
+      - {node: pue, label: PUE, si: [1.05, 2.0, 0.05, ""], us: [1.05, 2.0, 0.05, ""]}
+
+  - title: White space
+    controls:
+      - {node: rack_gap_m, label: Gap between racks, si: [0.0, 0.15, 0.005, m], us: [0.0, 6.0, 0.25, in]}
+
+  - title: Architectural
+    controls:
+      - {node: max_racks_per_row, label: Racks per row (max), si: [8, 40, 1, racks], us: [8, 40, 1, racks]}
+      - {node: rack_depth_m, label: Rack depth, si: [0.9, 1.5, 0.05, m], us: [36, 60, 1, in]}
+      - {node: cold_aisle_m, label: Cold aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
+      - {node: hot_aisle_m, label: Hot aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
+      - {node: side_clearance_m, label: Side clearance, si: [0.6, 3.0, 0.1, m], us: [24, 120, 1, in]}
+      - {node: clear_height_m, label: Clear height, si: [3.0, 6.0, 0.1, m], us: [9.0, 20.0, 0.5, ft]}
+
+  - title: Structural
+    controls:
+      - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
+      - {node: slab_capacity_kpa, label: Slab rating, si: [5.0, 30.0, 0.5, kPa], us: [100, 600, 5, psf]}
+      - {node: slab_thickness_m, label: Slab thickness, si: [0.1, 0.4, 0.01, m], us: [4, 16, 1, in]}
+      - {node: slab_bar_spacing_m, label: Slab bar spacing, si: [0.15, 0.45, 0.025, m], us: [6, 18, 1, in]}
+      - {node: footing_depth_m, label: Footing depth, si: [0.3, 1.8, 0.05, m], us: [12, 72, 1, in]}
+      - {node: corner_detail, label: Corner detail, choices: {1: bent through, 2: corner bars}}

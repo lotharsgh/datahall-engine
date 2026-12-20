@@ -1,0 +1,84 @@
+"""Studio controls: standards/studio.yaml checked against the rule files."""
+import pytest
+
+from graph_engine import build_graph
+from studio import Control, load_studio, picked_value, problems, slider_range
+
+
+@pytest.fixture(scope="module")
+def g():
+    return build_graph()
+
+
+def write(tmp_path, text):
+    path = tmp_path / "studio.yaml"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+GOOD = """
+studio: controls
+source: test
+sections:
+  - title: Structural
+    expanded: true
+    controls:
+      - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
+      - {node: corner_detail, label: Corner detail, choices: {1: bent through, 2: corner bars}}
+"""
+
+
+def test_the_real_controls_fit_the_rule_files(g):
+    assert problems(load_studio(), g) == []
+
+
+def test_a_good_file_loads(tmp_path):
+    s = load_studio(write(tmp_path, GOOD))
+    assert [c.node for c in s.sections[0].controls] == ["rack_weight_kg", "corner_detail"]
+    assert s.sections[0].expanded
+
+
+@pytest.mark.parametrize("bad, why", [
+    ("us: [1000, 13000, 50, lb]}", "us: [1000, 13000, 50, lb], choices: {1: a}}"),   # slider and choices
+    ("si: [500, 6000, 100, kg], ", ""),                                             # only one range
+    ("[500, 6000, 100, kg]", "[6000, 500, 100, kg]"),                               # min above max
+    ("[1000, 13000, 50, lb]", "[1000, 13000, 0, lb]"),                              # zero step
+    ("choices: {1: bent through, 2: corner bars}", "choices: {}"),                  # nothing to pick
+    ("label: Rack weight,", "label: Rack weight, colour: red,"),                    # misspelled field
+    ("studio: controls", "studio: sliders"),                                        # wrong kind of file
+])
+def test_bad_files_are_rejected(tmp_path, bad, why):
+    assert bad in GOOD
+    with pytest.raises(ValueError, match="invalid studio controls"):
+        load_studio(write(tmp_path, GOOD.replace(bad, why)))
+
+
+def test_a_control_that_does_not_fit_the_design_is_reported(g, tmp_path):
+    text = GOOD + """
+      - {node: no_such_node_m, label: Nothing, si: [0, 1, 0.1, m], us: [0, 3, 0.5, ft]}
+      - {node: hall_length_m, label: Hall, si: [0, 1, 0.1, m], us: [0, 3, 0.5, ft]}
+      - {node: g_accel, label: Gravity, si: [9, 10, 0.1, m/s²], us: [30, 33, 0.1, ft/s²]}
+      - {node: slab_capacity_kpa, label: Slab, si: [5, 30, 0.5, kPa], us: [1, 10, 1, ft]}
+      - {node: max_racks_per_row, label: Racks, si: [8, 40, 1, racks], us: [8, 40, 1, bars]}
+      - {node: rack_weight_kg, label: Again, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
+      - {node: footing_bars_top, label: Top bars, choices: {2: two, 3: three}}
+"""
+    found = problems(load_studio(write(tmp_path, text)), g)
+    for expected in ["no_such_node_m: not a node", "hall_length_m: calculated",
+                     "g_accel: a constant", "slab_capacity_kpa: us unit 'ft' doesn't fit 'kPa'",
+                     "max_racks_per_row: us unit 'bars' must be 'racks'", "rack_weight_kg: has two controls",
+                     "footing_bars_top: baseline value 1 isn't one of the choices"]:
+        assert any(p.startswith(expected) for p in found), expected
+
+
+def test_slider_starts_at_the_baseline_in_the_units_shown():
+    c = Control(node="slab_capacity_kpa", label="Slab rating", si=(5.0, 30.0, 0.5, "kPa"), us=(100, 600, 5, "psf"))
+    assert slider_range(c, "kPa", 12.0, "us") == (100, 600, 5, "psf", 250)        # 12 kPa = 250.6 psf
+    assert slider_range(c, "kPa", 12.0, "si") == (5.0, 30.0, 0.5, "kPa", 12.0)
+    assert slider_range(c, "kPa", 100.0, "si")[4] == 30.0                          # outside the range: its end
+
+
+def test_an_untouched_slider_keeps_the_exact_baseline():
+    assert picked_value(250, 250, 12.0, "psf", "kPa") == 12.0                     # not 11.97 from rounding
+    assert picked_value(300, 250, 12.0, "psf", "kPa") == pytest.approx(14.364, rel=1e-3)
+    assert picked_value(30, 40, 40, "kW/rack", "kW/rack") == 30                    # counts pass through

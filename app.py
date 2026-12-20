@@ -9,7 +9,9 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
-from units import UREG, load_settings, pint_units
+from studio import load_studio, picked_value, slider_range
+from studio import problems as studio_problems
+from units import load_settings
 from view import scene, viewer_html
 
 st.set_page_config(page_title="Data Hall 3", layout="wide")
@@ -26,36 +28,33 @@ st.title("Data Hall 3")
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
 g = graph_engine.build_graph()
-US = load_settings().display.system == "us"
-
-# Slider ranges in the units shown: node -> (label, SI (min, max, step, unit), US (min, max, step, unit))
-SLIDERS = {
-    "it_load_kw": ("IT load", (1_000, 50_000, 500, "kW"), (1_000, 50_000, 500, "kW")),
-    "density_kw": ("Rack density", (10, 150, 5, "kW/rack"), (10, 150, 5, "kW/rack")),
-    "rack_weight_kg": ("Rack weight", (500, 6_000, 100, "kg"), (1_000, 13_000, 50, "lb")),
-    "slab_capacity_kpa": ("Slab rating", (5.0, 30.0, 0.5, "kPa"), (100, 600, 5, "psf")),
-}
-CONTROLS = list(SLIDERS)
+SYSTEM = load_settings().display.system           # sliders in US or SI units, as settings.yaml says
+STUDIO = load_studio()                             # which inputs get controls: standards/studio.yaml
+problems = studio_problems(STUDIO, g)
+if problems:                                       # say what's wrong instead of drawing a broken sidebar
+    st.error("standards/studio.yaml doesn't fit the rule files:\n\n" + "\n".join(f"- {p}" for p in problems))
+    st.stop()
+CONTROLS = [c.node for section in STUDIO.sections for c in section.controls]
 baseline = {name: g.nodes[name].value for name in CONTROLS}
 
 
-def slider(name):
-    """A slider in display units; returns the value in the node's internal unit."""
-    label, si, us = SLIDERS[name]
-    lo, hi, step, unit = us if US else si
-    internal = g.nodes[name].units
-    def convert(x, frm, to):
-        return x if frm == to else UREG.Quantity(x, pint_units(frm)).to(pint_units(to)).magnitude
-    start = type(step)(round(convert(baseline[name], internal, unit) / step) * step)
-    picked = st.slider(f"{label} ({unit})", lo, hi, start, step=step)
-    return baseline[name] if picked == start else convert(picked, unit, internal)   # untouched: exact baseline
+def control(c):
+    """Draw one control; return the input's value in its internal unit."""
+    n = g.nodes[c.node]
+    if c.choices is not None:
+        keys = list(c.choices)
+        return st.radio(c.label, keys, index=keys.index(n.value),
+                        format_func=lambda k: f"{k} · {c.choices[k]}", key=c.node)
+    lo, hi, step, unit, start = slider_range(c, n.units, baseline[c.node], SYSTEM)
+    picked = st.slider(f"{c.label} ({unit})" if unit else c.label, lo, hi, start, step=step, key=c.node)
+    return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
+values = {}
 with st.sidebar:
-    st.header("Requirements")
-    values = {name: slider(name) for name in ["it_load_kw", "density_kw"]}
-    st.header("Design criteria")
-    values |= {name: slider(name) for name in ["rack_weight_kg", "slab_capacity_kpa"]}
+    for section in STUDIO.sections:                # one collapsible section per discipline
+        with st.expander(section.title, expanded=section.expanded):
+            values |= {c.node: control(c) for c in section.controls}
 
 for name, value in values.items():
     g.set(name, value)
