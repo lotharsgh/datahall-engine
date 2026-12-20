@@ -70,6 +70,7 @@ def test_render_writes_html(tmp_path):
     path = tmp_path / "view.html"
     render(build_graph(), str(path), open_browser=False)
     html = path.read_text(encoding="utf-8")
+    assert "window.SCENE" in html                   # the three.js page, with the design built in
     assert "Racks" in html and "Cold aisles" in html
 
 
@@ -81,14 +82,6 @@ def test_render_opens_browser_when_asked(tmp_path, monkeypatch):
     view.render(build_graph(), str(tmp_path / "view.html"), open_browser=True)
     assert len(opened) == 1
     assert opened[0].startswith("file:")       # a file URL to the written page
-
-
-def test_edges_outline_every_box():
-    from view import boxes_edges
-    boxes = [(0, 0, 0, 0.6, 1.2, 2.2), (0.6, 0, 0, 0.6, 1.2, 2.2)]   # two racks touching
-    t = boxes_edges(boxes, "#B4B2A9", 2, "Rack outlines", "racks")
-    assert list(t.x).count(None) == 2 * 6          # 6 pen lifts per box: bottom, top, 4 verticals
-    assert max(z for z in t.z if z is not None) == pytest.approx(2.2)
 
 
 def test_bayed_racks_touch_and_gapped_racks_do_not():

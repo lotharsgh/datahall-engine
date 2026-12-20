@@ -27,11 +27,6 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
               "slab_lap_m", "slab_piece_reach_m", "footing_bottom_lap_m", "footing_top_lap_m"]
 
-# One box as 8 corners and 12 triangles (2 per face), as Plotly's Mesh3d expects.
-_I = [7, 0, 0, 0, 4, 4, 6, 6, 4, 0, 3, 2]
-_J = [3, 4, 1, 2, 5, 6, 5, 2, 0, 1, 6, 3]
-_K = [0, 7, 2, 3, 6, 7, 1, 1, 5, 5, 7, 6]
-
 
 def layout_boxes(v):
     """Turn computed values into boxes (x0, y0, z0, dx, dy, dz), grouped by layer.
@@ -239,69 +234,11 @@ def tidy_extensions(dims, min_len):
     return dims
 
 
-def boxes_mesh(boxes, color, name, opacity=1.0, group=None):
-    """One Mesh3d trace holding many boxes (one trace per layer keeps it fast)."""
-    import plotly.graph_objects as go
-    xs, ys, zs, i, j, k = [], [], [], [], [], []
-    for bx, by, bz, dx, dy, dz in boxes:
-        base = len(xs)
-        x1, y1, z1 = bx + dx, by + dy, bz + dz
-        xs += [bx, bx, x1, x1, bx, bx, x1, x1]
-        ys += [by, y1, y1, by, by, y1, y1, by]
-        zs += [bz, bz, bz, bz, z1, z1, z1, z1]
-        i += [base + n for n in _I]
-        j += [base + n for n in _J]
-        k += [base + n for n in _K]
-    return go.Mesh3d(x=xs, y=ys, z=zs, i=i, j=j, k=k, color=color, opacity=opacity,
-                     name=name, showlegend=True, flatshading=True, legendgroup=group)
-
-
-def boxes_edges(boxes, color, width, name, group):
-    """Outline every box with its 12 edges, in one line trace.
-    A None between points lifts the pen, so many boxes fit in one trace."""
-    import plotly.graph_objects as go
-    xs, ys, zs = [], [], []
-    for x, y, z, dx, dy, dz in boxes:
-        X, Y, Z = x + dx, y + dy, z + dz
-        bottom = [(x, y, z), (X, y, z), (X, Y, z), (x, Y, z), (x, y, z)]
-        top = [(x, y, Z), (X, y, Z), (X, Y, Z), (x, Y, Z), (x, y, Z)]
-        verticals = [[(x, y, z), (x, y, Z)], [(X, y, z), (X, y, Z)],
-                     [(X, Y, z), (X, Y, Z)], [(x, Y, z), (x, Y, Z)]]
-        for path in [bottom, top, *verticals]:
-            for px, py, pz in path:
-                xs.append(px); ys.append(py); zs.append(pz)
-            xs.append(None); ys.append(None); zs.append(None)
-    return go.Scatter3d(x=xs, y=ys, z=zs, mode="lines",
-                        line=dict(color=color, width=width),
-                        name=name, legendgroup=group, showlegend=False,
-                        hoverinfo="skip")
-
-
-def lines_trace(lines, color, name, group):
-    """Draw line segments (such as rebar) as one Plotly line trace, with a legend entry.
-
-    Args:
-        lines: Segments as (x0, y0, z0, x1, y1, z1), in m.
-        color: Line colour, "#RRGGBB".
-        name: Legend label.
-        group: Legend group, so the legend toggles the layer.
-
-    Returns:
-        A plotly Scatter3d trace.
-    """
-    import plotly.graph_objects as go
-    xs, ys, zs = [], [], []
-    for x0, y0, z0, x1, y1, z1 in lines:
-        xs += [x0, x1, None]; ys += [y0, y1, None]; zs += [z0, z1, None]   # None lifts the pen
-    return go.Scatter3d(x=xs, y=ys, z=zs, mode="lines", line=dict(color=color, width=2),
-                        name=name, legendgroup=group, showlegend=True, hoverinfo="skip")
-
-
 def scene(g):
     """The design as plain data: every layer's style and boxes, ready for any viewer.
 
-    Both viewers draw this: make_figure() here, and web/index.html (three.js)
-    from the JSON that write_scene() saves. x along the rows, y across, z up, metres.
+    web/index.html (three.js) draws it, embedded by viewer_html() or read from
+    the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
     v = {name: g.get(name) for name in VIEW_NODES}
     shapes = {**layout_boxes(v), **layout_lines(v)}
@@ -369,35 +306,18 @@ def write_scene(g, path="web/scene.json"):
     return path
 
 
-def make_figure(g):
-    """Build the 3D figure for the current design (used by render() and the studio app)."""
-    import plotly.graph_objects as go
-    s = scene(g)
-    traces = []
-    for layer in s["layers"]:
-        name = layer["name"]
-        if "lines" in layer:
-            traces.append(lines_trace(layer["lines"], layer["color"], layer["label"], group=name))
-            continue
-        boxes = layer["boxes"]
-        traces.append(boxes_mesh(boxes, layer["color"], layer["label"],
-                                 opacity=layer["opacity"], group=name))
-        if layer["outline"]:
-            traces.append(boxes_edges(boxes, layer["outline"]["color"], layer["outline"]["width"],
-                                      f"{layer['label']} outlines", group=name))
-
-    fig = go.Figure(traces)
-    fig.update_layout(title=s["title"],
-                      scene=dict(aspectmode="data",
-                                 xaxis_title="Length (m)",
-                                 yaxis_title="Width (m)",
-                                 zaxis_title="Height (m)"))
-    return fig
-
-
 def render(g, path="view.html", open_browser=True):
-    """Write an interactive 3D view of the current design to an HTML file."""
-    make_figure(g).write_html(path, include_plotlyjs="cdn")
+    """Write the three.js viewer, with the current design built in, to an HTML file.
+
+    Args:
+        g: The design graph.
+        path: The HTML file to write (generated; not committed).
+        open_browser: Open the page in the default browser.
+
+    Returns:
+        The path written.
+    """
+    Path(path).write_text(viewer_html(scene(g)), encoding="utf-8")
     if open_browser:
         webbrowser.open(Path(path).resolve().as_uri())
     return path

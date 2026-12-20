@@ -29,7 +29,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs; hall length and width follow from the layout.
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
 - **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
-- **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. Embedded in the studio and redrawn on every slider change; a Plotly view remains as a fallback for now.
+- **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. Embedded in the studio and redrawn on every slider change.
 - **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name.
 - **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Sliders rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario.
@@ -106,11 +106,11 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `CLAUDE.md` | House rules for AI coding agents working in this repo |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
 | `standards/drawing.yaml`, `standards.py` | Drawing standard (layer styles, fail style, dimension style) and its validated loader |
-| `view.py` | Layout (boxes and dimensions from computed values), `scene()` for any viewer, the three.js page with the scene built in, and the Plotly fallback |
+| `view.py` | Layout (boxes and dimensions from computed values), `scene()` for any viewer, and the three.js page with the scene built in |
 | `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D viewer, calculation package download |
-| `tests/` | pytest suite, 203 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 201 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -121,7 +121,7 @@ pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
 python -m pytest                # tests, includes tests for the viewer
 python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
-python view.py                  # writes web/scene.json and opens the Plotly view
+python view.py                  # writes web/scene.json and view.html, and opens the viewer
 python -m http.server           # then open http://localhost:8000/web/ for the three.js viewer on its own
 python -m streamlit run app.py  # the studio, with live sliders and the 3D viewer
 
@@ -133,7 +133,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (203 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (201 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -144,7 +144,8 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [x] White-space rules: rack spacing (bayed racks = no gap)
 - [x] Drawing standard: layer styles, fail style and dimension style, separate from design rules
 - [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
-- [ ] Remove the Plotly fallback; re-record the demo video with the three.js viewer
+- [x] Remove the Plotly fallback: one viewer, one set of display units
+- [ ] Re-record the demo video with the three.js viewer
 - [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, and a choice of corner detail (bent through, or pre-bent corner bars); all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
 - [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent

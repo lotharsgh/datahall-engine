@@ -57,28 +57,27 @@ def test_aisle_markings_take_their_thickness_from_the_standard():
     assert b["hot_aisles"][0][5] == DRAWING.layers["hot_aisles"].thickness_m
 
 
-def test_figure_uses_the_standard():
-    from view import make_figure
-    fig = make_figure(build_graph())
-    meshes = [t for t in fig.data if t.type == "mesh3d"]
-    assert [t.name for t in meshes] == [s.label for s in DRAWING.layers.values()
-                                        if s.kind == "boxes"]                        # YAML order
-    shell = next(t for t in meshes if t.name == DRAWING.layers["shell"].label)
-    assert shell.opacity == DRAWING.layers["shell"].opacity
+def test_scene_uses_the_standard():
+    from view import scene
+    layers = scene(build_graph())["layers"]
+    assert [l["name"] for l in layers if "boxes" in l] == [n for n, s in DRAWING.layers.items()
+                                                          if s.kind == "boxes"]  # YAML order
+    shell = next(l for l in layers if l["name"] == "shell")
+    assert shell["opacity"] == DRAWING.layers["shell"].opacity
 
 
 def test_failing_check_draws_its_layer_in_the_fail_style():
-    from view import make_figure
+    from view import scene
     g = build_graph()
     g.set("rack_weight_kg", 3000)                    # 13.86 kPa > 12 kPa: slab_ok fails
-    slab = next(t for t in make_figure(g).data
-                if t.name == DRAWING.layers["slab"].label + DRAWING.fail.label_suffix)
-    assert slab.color == DRAWING.fail.color
+    slab = next(l for l in scene(g)["layers"] if l["name"] == "slab")
+    assert slab["color"] == DRAWING.fail.color
+    assert slab["label"] == DRAWING.layers["slab"].label + DRAWING.fail.label_suffix
 
 
 def test_empty_layer_is_not_drawn():
-    from view import make_figure
+    from view import scene
     g = build_graph()
     g.set("it_load_kw", 400)                         # 10 racks: one row pair, no hot aisle
-    names = [t.name for t in make_figure(g).data]
-    assert DRAWING.layers["hot_aisles"].label not in names
+    names = [l["name"] for l in scene(g)["layers"]]
+    assert "hot_aisles" not in names

@@ -1,8 +1,8 @@
 """Load the drawing standard from standards/drawing.yaml.
 
 The standard says how each layer of the design is drawn: colour, opacity,
-outline, and which check turns it red. Both viewers (Plotly now, three.js
-later) read the same file, so a colour changes in one place.
+outline, and which check turns it red. scene() reads it and the three.js
+viewer draws what scene() gives it, so a colour changes in one place.
 """
 from pathlib import Path
 from typing import Annotated, Literal

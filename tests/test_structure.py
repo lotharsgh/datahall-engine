@@ -120,9 +120,3 @@ def test_shallow_footing_fails_the_frost_check_and_turns_red():
     footings = next(l for l in scene(g)["layers"] if l["name"] == "footings")
     assert footings["failed"] is True
     assert footings["color"] == DRAWING.fail.color
-
-
-def test_plotly_draws_rebar_as_lines():
-    from view import lines_trace
-    t = lines_trace([(0, 0, 0, 1, 0, 0), (0, 1, 0, 1, 1, 0)], "#8B4513", "Slab rebar", "slab_rebar")
-    assert list(t.x).count(None) == 2                             # one pen lift per segment
