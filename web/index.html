@@ -257,6 +257,8 @@ function gridSegments(outer, clear, spacing) {
 const wire = data.wireframe;
 let grid = null, theme = "drawing", composer = null, renderPass = null;
 let labelsFailed = false, measureLabels = true;    // dimension text state, used by the draw loop
+const STORE = "datahall-viewer";                   // browser storage key for the saved view
+let viewReady = false;                             // don't save the defaults over what is stored
 if (wire) {
   const band = 2 * style.offset_m + wire.grid.clear_m;               // outer dimension tier, plus a margin
   const e = wire.grid.extent_m;
@@ -314,6 +316,7 @@ function applyTheme(next) {
   if (grid) grid.visible = w;
   measureLabels = true;                                              // the tags change the text's size
   if (w && !composer) makeComposer();
+  saveView();
 }
 
 // ---------------------------------------------------------------- what is shown
@@ -327,6 +330,7 @@ function applyVisibility() {
   if (mode === "plan" && groups.shell) groups.shell.visible = false;
   dimGroup.visible = showDims.checked;
   document.getElementById("dimlabels").style.display = showDims.checked ? "" : "none";
+  saveView();
 }
 
 function setMode(next) {
@@ -343,6 +347,49 @@ document.getElementById("modeplan").addEventListener("click", () => setMode("pla
 document.getElementById("modewire").addEventListener("click",
   () => applyTheme(theme === "wireframe" ? "drawing" : "wireframe"));
 applyTheme(data.default_theme);
+
+// ---------------------------------------------------------------- remember the view
+// The studio rebuilds this page on every slider change, so a new page would start from
+// the defaults. Keep the viewer's own choices (theme, 3D or plan, cameras, layers shown)
+// in browser storage and restore them. The design itself always comes fresh from Python.
+
+function saveView() {
+  if (!viewReady) return;
+  try {
+    localStorage.setItem(STORE, JSON.stringify({
+      theme, mode, dims: showDims.checked,
+      layers: Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, box.checked])),
+      persp: { position: persp.position.toArray(), target: perspControls.target.toArray() },
+      ortho: { position: ortho.position.toArray(), target: orthoControls.target.toArray(), zoom: ortho.zoom },
+    }));
+  } catch (e) { /* no storage here: the view just starts from the defaults */ }
+}
+
+function restoreView() {
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(STORE)); } catch (e) { /* no storage */ }
+  if (v) {
+    try {
+      for (const [name, on] of Object.entries(v.layers ?? {})) if (boxes[name]) boxes[name].checked = on;
+      if (typeof v.dims === "boolean") showDims.checked = v.dims;
+      applyTheme(v.theme);
+      const xyz = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
+      if (xyz(v.persp?.position) && xyz(v.persp?.target)) {
+        persp.position.fromArray(v.persp.position); perspControls.target.fromArray(v.persp.target);
+      }
+      if (xyz(v.ortho?.position) && xyz(v.ortho?.target) && v.ortho.zoom > 0) {
+        ortho.position.fromArray(v.ortho.position); orthoControls.target.fromArray(v.ortho.target);
+        ortho.zoom = v.ortho.zoom; ortho.updateProjectionMatrix();
+      }
+      setMode(v.mode === "plan" ? "plan" : "3d");
+    } catch (e) { console.error("couldn't restore the saved view; starting fresh", e); }
+  }
+  viewReady = true;
+  saveView();
+}
+restoreView();
+perspControls.addEventListener("change", saveView);
+orthoControls.addEventListener("change", saveView);
 
 // ---------------------------------------------------------------- lengths as the settings show them
 // Mirrors units.ft_in() in Python: under 12" in inches, 12" and up as feet-inches.
