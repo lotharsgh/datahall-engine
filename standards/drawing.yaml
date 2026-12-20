@@ -61,3 +61,21 @@ dimensions:                     # dimension lines and their labels
 fail:
   color: "#E24B4A"
   label_suffix: " (fails check)"
+
+default_theme: drawing          # the viewer opens in this look; a button switches
+wireframe:                      # dark, glowing edges, ground grid: same design, different look
+  background: "#040D08"
+  text: "#B9F5CC"
+  panel: "#0A1A10"
+  edges: "#46E07F"
+  accent: "#FFB020"             # amber: the hall outline (Data Hall 3)
+  fill_opacity: 0.12            # faces barely there; floor markings keep their colour
+  dimension_color: "#CFEFD9"
+  label_background: "#06160D"
+  label_border: "#2F7A4A"
+  grid:
+    color: "#14532D"
+    spacing_m: 3.0
+    clear_m: 1.5                # clear band past the outer dimension tier, so dimensions stay readable
+    extent_m: 40
+  bloom: {strength: 0.6, radius: 0.35, threshold: 0.25}

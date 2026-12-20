@@ -110,3 +110,34 @@ def test_outside_only_at_the_free_ends_of_a_chain():
     r = place(items, order=["outside"])
     assert r[1]["how"] == "hidden"                                    # the middle has no free end
     assert r[0]["x"] < 100 and r[2]["x"] > 190                        # the ends go past the chain's ends
+
+
+# ---------------------------------------------------------------- wireframe ground grid
+
+def grid(outer, clear, spacing):
+    """Run gridSegments() from the viewer page."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = PAGE.read_text(encoding="utf-8")
+    js = re.search(r"^function gridSegments\(outer, clear, spacing\) \{.*?^\}", page, re.S | re.M).group(0)
+    script = f"{js}\nconsole.log(JSON.stringify(gridSegments({outer}, {clear}, {spacing})));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_ground_grid_stays_clear_of_the_building_and_its_dimensions():
+    clear = [-3, -3, 18, 38]
+    segs = grid([-40, -40, 55, 75], clear, 3)
+    assert segs
+    for x0, y0, x1, y1 in segs:
+        mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+        inside = clear[0] < mx < clear[2] and clear[1] < my < clear[3]
+        assert not inside, (x0, y0, x1, y1)                         # no line through the clear band
+    assert all(x0 % 3 == 0 for x0, _, x1, _ in segs if x0 == x1)   # lines on multiples of the spacing
+
+
+def test_ground_grid_lines_beside_the_building_are_split_not_dropped():
+    segs = grid([-10, -10, 20, 20], [0, 0, 10, 10], 5)
+    across_y5 = [s for s in segs if s[1] == s[3] == 5]
+    assert across_y5 == [[-10, 5, 0, 5], [10, 5, 20, 5]]            # stops at the clear band, carries on past it

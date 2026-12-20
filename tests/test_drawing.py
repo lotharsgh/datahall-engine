@@ -39,6 +39,41 @@ def test_bad_style_is_rejected(tmp_path, bad, why):
         load_drawing(write(tmp_path, GOOD.replace(bad, why)))
 
 
+WIRE = """
+default_theme: wireframe
+wireframe:
+  background: "#040D08"
+  text: "#B9F5CC"
+  panel: "#0A1A10"
+  edges: "#46E07F"
+  accent: "#FFB020"
+  fill_opacity: 0.12
+  dimension_color: "#CFEFD9"
+  label_background: "#06160D"
+  label_border: "#2F7A4A"
+  grid: {color: "#14532D", spacing_m: 3.0, clear_m: 1.5, extent_m: 40}
+  bloom: {strength: 0.6, radius: 0.35, threshold: 0.25}
+"""
+
+
+def test_wireframe_theme_is_optional_and_validated(tmp_path):
+    assert load_drawing(write(tmp_path, GOOD)).wireframe is None          # no theme: drawing only
+    d = load_drawing(write(tmp_path, GOOD + WIRE))
+    assert d.default_theme == "wireframe" and d.wireframe.grid.spacing_m == 3.0
+    for bad, why in [('accent: "#FFB020"', 'accent: amber'),              # not #RRGGBB
+                     ("fill_opacity: 0.12", "fill_opacity: 2"),            # opacity above 1
+                     ("default_theme: wireframe", "default_theme: neon")]:  # unknown theme
+        with pytest.raises(ValueError, match="invalid drawing standard"):
+            load_drawing(write(tmp_path, (GOOD + WIRE).replace(bad, why)))
+
+
+def test_scene_carries_the_theme():
+    from view import scene
+    s = scene(build_graph())
+    assert s["default_theme"] == DRAWING.default_theme
+    assert s["wireframe"]["accent"] == DRAWING.wireframe.accent
+
+
 def test_every_drawn_layer_has_a_style_and_every_style_is_drawn():
     v = layout_values(250, 20, 13, 7)
     boxes, lines = layout_boxes(v), layout_lines(v)

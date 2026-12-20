@@ -23,6 +23,15 @@
   #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
          padding: 4px 8px; border-radius: 4px; font-size: 12px; }
   #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
+  /* Wireframe theme: colours come from the drawing standard, set as CSS variables below. */
+  body.wire { color: var(--text); font-family: ui-monospace, Consolas, monospace; }
+  body.wire #legend, body.wire #modes { background: var(--panel); border: 1px solid var(--label-border); }
+  body.wire #modes button { background: var(--panel); color: var(--text); border-color: var(--label-border);
+                            font-family: inherit; }
+  body.wire #modes button.on { background: var(--text); color: var(--panel); }
+  body.wire #help { color: var(--text); opacity: 0.6; }
+  body.wire .dim { background: var(--label-bg); border: 1px solid var(--label-border); padding: 0 4px;
+                   font-family: ui-monospace, Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -32,6 +41,7 @@
 <div id="modes">
   <button id="mode3d" class="on">3D</button>
   <button id="modeplan">Plan</button>
+  <button id="modewire">Wireframe</button>
   <label><input id="showdims" type="checkbox" checked>Dimensions</label>
 </div>
 <div id="dimlabels"></div>
@@ -119,6 +129,7 @@ let camera = persp, controls = perspControls;
 // ---------------------------------------------------------------- layers
 const unitBox = new THREE.BoxGeometry(1, 1, 1);    // 1 m cube centred on the origin
 const pickable = [];                               // meshes the mouse can hover
+const parts = {};                                  // box layer name -> its layer data, material and edges
 
 function makeLayer(layer) {
   const group = new THREE.Group();
@@ -148,8 +159,9 @@ function makeLayer(layer) {
   group.add(mesh);
   if (!transparent) pickable.push(mesh);
 
-  if (layer.outline) {
-    // Every box's 12 edges in one LineSegments object (one draw call).
+  {
+    // Every box's 12 edges in one LineSegments object (one draw call). Always built:
+    // the drawing theme shows them for layers with an outline, the wireframe theme for all.
     // EdgesGeometry gives the cube's edges as point pairs from -0.5 to +0.5.
     const e = new THREE.EdgesGeometry(unitBox).attributes.position.array;
     const pts = [];
@@ -161,7 +173,11 @@ function makeLayer(layer) {
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
     // WebGL draws lines 1 px wide whatever width is asked for, so outline.width is ignored here.
-    group.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.outline.color })));
+    const edges = new THREE.LineSegments(geom, new THREE.LineBasicMaterial(
+      { color: layer.outline ? layer.outline.color : layer.color }));
+    edges.visible = Boolean(layer.outline);
+    group.add(edges);
+    parts[layer.name] = { layer, material, edges };
   }
   return group;
 }
@@ -216,8 +232,89 @@ for (const dim of data.dimensions) {
 }
 const dimGeom = new THREE.BufferGeometry();
 dimGeom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-dimGroup.add(new THREE.LineSegments(dimGeom, new THREE.LineBasicMaterial({ color: style.color })));
+const dimMaterial = new THREE.LineBasicMaterial({ color: style.color });
+dimGroup.add(new THREE.LineSegments(dimGeom, dimMaterial));
 world.add(dimGroup);
+
+// ---------------------------------------------------------------- wireframe theme
+// Same design, different look: dark background, faint faces, glowing edges, a ground grid
+// kept clear of the building and its dimensions. Colours and glow come from the standard.
+function gridSegments(outer, clear, spacing) {
+  // Ground grid lines as [x0, y0, x1, y1], on multiples of `spacing`, filling the
+  // `outer` rectangle [x0, y0, x1, y1] except inside `clear` (the building and its dimensions).
+  const segs = [];
+  const [ox0, oy0, ox1, oy1] = outer, [cx0, cy0, cx1, cy1] = clear;
+  const run = (a0, a1, c0, c1, crosses) => crosses
+    ? [[a0, Math.min(c0, a1)], [Math.max(c1, a0), a1]].filter(([p, q]) => q > p)
+    : [[a0, a1]];
+  for (let y = Math.ceil(oy0 / spacing) * spacing; y <= oy1 + 1e-9; y += spacing)
+    for (const [p, q] of run(ox0, ox1, cx0, cx1, y > cy0 && y < cy1)) segs.push([p, y, q, y]);
+  for (let x = Math.ceil(ox0 / spacing) * spacing; x <= ox1 + 1e-9; x += spacing)
+    for (const [p, q] of run(oy0, oy1, cy0, cy1, x > cx0 && x < cx1)) segs.push([x, p, x, q]);
+  return segs;
+}
+
+const wire = data.wireframe;
+let grid = null, theme = "drawing", composer = null, renderPass = null;
+let labelsFailed = false, measureLabels = true;    // dimension text state, used by the draw loop
+if (wire) {
+  const band = 2 * style.offset_m + wire.grid.clear_m;               // outer dimension tier, plus a margin
+  const e = wire.grid.extent_m;
+  const segs = gridSegments([-e, -e, L + e, W + e], [-band, -band, L + band, W + band], wire.grid.spacing_m);
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute("position", new THREE.Float32BufferAttribute(
+    segs.flatMap(([x0, y0, x1, y1]) => [x0, y0, -0.01, x1, y1, -0.01]), 3));
+  grid = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: wire.grid.color }));
+  grid.visible = false;
+  world.add(grid);
+  const css = document.body.style;
+  for (const [k, v] of [["--text", wire.text], ["--panel", wire.panel], ["--label-bg", wire.label_background],
+                        ["--label-border", wire.label_border]]) css.setProperty(k, v);
+} else {
+  document.getElementById("modewire").style.display = "none";
+}
+
+async function makeComposer() {
+  // The glow (bloom) is an add-on loaded only when first needed; without it the theme still works.
+  try {
+    const add = "three/addons/postprocessing/";
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all(
+      ["EffectComposer", "RenderPass", "UnrealBloomPass", "OutputPass"].map((m) => import(add + m + ".js")));
+    const c = new EffectComposer(renderer);
+    renderPass = new RenderPass(world, camera);
+    c.addPass(renderPass);
+    const b = wire.bloom;
+    c.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), b.strength, b.radius, b.threshold));
+    c.addPass(new OutputPass());
+    composer = c;
+  } catch (e) {
+    console.error("glow unavailable; the wireframe theme is drawn without it", e);
+  }
+}
+
+function applyTheme(next) {
+  theme = next === "wireframe" && wire ? "wireframe" : "drawing";
+  const w = theme === "wireframe";
+  document.body.classList.toggle("wire", w);
+  document.getElementById("modewire").classList.toggle("on", w);
+  world.background = new THREE.Color(w ? wire.background : "#f4f3ef");
+  for (const { layer, material, edges } of Object.values(parts)) {
+    const marking = layer.thickness_m != null;                       // floor markings keep their colour
+    const opacity = !w ? layer.opacity
+      : marking ? Math.max(layer.opacity, 0.5)
+      : layer.failed ? Math.max(wire.fill_opacity, 0.35) : wire.fill_opacity;
+    Object.assign(material, { opacity, transparent: opacity < 1, depthWrite: opacity >= 1 });
+    material.needsUpdate = true;
+    edges.visible = w ? !marking : Boolean(layer.outline);
+    edges.material.color.set(!w ? (layer.outline ? layer.outline.color : layer.color)
+      : layer.failed ? layer.color : layer.name === "shell" ? wire.accent : wire.edges);
+  }
+  dimMaterial.color.set(w ? wire.dimension_color : style.color);
+  for (const d of dimLabels) d.div.style.color = w ? wire.dimension_color : style.color;
+  if (grid) grid.visible = w;
+  measureLabels = true;                                              // the tags change the text's size
+  if (w && !composer) makeComposer();
+}
 
 // ---------------------------------------------------------------- what is shown
 const showDims = document.getElementById("showdims");
@@ -243,6 +340,9 @@ function setMode(next) {
 }
 document.getElementById("mode3d").addEventListener("click", () => setMode("3d"));
 document.getElementById("modeplan").addEventListener("click", () => setMode("plan"));
+document.getElementById("modewire").addEventListener("click",
+  () => applyTheme(theme === "wireframe" ? "drawing" : "wireframe"));
+applyTheme(data.default_theme);
 
 // ---------------------------------------------------------------- lengths as the settings show them
 // Mirrors units.ft_in() in Python: under 12" in inches, 12" and up as feet-inches.
@@ -351,9 +451,11 @@ function toScreen(p) {                             // world point -> [x, y] px, 
   return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight];
 }
 
-let labelsFailed = false;
-
 function layoutDimensionText() {
+  if (measureLabels) {                             // sizes on screen, measured while shown
+    for (const d of dimLabels) { d.div.style.display = ""; d.w = d.div.offsetWidth; d.h = d.div.offsetHeight; }
+    measureLabels = false;
+  }
   const items = [], used = [];
   for (const d of dimLabels) {
     const a = toScreen(d.a), b = toScreen(d.b), m = toScreen(d.mid);
@@ -397,10 +499,16 @@ addEventListener("resize", () => {
   persp.updateProjectionMatrix();
   fitPlan();
   renderer.setSize(innerWidth, innerHeight);
+  if (composer) composer.setSize(innerWidth, innerHeight);
 });
 renderer.setAnimationLoop(() => {
   controls.update();
-  renderer.render(world, camera);
+  if (theme === "wireframe" && composer) {
+    try { renderPass.camera = camera; composer.render(); }
+    catch (e) { composer = null; console.error("glow failed; drawing without it", e); }
+  } else {
+    renderer.render(world, camera);
+  }
   // A problem placing text must never stop the drawing: three.js schedules the next
   // frame only after this one returns, so an error here would freeze the view.
   if (showDims.checked && !labelsFailed) {

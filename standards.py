@@ -59,12 +59,42 @@ class DimensionStyle(Strict):
         return order
 
 
+class Grid(Strict):
+    color: Color
+    spacing_m: float = Field(gt=0)                 # ground grid spacing
+    clear_m: float = Field(ge=0)                   # no grid this far past the outer dimension tier
+    extent_m: float = Field(gt=0)                  # grid reaches this far past the hall
+
+
+class Bloom(Strict):
+    strength: float = Field(ge=0)                  # how strongly bright edges glow
+    radius: float = Field(ge=0)
+    threshold: float = Field(ge=0, le=1)           # only lines brighter than this glow (keeps the grid flat)
+
+
+class Wireframe(Strict):
+    """A dark look with glowing edges: changes how the design is drawn, never what it is."""
+    background: Color
+    text: Color                                    # titles, legend, buttons
+    panel: Color                                   # legend and button backgrounds
+    edges: Color                                   # box edges
+    accent: Color                                  # the hall outline
+    fill_opacity: float = Field(ge=0, le=1)        # box faces; floor markings keep their colour
+    dimension_color: Color
+    label_background: Color                        # opaque tags, so nothing shows through text
+    label_border: Color
+    grid: Grid
+    bloom: Bloom
+
+
 class Drawing(Strict):
     standard: Literal["drawing"]
     source: str = Field(min_length=1)
     layers: dict[str, Layer]                       # YAML order = draw order
     dimensions: DimensionStyle
     fail: FailStyle
+    wireframe: Wireframe | None = None             # optional dark theme, switched in the viewer
+    default_theme: Literal["drawing", "wireframe"] = "drawing"
 
 
 def load_drawing(path=DRAWING_FILE):

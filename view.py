@@ -278,6 +278,8 @@ def scene(g):
                      "height_m": round(v["clear_height_m"], 4)},
             "layers": layers,
             "dimension_style": DRAWING.dimensions.model_dump(),
+            "wireframe": DRAWING.wireframe.model_dump() if DRAWING.wireframe else None,
+            "default_theme": DRAWING.default_theme,
             "dimensions": dimensions}
 
 
