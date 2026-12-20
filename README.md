@@ -83,6 +83,8 @@ Moving the rules out of Python changed no result: the regenerated baseline repor
 | `graph_engine.py` | `Node`, `Graph`, formula helpers, checks, report generation, `build_graph()` |
 | `rules/*.yaml` | Engineering rules, one file per discipline: inputs with sources, formulas, checks, worked examples |
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
+| `units.py` | Units at the edges (pint): values written as `20 ft` convert to the engine's SI units; declared units and name suffixes checked; every formula re-run with units attached |
+| `catalog/rebar_us.yaml` | US rebar sizes #3 to #8: nominal diameter and weight (ASTM A615) |
 | `CLAUDE.md` | House rules for AI coding agents working in this repo |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
 | `standards/drawing.yaml`, `standards.py` | Drawing standard (layer styles, fail style, dimension style) and its validated loader |
@@ -90,7 +92,7 @@ Moving the rules out of Python changed no result: the regenerated baseline repor
 | `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D viewer, calculation package download |
-| `tests/` | pytest suite, 151 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 174 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -113,7 +115,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (151 tests; engine, rules, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (174 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -126,6 +128,8 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
 - [ ] Remove the Plotly fallback; re-record the demo video with the three.js viewer
 - [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, and a choice of corner detail (bent through, or pre-bent corner bars); all drawn in the viewer
+- [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
+- [ ] Display units: a settings file chooses US or SI for the report, the viewer's dimensions and the agent
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
 - [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
 - [ ] Click a part in the viewer to see its formula, inputs and sources

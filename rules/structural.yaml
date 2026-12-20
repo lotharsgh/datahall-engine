@@ -7,6 +7,13 @@ inputs:
     category: constant
     source: Gravity, standard
 
+  - name: newtons_per_kilonewton
+    value: 1000
+    units: N/kN
+    category: constant
+    source: SI definition
+    assumption: named, so no bare 1000 hides a unit conversion inside a formula
+
   - name: rack_weight_kg
     value: 1200
     units: kg
@@ -22,61 +29,61 @@ inputs:
     source: "TBD: structural engineer"
 
   - name: slab_thickness_m
-    value: 0.2
+    value: 8 in
     units: m
     category: criterion
     assumption: structural slab thickness (illustrative)
     source: "TBD: structural engineer"
 
   # Slab reinforcement: one mat of bars each way at mid-depth (slab on grade)
-  - name: rebar_bar_dia_m
-    value: 0.0127
-    units: m
-    category: criterion
-    assumption: "#4 bar (1/2 in), slab and footings alike for now"
-    source: "TBD: structural engineer"
-
   - name: slab_bar_spacing_m
-    value: 0.3
+    value: 12 in
     units: m
     category: criterion
-    assumption: target spacing each way (about 12 in)
+    assumption: target spacing each way
     source: "TBD: structural engineer"
 
   - name: max_bar_spacing_m
-    value: 0.45
+    value: 18 in
     units: m
     category: criterion
-    assumption: largest spacing allowed (about 18 in)
+    assumption: largest spacing allowed
     source: "TBD: structural engineer, per the governing concrete code"
 
-  - name: rebar_cover_m
-    value: 0.05
+  - name: slab_cover_m
+    value: 2 in
     units: m
     category: criterion
-    assumption: concrete cover to the nearest bar, edges and faces
+    assumption: concrete cover to the slab bars, from the top surface and the slab edges
     source: "TBD: structural engineer"
 
   # Thickened slab edge acting as the perimeter footing
   - name: footing_width_m
-    value: 0.6
+    value: 24 in
     units: m
     category: criterion
     assumption: width of the thickened edge, measured in from the slab edge
     source: "TBD: structural engineer"
 
   - name: footing_depth_m
-    value: 0.75
+    value: 30 in
     units: m
     category: criterion
     assumption: top of slab to bottom of footing; top of slab at finished grade
     source: "TBD: structural engineer"
 
-  - name: footing_bar_dia_m
-    value: 0.0159
+  - name: footing_bottom_cover_m
+    value: 3 in
     units: m
     category: criterion
-    assumption: "#5 bar (5/8 in)"
+    assumption: cover to the bottom bars, concrete cast against earth; may be less if cast on rigid insulation
+    source: "TBD: structural engineer"
+
+  - name: footing_side_cover_m
+    value: 3 in
+    units: m
+    category: criterion
+    assumption: cover from the footing's sides, cast against earth; may be less if cast against rigid insulation
     source: "TBD: structural engineer"
 
   - name: footing_bars_bottom
@@ -94,14 +101,14 @@ inputs:
     source: "TBD: structural engineer"
 
   - name: footing_top_bar_depth_m
-    value: 0.15
+    value: 6 in
     units: m
     category: criterion
     assumption: from the footing's top surface (the top of the slab) down to the top bar's centre
     source: "TBD: structural engineer"
 
   - name: footing_top_bar_offset_m
-    value: 0.15
+    value: 6 in
     units: m
     category: criterion
     assumption: from the outer edge of the slab and footing in to the top bar's centre; set by the anchor bolt line in the wall section, so the J-bolts hook under it
@@ -115,10 +122,10 @@ inputs:
 
   # Bars come in stock lengths and are joined by lapping
   - name: rebar_stock_length_m
-    value: 6.1
+    value: 20 ft
     units: m
     category: criterion
-    assumption: 20 ft stock bars
+    assumption: stock bar length
     source: "TBD: rebar supplier"
 
   - name: lap_diameters
@@ -135,35 +142,49 @@ inputs:
     source: "TBD: specification or contractor"
 
   - name: frost_depth_m
-    value: 0.61
+    value: 2 ft
     units: m
     category: criterion
-    assumption: 2 ft, typical for the area
+    assumption: typical for the area
     source: "TBD: local building department"
+
+# Bar size per area: each becomes <name>_dia_m and <name>_weight_kg_per_m from catalog/rebar_us.yaml
+bars:
+  - name: slab_bar
+    size: "#4"
+    source: "TBD: structural engineer"
+
+  - name: footing_bottom_bar
+    size: "#5"
+    source: "TBD: structural engineer"
+
+  - name: footing_top_bar
+    size: "#5"
+    source: "TBD: structural engineer"
 
 calculations:
   - name: floor_load_kpa
-    formula: racks * rack_weight_kg * g_accel / 1000 / hall_area_m2
+    formula: racks * rack_weight_kg * g_accel / newtons_per_kilonewton / hall_area_m2
     units: kPa
     assumption: weight spread evenly over the hall floor
 
   - name: slab_bars_x
-    formula: ceil((hall_width_m - 2 * rebar_cover_m) / slab_bar_spacing_m) + 1
+    formula: ceil((hall_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
     units: bars
     assumption: bars running along the hall, spread across its width; rounding up keeps spacing at or under the target
 
   - name: slab_bars_y
-    formula: ceil((hall_length_m - 2 * rebar_cover_m) / slab_bar_spacing_m) + 1
+    formula: ceil((hall_length_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
     units: bars
     assumption: bars running across the hall, spread along its length
 
   - name: slab_bar_pitch_x_m
-    formula: (hall_width_m - 2 * rebar_cover_m) / (slab_bars_x - 1)
+    formula: (hall_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)
     units: m
     assumption: actual spacing of the bars that run along the hall
 
   - name: slab_bar_pitch_y_m
-    formula: (hall_length_m - 2 * rebar_cover_m) / (slab_bars_y - 1)
+    formula: (hall_length_m - 2 * slab_cover_m) / (slab_bars_y - 1)
     units: m
     assumption: actual spacing of the bars that run across the hall
 
@@ -173,7 +194,7 @@ calculations:
     assumption: one mat at mid-depth, below the top of the slab
 
   - name: slab_rebar_length_m
-    formula: slab_bars_x * (hall_length_m - 2 * rebar_cover_m) + slab_bars_y * (hall_width_m - 2 * rebar_cover_m)
+    formula: slab_bars_x * (hall_length_m - 2 * slab_cover_m) + slab_bars_y * (hall_width_m - 2 * slab_cover_m)
     units: m
     assumption: straight bars, no laps or hooks
 
@@ -188,11 +209,15 @@ calculations:
     assumption: bars on the footing centreline, no laps or hooks
 
   - name: slab_lap_m
-    formula: lap_diameters * rebar_bar_dia_m
+    formula: lap_diameters * slab_bar_dia_m
     units: m
 
-  - name: footing_lap_m
-    formula: lap_diameters * footing_bar_dia_m
+  - name: footing_bottom_lap_m
+    formula: lap_diameters * footing_bottom_bar_dia_m
+    units: m
+
+  - name: footing_top_lap_m
+    formula: lap_diameters * footing_top_bar_dia_m
     units: m
 
   - name: slab_piece_reach_m
@@ -200,17 +225,21 @@ calculations:
     units: m
     assumption: how far each added stock piece extends a bar, after its lap
 
-  - name: footing_piece_reach_m
-    formula: rebar_stock_length_m - footing_lap_m
+  - name: footing_bottom_piece_reach_m
+    formula: rebar_stock_length_m - footing_bottom_lap_m
+    units: m
+
+  - name: footing_top_piece_reach_m
+    formula: rebar_stock_length_m - footing_top_lap_m
     units: m
 
   - name: slab_bar_run_x_m
-    formula: hall_length_m - 2 * rebar_cover_m
+    formula: hall_length_m - 2 * slab_cover_m
     units: m
     assumption: length of each bar running along the hall
 
   - name: slab_bar_run_y_m
-    formula: hall_width_m - 2 * rebar_cover_m
+    formula: hall_width_m - 2 * slab_cover_m
     units: m
     assumption: length of each bar running across the hall
 
@@ -233,15 +262,40 @@ calculations:
     formula: ceil(slab_bars_x * slab_bars_y * slab_tie_fraction)
     units: ties
 
-  - name: footing_pieces
-    formula: (footing_bars_bottom + footing_bars_top) * ((corner_detail == 1) * ceil(2 * (hall_length_m + hall_width_m - 2 * footing_width_m) / footing_piece_reach_m) + (corner_detail == 2) * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_lap_m) / footing_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_lap_m) / footing_piece_reach_m))))
+  - name: footing_bottom_pieces
+    formula: footing_bars_bottom * ((corner_detail == 1) * ceil(2 * (hall_length_m + hall_width_m - 2 * footing_width_m) / footing_bottom_piece_reach_m) + (corner_detail == 2) * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m))))
     units: pieces
     assumption: "bars on the footing centreline; detail 1 laps each closed loop all the way round, detail 2 laps each side separately between corner bars"
+
+  - name: footing_top_pieces
+    formula: footing_bars_top * ((corner_detail == 1) * ceil(2 * (hall_length_m + hall_width_m - 2 * footing_width_m) / footing_top_piece_reach_m) + (corner_detail == 2) * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m))))
+    units: pieces
+    assumption: as footing_bottom_pieces, for the top bars
 
   - name: footing_corner_bars
     formula: 4 * (footing_bars_bottom + footing_bars_top) * (corner_detail == 2)
     units: bars
     assumption: one pre-bent L bar per footing bar at each of the four corners, legs one lap long
+
+  - name: slab_rebar_weight_kg
+    formula: slab_rebar_ordered_m * slab_bar_weight_kg_per_m
+    units: kg
+    assumption: whole stock pieces as ordered
+
+  - name: footing_bottom_rebar_weight_kg
+    formula: footing_bars_bottom * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m
+    units: kg
+    assumption: bars on the footing centreline, without laps
+
+  - name: footing_top_rebar_weight_kg
+    formula: footing_bars_top * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m
+    units: kg
+    assumption: bars on the footing centreline, without laps
+
+  - name: rebar_total_kg
+    formula: slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg
+    units: kg
+    assumption: slab and perimeter footing steel; corner bars and footing laps not yet included
 
 checks:
   - name: slab_ok
@@ -253,7 +307,7 @@ checks:
     message: Slab bars are further apart than the maximum spacing
 
   - name: slab_bar_cover_ok
-    rule: slab_bar_depth_m - rebar_bar_dia_m / 2 >= rebar_cover_m
+    rule: slab_bar_depth_m - slab_bar_dia_m / 2 >= slab_cover_m
     message: Slab bars have less concrete cover than required
 
   - name: footing_frost_ok
@@ -265,27 +319,27 @@ checks:
     message: corner_detail must be 1 (bent on site) or 2 (pre-bent corner bars)
 
   - name: footing_top_bar_cover_ok
-    rule: footing_top_bar_depth_m - footing_bar_dia_m / 2 >= rebar_cover_m
+    rule: footing_top_bar_depth_m - footing_top_bar_dia_m / 2 >= slab_cover_m
     message: Top footing bar has less concrete cover than required
 
   - name: footing_top_bar_offset_ok
-    rule: footing_top_bar_offset_m - footing_bar_dia_m / 2 >= rebar_cover_m and footing_top_bar_offset_m + footing_bar_dia_m / 2 <= footing_width_m - rebar_cover_m
+    rule: footing_top_bar_offset_m - footing_top_bar_dia_m / 2 >= footing_side_cover_m and footing_top_bar_offset_m + footing_top_bar_dia_m / 2 <= footing_width_m - footing_side_cover_m
     message: Top footing bar is outside the footing, or closer to its edge than the cover allows
 
   - name: footing_top_bar_clear_ok
-    rule: footing_depth_m - rebar_cover_m - footing_top_bar_depth_m >= 2 * footing_bar_dia_m
+    rule: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m
     message: Top footing bar is too close to the bottom bars
 
   - name: stock_covers_lap_ok
-    rule: rebar_stock_length_m >= 2 * max(slab_lap_m, footing_lap_m)
+    rule: rebar_stock_length_m >= 2 * max(slab_lap_m, footing_bottom_lap_m, footing_top_lap_m)
     message: Stock bars are too short for the lap length
 
 examples:
   - node: floor_load_kpa
-    given: {racks: 250, rack_weight_kg: 1200, g_accel: 9.81, hall_area_m2: 531}
+    given: {racks: 250, rack_weight_kg: 1200, g_accel: 9.81, newtons_per_kilonewton: 1000, hall_area_m2: 531}
     expect: 5.5424
     rel: 1.0e-4
-    note: 250 x 1200 kg x 9.81 / 1000 = 2943 kN; 2943 / 531 m² = 5.5424 kPa
+    note: 250 x 1200 kg x 9.81 m/s² = 2,943,000 N = 2943 kN; 2943 / 531 m² = 5.5424 kPa
 
   - node: slab_ok
     given: {floor_load_kpa: 5.54, slab_capacity_kpa: 12.0}
@@ -298,38 +352,38 @@ examples:
     note: 3000 kg racks give 13.86 kPa, above the 12 kPa rating
 
   - node: slab_bars_x
-    given: {hall_width_m: 35.4, rebar_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {hall_width_m: 35.4, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 119
     note: (35.4 - 0.1) / 0.3 = 117.67, rounded up to 118 spaces, so 119 bars
 
   - node: slab_bars_x
-    given: {hall_width_m: 3.1, rebar_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {hall_width_m: 3.1, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 11
     note: (3.1 - 0.1) / 0.3 = 10 spaces exactly, so 11 bars; no extra bar when it divides evenly
 
   - node: slab_bars_y
-    given: {hall_length_m: 15.0, rebar_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {hall_length_m: 15.0, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 51
     note: (15.0 - 0.1) / 0.3 = 49.67, rounded up to 50 spaces, so 51 bars
 
   - node: slab_bar_pitch_x_m
-    given: {hall_width_m: 35.4, rebar_cover_m: 0.05, slab_bars_x: 119}
+    given: {hall_width_m: 35.4, slab_cover_m: 0.05, slab_bars_x: 119}
     expect: 0.29915
     rel: 1.0e-4
     note: 35.3 m / 118 spaces = 0.29915 m, under the 0.3 m target
 
   - node: slab_bar_pitch_y_m
-    given: {hall_length_m: 15.0, rebar_cover_m: 0.05, slab_bars_y: 51}
+    given: {hall_length_m: 15.0, slab_cover_m: 0.05, slab_bars_y: 51}
     expect: 0.298
     note: 14.9 m / 50 spaces = 0.298 m
 
   - node: slab_bar_depth_m
-    given: {slab_thickness_m: 0.2}
-    expect: 0.1
-    note: 0.2 / 2 = 0.1 m below the top of the slab
+    given: {slab_thickness_m: 0.2032}
+    expect: 0.1016
+    note: 8 in = 0.2032 m; half is 0.1016 m (4 in) below the top of the slab
 
   - node: slab_rebar_length_m
-    given: {slab_bars_x: 119, slab_bars_y: 51, hall_length_m: 15.0, hall_width_m: 35.4, rebar_cover_m: 0.05}
+    given: {slab_bars_x: 119, slab_bars_y: 51, hall_length_m: 15.0, hall_width_m: 35.4, slab_cover_m: 0.05}
     expect: 3573.4
     note: 119 x 14.9 = 1773.1 m; 51 x 35.3 = 1800.3 m; total 3573.4 m
 
@@ -343,63 +397,43 @@ examples:
     expect: 295.2
     note: centreline perimeter 2 x (15.0 + 35.4 - 1.2) = 98.4 m; (2 + 1) bars x 98.4 = 295.2 m
 
-  - node: slab_bar_spacing_ok
-    given: {slab_bar_pitch_x_m: 0.29915, slab_bar_pitch_y_m: 0.298, max_bar_spacing_m: 0.45}
-    expect: true
-    note: the wider spacing, 0.299 m, is under 0.45 m
-
-  - node: slab_bar_spacing_ok
-    given: {slab_bar_pitch_x_m: 0.5, slab_bar_pitch_y_m: 0.298, max_bar_spacing_m: 0.45}
-    expect: false
-    note: 0.5 m is over 0.45 m; the check uses the wider of the two directions
-
-  - node: slab_bar_cover_ok
-    given: {slab_bar_depth_m: 0.1, rebar_bar_dia_m: 0.0127, rebar_cover_m: 0.05}
-    expect: true
-    note: 0.1 - 0.00635 = 0.09365 m of cover, at least 0.05 m
-
-  - node: slab_bar_cover_ok
-    given: {slab_bar_depth_m: 0.05, rebar_bar_dia_m: 0.0127, rebar_cover_m: 0.05}
-    expect: false
-    note: a 0.1 m slab puts the bar 0.05 - 0.00635 = 0.04365 m from the top, under 0.05 m
-
-  - node: footing_frost_ok
-    given: {footing_depth_m: 0.75, frost_depth_m: 0.61}
-    expect: true
-    note: 0.75 m is below the 0.61 m (2 ft) frost depth
-
-  - node: footing_frost_ok
-    given: {footing_depth_m: 0.5, frost_depth_m: 0.61}
-    expect: false
-    note: 0.5 m stops 0.11 m short of the frost depth
-
   - node: slab_lap_m
-    given: {lap_diameters: 40, rebar_bar_dia_m: 0.0127}
+    given: {lap_diameters: 40, slab_bar_dia_m: 0.0127}
     expect: 0.508
     note: 40 x 12.7 mm = 508 mm (20 in for a #4 bar)
 
-  - node: footing_lap_m
-    given: {lap_diameters: 40, footing_bar_dia_m: 0.0159}
-    expect: 0.636
-    note: 40 x 15.9 mm = 636 mm (25 in for a #5 bar)
+  - node: footing_bottom_lap_m
+    given: {lap_diameters: 40, footing_bottom_bar_dia_m: 0.015875}
+    expect: 0.635
+    note: 40 x 15.875 mm = 635 mm (25 in for a #5 bar)
+
+  - node: footing_top_lap_m
+    given: {lap_diameters: 40, footing_top_bar_dia_m: 0.0127}
+    expect: 0.508
+    note: a #4 top bar would lap 40 x 12.7 mm = 508 mm
 
   - node: slab_piece_reach_m
-    given: {rebar_stock_length_m: 6.1, slab_lap_m: 0.508}
-    expect: 5.592
-    note: each 6.1 m piece overlaps the last by 0.508 m, so it adds 5.592 m
+    given: {rebar_stock_length_m: 6.096, slab_lap_m: 0.508}
+    expect: 5.588
+    note: each 20 ft (6.096 m) piece overlaps the last by 0.508 m, so it adds 5.588 m
 
-  - node: footing_piece_reach_m
-    given: {rebar_stock_length_m: 6.1, footing_lap_m: 0.636}
-    expect: 5.464
-    note: 6.1 - 0.636 = 5.464 m
+  - node: footing_bottom_piece_reach_m
+    given: {rebar_stock_length_m: 6.096, footing_bottom_lap_m: 0.635}
+    expect: 5.461
+    note: 6.096 - 0.635 = 5.461 m
+
+  - node: footing_top_piece_reach_m
+    given: {rebar_stock_length_m: 6.096, footing_top_lap_m: 0.635}
+    expect: 5.461
+    note: 6.096 - 0.635 = 5.461 m
 
   - node: slab_bar_run_x_m
-    given: {hall_length_m: 15.0, rebar_cover_m: 0.05}
+    given: {hall_length_m: 15.0, slab_cover_m: 0.05}
     expect: 14.9
     note: 15.0 - 2 x 0.05 = 14.9 m
 
   - node: slab_bar_run_y_m
-    given: {hall_width_m: 35.4, rebar_cover_m: 0.05}
+    given: {hall_width_m: 35.4, slab_cover_m: 0.05}
     expect: 35.3
     note: 35.4 - 2 x 0.05 = 35.3 m
 
@@ -428,15 +462,25 @@ examples:
     expect: 3035
     note: 119 x 51 = 6069 crossings; half is 3034.5, rounded up to 3035
 
-  - node: footing_pieces
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_lap_m: 0.636, footing_piece_reach_m: 5.464}
-    expect: 57
-    note: "detail 1, closed loops: 98.4 m / 5.464 = 18.01, so 19 pieces per bar; 3 bars x 19 = 57"
+  - node: footing_bottom_pieces
+    given: {footing_bars_bottom: 2, corner_detail: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
+    expect: 38
+    note: "detail 1, closed loops: 98.4 m / 5.464 = 18.01, so 19 pieces per bar; 2 bars x 19 = 38"
 
-  - node: footing_pieces
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_lap_m: 0.636, footing_piece_reach_m: 5.464}
-    expect: 60
-    note: "detail 2, sides lapped separately: short sides (14.4 - 0.636) / 5.464 = 2.52, so 3 each; long sides (34.8 - 0.636) / 5.464 = 6.25, so 7 each; 2 x 3 + 2 x 7 = 20 per bar; 3 bars x 20 = 60"
+  - node: footing_bottom_pieces
+    given: {footing_bars_bottom: 2, corner_detail: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
+    expect: 40
+    note: "detail 2, sides lapped separately: short sides (14.4 - 0.636) / 5.464 = 2.52, so 3 each; long sides (34.8 - 0.636) / 5.464 = 6.25, so 7 each; 2 x 3 + 2 x 7 = 20 per bar; 2 bars x 20 = 40"
+
+  - node: footing_top_pieces
+    given: {footing_bars_top: 1, corner_detail: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_top_lap_m: 0.636, footing_top_piece_reach_m: 5.464}
+    expect: 19
+    note: "one closed loop: 98.4 m / 5.464 = 18.01, so 19 pieces"
+
+  - node: footing_top_pieces
+    given: {footing_bars_top: 1, corner_detail: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_top_lap_m: 0.636, footing_top_piece_reach_m: 5.464}
+    expect: 20
+    note: "detail 2: 2 x 3 short-side pieces + 2 x 7 long-side pieces = 20"
 
   - node: footing_corner_bars
     given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 2}
@@ -447,6 +491,59 @@ examples:
     given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 1}
     expect: 0
     note: detail 1 bends the long bars, so no separate corner bars
+
+  - node: slab_rebar_weight_kg
+    given: {slab_rebar_ordered_m: 4715.3, slab_bar_weight_kg_per_m: 0.9941}
+    expect: 4687.48
+    rel: 1.0e-5
+    note: "#4 weighs 0.668 lb/ft = 0.9941 kg/m; 4715.3 m x 0.9941 = 4687.48 kg"
+
+  - node: footing_bottom_rebar_weight_kg
+    given: {footing_bars_bottom: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_bottom_bar_weight_kg_per_m: 1.5522}
+    expect: 305.473
+    rel: 1.0e-5
+    note: "2 bars x 98.4 m = 196.8 m; #5 weighs 1.043 lb/ft = 1.5522 kg/m; 196.8 x 1.5522 = 305.473 kg"
+
+  - node: footing_top_rebar_weight_kg
+    given: {footing_bars_top: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_top_bar_weight_kg_per_m: 1.5522}
+    expect: 152.736
+    rel: 1.0e-5
+    note: 1 bar x 98.4 m x 1.5522 kg/m = 152.736 kg
+
+  - node: rebar_total_kg
+    given: {slab_rebar_weight_kg: 4687.48, footing_bottom_rebar_weight_kg: 305.473, footing_top_rebar_weight_kg: 152.736}
+    expect: 5145.689
+    note: 4687.48 + 305.473 + 152.736 = 5145.689 kg (about 5.1 tonnes, 11,300 lb)
+
+  - node: slab_bar_spacing_ok
+    given: {slab_bar_pitch_x_m: 0.29915, slab_bar_pitch_y_m: 0.298, max_bar_spacing_m: 0.45}
+    expect: true
+    note: the wider spacing, 0.299 m, is under 0.45 m
+
+  - node: slab_bar_spacing_ok
+    given: {slab_bar_pitch_x_m: 0.5, slab_bar_pitch_y_m: 0.298, max_bar_spacing_m: 0.45}
+    expect: false
+    note: 0.5 m is over 0.45 m; the check uses the wider of the two directions
+
+  - node: slab_bar_cover_ok
+    given: {slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
+    expect: true
+    note: 4 in - 1/4 in = 3.75 in (0.09525 m) of cover, at least 2 in (0.0508 m)
+
+  - node: slab_bar_cover_ok
+    given: {slab_bar_depth_m: 0.05, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
+    expect: false
+    note: a 0.1 m slab puts the bar 0.05 - 0.00635 = 0.04365 m from the top, under 0.0508 m
+
+  - node: footing_frost_ok
+    given: {footing_depth_m: 0.762, frost_depth_m: 0.6096}
+    expect: true
+    note: 30 in (0.762 m) is below the 2 ft (0.6096 m) frost depth
+
+  - node: footing_frost_ok
+    given: {footing_depth_m: 0.5, frost_depth_m: 0.6096}
+    expect: false
+    note: 0.5 m stops 0.11 m short of the frost depth
 
   - node: corner_detail_ok
     given: {corner_detail: 2}
@@ -459,46 +556,46 @@ examples:
     note: 3 is not a detail; a typo fails here instead of being drawn wrong
 
   - node: footing_top_bar_cover_ok
-    given: {footing_top_bar_depth_m: 0.15, footing_bar_dia_m: 0.0159, rebar_cover_m: 0.05}
+    given: {footing_top_bar_depth_m: 0.1524, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
     expect: true
-    note: 0.15 - 0.00795 = 0.142 m of cover, at least 0.05 m
+    note: 6 in - 5/16 in = 5.69 in (0.1445 m) of cover, at least 2 in
 
   - node: footing_top_bar_cover_ok
-    given: {footing_top_bar_depth_m: 0.05, footing_bar_dia_m: 0.0159, rebar_cover_m: 0.05}
+    given: {footing_top_bar_depth_m: 0.05, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
     expect: false
-    note: 0.05 - 0.00795 = 0.042 m, under 0.05 m
+    note: 0.05 - 0.0079 = 0.042 m, under 0.0508 m
+
+  - node: footing_top_bar_offset_ok
+    given: {footing_top_bar_offset_m: 0.1524, footing_top_bar_dia_m: 0.015875, footing_side_cover_m: 0.0762, footing_width_m: 0.6096}
+    expect: true
+    note: "6 in - 5/16 in = 5.69 in from the outer edge (at least 3 in); 6 in + 5/16 in = 6.31 in, inside 24 - 3 = 21 in"
+
+  - node: footing_top_bar_offset_ok
+    given: {footing_top_bar_offset_m: 0.08, footing_top_bar_dia_m: 0.015875, footing_side_cover_m: 0.0762, footing_width_m: 0.6096}
+    expect: false
+    note: 0.08 - 0.0079 = 0.0721 m from the outer edge, less than the 0.0762 m (3 in) cover
+
+  - node: footing_top_bar_offset_ok
+    given: {footing_top_bar_offset_m: 0.55, footing_top_bar_dia_m: 0.015875, footing_side_cover_m: 0.0762, footing_width_m: 0.6096}
+    expect: false
+    note: 0.55 + 0.0079 = 0.5579 m, past 0.6096 - 0.0762 = 0.5334 m; too close to the inner face
 
   - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.75, rebar_cover_m: 0.05, footing_top_bar_depth_m: 0.15, footing_bar_dia_m: 0.0159}
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
     expect: true
-    note: centres 0.75 - 0.05 - 0.15 = 0.55 m apart, well over 2 x 0.0159 = 0.032 m
+    note: centres 30 - 3 - 6 = 21 in (0.5334 m) apart, well over 2 x 5/8 in = 1.25 in (0.03175 m)
 
   - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.75, rebar_cover_m: 0.05, footing_top_bar_depth_m: 0.69, footing_bar_dia_m: 0.0159}
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_m: 0.68, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
     expect: false
-    note: centres 0.75 - 0.05 - 0.69 = 0.01 m apart; the bars would touch
+    note: centres 0.762 - 0.0762 - 0.68 = 0.0058 m apart; the bars would clash
 
   - node: stock_covers_lap_ok
-    given: {rebar_stock_length_m: 6.1, slab_lap_m: 0.508, footing_lap_m: 0.636}
+    given: {rebar_stock_length_m: 6.096, slab_lap_m: 0.508, footing_bottom_lap_m: 0.635, footing_top_lap_m: 0.635}
     expect: true
-    note: 6.1 m is at least 2 x 0.636 = 1.272 m
+    note: 6.096 m is at least 2 x 0.635 = 1.27 m
 
   - node: stock_covers_lap_ok
-    given: {rebar_stock_length_m: 1.0, slab_lap_m: 0.508, footing_lap_m: 0.636}
+    given: {rebar_stock_length_m: 1.0, slab_lap_m: 0.508, footing_bottom_lap_m: 0.635, footing_top_lap_m: 0.635}
     expect: false
-    note: a 1 m piece can't lap 0.636 m at both ends
-
-  - node: footing_top_bar_offset_ok
-    given: {footing_top_bar_offset_m: 0.15, footing_bar_dia_m: 0.0159, rebar_cover_m: 0.05, footing_width_m: 0.6}
-    expect: true
-    note: "0.15 - 0.008 = 0.142 m from the outer edge (at least 0.05) and 0.15 + 0.008 = 0.158 m, inside 0.6 - 0.05 = 0.55 m"
-
-  - node: footing_top_bar_offset_ok
-    given: {footing_top_bar_offset_m: 0.04, footing_bar_dia_m: 0.0159, rebar_cover_m: 0.05, footing_width_m: 0.6}
-    expect: false
-    note: 0.04 - 0.008 = 0.032 m from the outer edge, less than the 0.05 m cover
-
-  - node: footing_top_bar_offset_ok
-    given: {footing_top_bar_offset_m: 0.58, footing_bar_dia_m: 0.0159, rebar_cover_m: 0.05, footing_width_m: 0.6}
-    expect: false
-    note: 0.58 + 0.008 = 0.588 m, past 0.55 m; too close to the inner face
+    note: a 1 m piece can't lap 0.635 m at both ends

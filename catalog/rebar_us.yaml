@@ -1,0 +1,11 @@
+# US reinforcing bar sizes: nominal diameter and weight per length.
+# Reference data, not design choices: the rules pick a size per area by name.
+catalog: rebar
+source: ASTM A615 nominal dimensions
+sizes:
+  "#3": {diameter: 0.375 in, weight: 0.376 lb/ft}
+  "#4": {diameter: 0.500 in, weight: 0.668 lb/ft}
+  "#5": {diameter: 0.625 in, weight: 1.043 lb/ft}
+  "#6": {diameter: 0.750 in, weight: 1.502 lb/ft}
+  "#7": {diameter: 0.875 in, weight: 2.044 lb/ft}
+  "#8": {diameter: 1.000 in, weight: 2.670 lb/ft}

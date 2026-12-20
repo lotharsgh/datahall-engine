@@ -63,8 +63,9 @@ def test_drawn_pieces_and_laps_match_the_rules():
 
 def test_detail_1_bars_swap_inner_and_outer_at_each_corner():
     v = values(corner_detail=1)
-    c, fw, L = v["rebar_cover_m"], v["footing_width_m"], v["hall_length_m"]
-    bottom = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_depth_m"] + c)]
+    c, fw, L = v["footing_side_cover_m"], v["footing_width_m"], v["hall_length_m"]
+    bottom = [l for l in layout_lines(v)["footing_rebar"]
+              if l[2] == pytest.approx(-v["footing_depth_m"] + v["footing_bottom_cover_m"])]
     outer_south = next(l for l in bottom if l[1] == l[4] == pytest.approx(c))   # runs along y = c
     assert outer_south[3] == pytest.approx(L - (fw - c))   # turns early: it becomes the inner bar on the east side
     assert len(bottom) == 4 * v["footing_bars_bottom"]
@@ -73,14 +74,15 @@ def test_detail_1_bars_swap_inner_and_outer_at_each_corner():
 def test_detail_2_keeps_loops_concentric_and_adds_corner_bars():
     v = values(corner_detail=2)
     lines = layout_lines(v)
-    c, L = v["rebar_cover_m"], v["hall_length_m"]
+    c, L = v["footing_side_cover_m"], v["hall_length_m"]
     outer_south = next(l for l in lines["footing_rebar"]
-                       if l[1] == l[4] == pytest.approx(c) and l[2] == pytest.approx(-v["footing_depth_m"] + c))
+                       if l[1] == l[4] == pytest.approx(c)
+                       and l[2] == pytest.approx(-v["footing_depth_m"] + v["footing_bottom_cover_m"]))
     assert outer_south[3] == pytest.approx(L - c)          # outer stays outer
     corner_legs = [l for l in lines["rebar_laps"] if l[2] != pytest.approx(-v["slab_bar_depth_m"])]
     assert len(corner_legs) == 4 * 2 * (v["footing_bars_bottom"] + v["footing_bars_top"])
     for x0, y0, _, x1, y1, _ in corner_legs:
-        assert math.dist((x0, y0), (x1, y1)) == pytest.approx(v["footing_lap_m"])
+        assert math.dist((x0, y0), (x1, y1)) == pytest.approx(v["footing_bottom_lap_m"])   # both laps equal here
 
 
 def test_top_bar_sits_on_the_anchor_bolt_line():
@@ -94,19 +96,19 @@ def test_two_top_bars_start_on_the_bolt_line_and_spread_inward():
     v = values(footing_bars_top=2, footing_top_bar_offset_m=0.12)
     top = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_top_bar_depth_m"])]
     south = sorted(l[1] for l in top if l[1] == pytest.approx(l[4]) and l[1] < v["footing_width_m"])
-    assert south == pytest.approx([0.12, v["footing_width_m"] - v["rebar_cover_m"]])
+    assert south == pytest.approx([0.12, v["footing_width_m"] - v["footing_side_cover_m"]])
 
 
 def test_one_bottom_bar_sits_mid_width():
     v = values(footing_bars_bottom=1)
-    c = v["rebar_cover_m"]
+    c = v["footing_bottom_cover_m"]
     bottom = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_depth_m"] + c)]
     assert bottom[0][1] == pytest.approx(v["footing_width_m"] / 2)
 
 
 def test_three_bottom_bars_keep_the_middle_one_in_the_middle():
     v = values(footing_bars_bottom=3)
-    c, fw = v["rebar_cover_m"], v["footing_width_m"]
+    c, fw = v["footing_bottom_cover_m"], v["footing_width_m"]
     bottom = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_depth_m"] + c)]
     middle_south = next(l for l in bottom if l[1] == l[4] == pytest.approx(fw / 2))
     assert middle_south[3] == pytest.approx(v["hall_length_m"] - fw / 2)

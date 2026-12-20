@@ -5,3 +5,4 @@ plotly
 streamlit>=1.56          # st.iframe
 pyyaml
 pydantic
+pint

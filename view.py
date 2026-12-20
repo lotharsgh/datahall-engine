@@ -19,12 +19,13 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
               "hall_length_m", "hall_width_m", "clear_height_m", "slab_thickness_m",
               "floor_load_kpa", "slab_ok",
-              "footing_width_m", "footing_depth_m", "rebar_cover_m",
+              "footing_width_m", "footing_depth_m",
+              "slab_cover_m", "footing_bottom_cover_m", "footing_side_cover_m",
               "footing_bars_bottom", "footing_bars_top", "footing_top_bar_depth_m",
               "footing_top_bar_offset_m", "corner_detail",
               "slab_bars_x", "slab_bars_y", "slab_bar_pitch_x_m", "slab_bar_pitch_y_m",
               "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
-              "slab_lap_m", "slab_piece_reach_m", "footing_lap_m"]
+              "slab_lap_m", "slab_piece_reach_m", "footing_bottom_lap_m", "footing_top_lap_m"]
 
 # One box as 8 corners and 12 triangles (2 per face), as Plotly's Mesh3d expects.
 _I = [7, 0, 0, 0, 4, 4, 6, 6, 4, 0, 3, 2]
@@ -120,7 +121,7 @@ def layout_lines(v):
         rebar_laps: where pieces overlap (slab laps), plus the pre-bent L corner
             bars of detail 2, which are all lap.
     """
-    L, W, c = v["hall_length_m"], v["hall_width_m"], v["rebar_cover_m"]
+    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
     lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
     z = -v["slab_bar_depth_m"]
     bars, laps = [], []
@@ -135,17 +136,19 @@ def layout_lines(v):
         bars += [(x, c + a, z, x, c + b, z) for a, b in pieces]
         laps += [(x, c + nxt[0], z, x, c + cur[1], z) for cur, nxt in zip(pieces, pieces[1:])]
 
-    fw, flap = v["footing_width_m"], v["footing_lap_m"]
+    fw, side = v["footing_width_m"], v["footing_side_cover_m"]
     detail = int(v["corner_detail"])
     rings = []
     top = v["footing_top_bar_offset_m"]              # on the anchor bolt line, from the outer edge
-    for count, zf, first, alone in [
-            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + c, c, fw / 2),   # a lone bottom bar: mid-width
-            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"], top, top)]:  # a lone top bar: on its line
+    for count, zf, first, alone, flap in [
+            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"],
+             side, fw / 2, v["footing_bottom_lap_m"]),                      # a lone bottom bar: mid-width
+            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"],
+             top, top, v["footing_top_lap_m"])]:                            # a lone top bar: on its line
         if count == 1:
             offsets = [alone]
         else:
-            offsets = [first + k * (fw - c - first) / (count - 1) for k in range(count)]
+            offsets = [first + k * (fw - side - first) / (count - 1) for k in range(count)]
         for k, o in enumerate(offsets):
             swapped = offsets[count - 1 - k]          # the middle bar stays in the middle
             sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
