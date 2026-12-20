@@ -351,6 +351,8 @@ function toScreen(p) {                             // world point -> [x, y] px, 
   return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight];
 }
 
+let labelsFailed = false;
+
 function layoutDimensionText() {
   const items = [], used = [];
   for (const d of dimLabels) {
@@ -361,8 +363,8 @@ function layoutDimensionText() {
     items.push({ a, b, out: [ox / on, oy / on], w: d.w, h: d.h });
     used.push(d);
   }
-  const placed = placeLabels(items, { gap: style.label_gap_px, offset: style.label_offset_px,
-                                      order: style.label_placement });
+  const placed = placeLabels(items, { gap: style.label_gap_px ?? 4, offset: style.label_offset_px ?? 3,
+                                      order: style.label_placement ?? ["parallel", "perpendicular", "stagger"] });
   placed.forEach((p, i) => {
     const div = used[i].div;
     div.style.display = p.shown ? "" : "none";
@@ -399,7 +401,16 @@ addEventListener("resize", () => {
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(world, camera);
-  if (showDims.checked) layoutDimensionText();
+  // A problem placing text must never stop the drawing: three.js schedules the next
+  // frame only after this one returns, so an error here would freeze the view.
+  if (showDims.checked && !labelsFailed) {
+    try { layoutDimensionText(); }
+    catch (e) {
+      labelsFailed = true;
+      document.getElementById("dimlabels").style.display = "none";
+      console.error("dimension text placement failed; the drawing carries on without it", e);
+    }
+  }
 });
 </script>
 </body>
