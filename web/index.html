@@ -251,6 +251,25 @@ function setMode(next) {
 document.getElementById("mode3d").addEventListener("click", () => setMode("3d"));
 document.getElementById("modeplan").addEventListener("click", () => setMode("plan"));
 
+// ---------------------------------------------------------------- lengths as the settings show them
+// Mirrors units.ft_in() in Python: under 12" in inches, 12" and up as feet-inches.
+function length(m) {
+  const d = data.length_display;
+  if (!d || !d.ft_in) return `${m.toFixed(2)} m`;
+  let n = Math.round(Math.abs(m) / 0.0254 * d.fraction);          // in 1/fraction inches
+  const sign = m < 0 && n ? "-" : "";
+  const inches = (k) => {                                         // k in 1/fraction inches, < 12"
+    const whole = Math.floor(k / d.fraction);
+    let num = k % d.fraction, den = d.fraction;
+    if (!num) return `${whole}"`;
+    while (num % 2 === 0) { num /= 2; den /= 2; }                  // 4/8 -> 1/2
+    return whole ? `${whole} ${num}/${den}"` : `${num}/${den}"`;
+  };
+  const perFoot = 12 * d.fraction;
+  if (n < perFoot) return sign + inches(n);
+  return `${sign}${Math.floor(n / perFoot)}'-${inches(n % perFoot)}`;
+}
+
 // ---------------------------------------------------------------- hover: which box is this?
 const tip = document.getElementById("tip");
 const ray = new THREE.Raycaster();
@@ -263,8 +282,8 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
   const layer = hit.object.userData.layer;
   const [x, y, z, dx, dy, dz] = layer.boxes[hit.instanceId];
   tip.textContent = `${layer.label} #${hit.instanceId + 1}: ` +
-                    `${dx.toFixed(2)} x ${dy.toFixed(2)} x ${dz.toFixed(2)} m ` +
-                    `at x ${x.toFixed(2)}, y ${y.toFixed(2)} m`;
+                    `${length(dx)} x ${length(dy)} x ${length(dz)} ` +
+                    `at x ${length(x)}, y ${length(y)}`;
   tip.style.left = ev.clientX + 14 + "px";
   tip.style.top = ev.clientY + 14 + "px";
   tip.style.display = "block";

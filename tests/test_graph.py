@@ -242,7 +242,7 @@ def test_scenario_report_lists_changes(g, tmp_path):
     g.report(str(path), changes=[("density_kw", 40, 80, "kW/rack")])
     text = path.read_text(encoding="utf-8")
     assert "## Changes from baseline" in text
-    assert "| `density_kw` | 40 | 80 | kW/rack |" in text
+    assert "| `density_kw` | 40 kW/rack | 80 kW/rack |" in text
 
 
 def test_scenario_report_with_no_changes_says_so(g, tmp_path):
@@ -320,5 +320,26 @@ def test_report_shows_failing_check(g, tmp_path):
 def test_explain_hides_float_noise():
     from graph_engine import build_graph
     text = build_graph().explain("hall_area_m2")
-    assert "hall_area_m2 = 531 m²" in text           # stored as 530.9999999999999
-    assert "hall_width_m = 35.4 m" in text
+    assert "(531 m²)" in text                        # stored as 530.9999999999999
+    assert "(35.4 m)" in text
+
+
+def test_toy_graph_shows_internal_units():
+    t = toy_graph()
+    assert t.shown(0.2032, "m") == "0.203 m"
+    assert t.text(0.2032, "m") == "0.203 m"           # no display set: no second value
+
+
+def test_design_shows_display_units_with_internal_value(g):
+    assert g.shown(0.2032, "m") == '8"'
+    assert g.text(0.2032, "m") == '8" (0.203 m)'
+    assert g.text(250, "racks") == "250 racks"        # counts look the same either way
+    assert "slab_thickness_m = 8\" (0.203 m)" in g.explain("slab_thickness_m")
+
+
+def test_report_shows_display_and_internal_values(g, tmp_path):
+    path = tmp_path / "r.md"
+    g.report(str(path))
+    text = path.read_text(encoding="utf-8")
+    assert '| `slab_thickness_m` | 8" | 0.203 m |' in text
+    assert "= 5,715.636 ft² (531 m²)" in text

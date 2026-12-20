@@ -1,0 +1,16 @@
+# Settings: choices that change what you see, never what the engine computes.
+# Inside, every value stays in its internal SI unit (see the Units table in README.md).
+
+display:
+  system: us          # us: show the units below; si: show the internal units
+  fraction: 8         # round inches to 1/8"; 16 for 1/16"
+  us:                 # internal unit: unit shown
+    m: ft-in          # under 12" in inches (8", 5/8"); 12" and up as 1'-0", 35'-4 1/2"
+    m²: ft²
+    m³: yd³
+    kg: lb
+    kg/m: lb/ft
+    kPa: psf
+    kN: kip
+    kW: kW
+    m/s²: ft/s²

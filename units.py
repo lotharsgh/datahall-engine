@@ -7,11 +7,18 @@ may say `value: 20 ft`, and the loader converts it to the node's declared unit
 before the engine sees it.
 """
 import math
+from fractions import Fraction
+from pathlib import Path
+from typing import Literal
 
 import pint
+import yaml
+from pydantic import BaseModel, ConfigDict, field_validator
 
 UREG = pint.UnitRegistry()
 UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural drawings give it
+
+SETTINGS_FILE = Path(__file__).parent / "settings.yaml"
 
 # Count labels in the rules: not physical units, so they count as dimensionless.
 COUNTS = {"", "racks", "bars", "pieces", "ties", "bar diameters"}
@@ -163,3 +170,109 @@ def check_formula_units(g):
             problems.append(f"{name}: {plain} as computed, but {value} {n.units} with units "
                             f"(a hidden conversion factor?)")
     return problems
+
+
+# ---------------------------------------------------------------- display units
+
+class Display(BaseModel):
+    """How values are shown: the system, inch rounding and the US unit for each internal unit.
+
+    Attributes:
+        system: "us" shows values in the `us` units; "si" shows the internal units.
+        fraction: Inches are rounded to 1/fraction of an inch (8 gives 1/8").
+        us: Internal unit -> US display unit, such as "kPa": "psf". "ft-in" is
+            feet and inches for lengths: under 12" in inches (8", 5/8"), 12" and
+            up in feet and inches (1'-0", 35'-4").
+    """
+    model_config = ConfigDict(extra="forbid")
+    system: Literal["us", "si"]
+    fraction: Literal[1, 2, 4, 8, 16, 32, 64] = 8
+    us: dict[str, str]
+
+    @field_validator("us")
+    @classmethod
+    def _units_convert(cls, us):
+        """Each key is an internal unit and each value a unit it converts to."""
+        for internal, shown in us.items():
+            if internal not in INTERNAL:
+                raise ValueError(f"'{internal}' is not an internal unit ({', '.join(INTERNAL)})")
+            if shown == "ft-in":
+                if internal != "m":
+                    raise ValueError(f"ft-in is for lengths (m), not {internal}")
+                continue
+            if UREG.Unit(internal).dimensionality != pint_units(shown).dimensionality:
+                raise ValueError(f"{internal} can't be shown in {shown}")
+        return us
+
+
+class Settings(BaseModel):
+    """The settings file: user choices that change what is shown, never what is computed."""
+    model_config = ConfigDict(extra="forbid")
+    display: Display
+
+
+def load_settings(path=SETTINGS_FILE):
+    """Read and validate settings.yaml.
+
+    Args:
+        path: The settings file; defaults to settings.yaml beside this module.
+
+    Returns:
+        A validated Settings.
+
+    Raises:
+        pydantic.ValidationError: If a field is missing, misspelled or out of range,
+            or a display unit doesn't fit its internal unit.
+    """
+    return Settings.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
+def _inches(inches):
+    """Inches as drawings write them: 8", 5/8", 3 1/2" (no feet)."""
+    whole, part = divmod(Fraction(inches), 1)
+    if part == 0:
+        return f'{whole}"'
+    return f'{part}"' if whole == 0 else f'{whole} {part}"'
+
+
+def ft_in(metres, fraction=8):
+    """A length in feet and inches: under 12" in inches, 12" and up as feet-inches.
+
+    Args:
+        metres: The length in m.
+        fraction: Round to 1/fraction of an inch.
+
+    Returns:
+        Text such as '8"', '5/8"', "1'-0\"", "35'-4 1/2\"" or "-6\"".
+    """
+    inches = Fraction(round(abs(metres) / 0.0254 * fraction), fraction)   # rounded first, so 11.99" is 1'-0"
+    sign = "-" if metres < 0 and inches else ""
+    if inches < 12:
+        return sign + _inches(inches)
+    feet, rest = divmod(inches, 12)
+    return f"{sign}{feet}'-{_inches(rest)}"
+
+
+def show(value, declared, display):
+    """A value as the display settings show it, without the internal value.
+
+    Args:
+        value: The value in its declared (internal) unit.
+        declared: Its declared unit, such as "m" or "racks".
+        display: A Display, from load_settings().display.
+
+    Returns:
+        Text such as '8"', "115.754 psf", "250 racks" or "PASS"-style booleans as True/False.
+    """
+    from graph_engine import fmt                      # imported here: graph_engine stays free of units
+    target = display.us.get(declared) if display.system == "us" else None
+    if target is None or isinstance(value, bool) or not isinstance(value, (int, float)):
+        return f"{fmt(value)} {declared}".rstrip()
+    if target == "ft-in":
+        return ft_in(value, display.fraction)
+    return f"{fmt(UREG.Quantity(value, pint_units(declared)).to(pint_units(target)).magnitude)} {target}"
+
+
+def shower(display):
+    """A show(value, declared) function bound to these display settings, for Graph.show."""
+    return lambda value, declared: show(value, declared, display)

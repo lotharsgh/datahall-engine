@@ -8,7 +8,7 @@ import math
 import webbrowser
 
 import graph_engine
-from graph_engine import fmt
+from units import load_settings
 from standards import load_drawing
 
 DRAWING = load_drawing()            # colours, opacity, outlines: standards/drawing.yaml
@@ -321,18 +321,21 @@ def scene(g):
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
-             f"{v['hall_length_m']:.1f} x {v['hall_width_m']:.1f} m | floor load "
-             f"{v['floor_load_kpa']:.2f} kPa, slab check {'PASS' if slab_ok else 'FAIL'}")
+             f"{g.shown(v['hall_length_m'], 'm')} x {g.shown(v['hall_width_m'], 'm')} | floor load "
+             f"{g.shown(v['floor_load_kpa'], 'kPa')}, slab check {'PASS' if slab_ok else 'FAIL'}")
     def pt(p):
         return [round(c, 4) for c in p]
 
     # On the drawing a dimension shows its value; hovering it shows the node it comes from.
-    dimensions = [{"name": dim["name"], "text": fmt(v[dim["name"]]),
-                   "label": f"{dim['name']} = {fmt(v[dim['name']])} m",
+    dimensions = [{"name": dim["name"], "text": g.shown(v[dim["name"]], "m"),
+                   "label": f"{dim['name']} = {g.text(v[dim['name']], 'm')}",
                    "start": pt(dim["start"]), "end": pt(dim["end"]),
                    "extensions": [[pt(a), pt(b)] for a, b in dim["extensions"]]}
                   for dim in layout_dimensions(v)]
+    display = load_settings().display
     return {"title": title, "units": "m", "up": "z",
+            "length_display": {"ft_in": display.system == "us" and display.us.get("m") == "ft-in",
+                               "fraction": display.fraction},
             "hall": {"length_m": round(v["hall_length_m"], 4),
                      "width_m": round(v["hall_width_m"], 4),
                      "height_m": round(v["clear_height_m"], 4)},

@@ -49,6 +49,7 @@ Rules:
 - **A name is defined once** across all files. The loader rejects duplicates.
 - **Units.** Inside, the engine is SI, and a node's declared `units` must be the internal unit for its quantity: `m`, `m²`, `m³`, `kg`, `kg/m`, `kPa`, `kW`, `m/s²`, `kN`, or a count (`racks`, `bars`, `pieces`, ...). The name's suffix must agree (`_m` is `m`, `_kpa` is `kPa`). Write a value in whatever unit it was given in, with the unit in the value: `value: 20 ft`, `value: 8 in`. The loader converts it with pint. Never change `units:` to `ft`; the loader rejects it.
 - **No hidden conversions in formulas.** A conversion factor is a named constant input (`newtons_per_kilonewton`), never a bare `1000`. The tests run every formula with units attached, and a formula whose units don't fit, or whose number changes once pint does the conversion, fails.
+- **Display units** are set in `settings.yaml`, never in code or rule files. Show a value with `g.shown(value, units)`, or `g.text(value, units)` for the display value with the internal value after it; never format units by hand.
 - **Bar sizes** are chosen in a rule file's `bars:` list (`name`, `size` such as `"#5"`, `source`). Each becomes `<name>_dia_m` and `<name>_weight_kg_per_m` from `catalog/rebar_us.yaml`. Catalog files hold manufactured sizes and their published properties, not design choices.
 - **Every calculation and check needs at least one worked example.** `given` must list exactly the formula's direct inputs. `expect` is the result worked out by hand, not copied from running the code. `note` shows the hand calculation. Use `rel` (relative tolerance, default 1e-6) when the expected value is rounded.
 - **Changing a formula is a rule change.** Update its examples with new hand calculations in the same commit, and say why in the commit message. Never edit an `expect` value only to make a test pass.
@@ -69,7 +70,7 @@ python graph_engine.py
 
 ## Code changes
 
-- `graph_engine.py` (engine), `rules.py` (loader and schema), `units.py` (unit conversion and checks), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
+- `graph_engine.py` (engine), `rules.py` (loader and schema), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.
 - Public functions get Google-style docstrings: a one-line purpose, then `Args:`, `Returns:` and `Raises:` as needed. Give the unit of every physical quantity (m, kPa, kW). Private helpers (leading `_`) and nested functions get one line.

@@ -39,8 +39,9 @@ def test_extension_lines_run_from_the_features_past_the_dimension_line():
 def test_scene_shows_values_and_keeps_node_names_for_hover():
     s = scene(build_graph())
     hl = next(d for d in s["dimensions"] if d["name"] == "hall_length_m")
-    assert hl["text"] == "15"
-    assert hl["label"] == "hall_length_m = 15 m"
+    assert hl["text"] == "49'-2 1/2\""                    # 15 m in US display
+    assert hl["label"] == "hall_length_m = 49'-2 1/2\" (15 m)"
+    assert s["length_display"] == {"ft_in": True, "fraction": 8}
     assert s["dimension_style"]["extension_gap_m"] == DRAWING.dimensions.extension_gap_m
 
 

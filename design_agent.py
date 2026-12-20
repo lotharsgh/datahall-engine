@@ -3,6 +3,7 @@ import anthropic
 import os, re
 from datetime import datetime 
 import graph_engine
+from units import to_internal
 
 
 MODEL = "claude-haiku-5-5"
@@ -17,6 +18,9 @@ Rules:
   that changed (before and after) and those that didn't, so don't re-read them.
 - Say which inputs you changed and what changed downstream.
 - If the tools can't answer a question, say so.
+- Quote values as their "shown" text (the user's display units, e.g. 8" or 115.7 psf),
+  not the internal "value". Give set_param a value with its unit, e.g. "10 in" or "2600 lb";
+  a bare number is taken in the internal unit (m, kg, kPa).
 - Write scenario reports with short labels, max 5 words, e.g. '80 kW racks'"""
 
 def name_schema(desc):
@@ -41,7 +45,9 @@ tools = [
                      "changed, with before and after values, plus a list of those unchanged. "
                      "Calculated values and constants cannot be set."),
      "input_schema": {"type": "object",
-                      "properties": {"name": {"type": "string"}, "value": {"type": "number"}},
+                      "properties": {"name": {"type": "string"},
+                                     "value": {"type": ["number", "string"],
+                                               "description": "a number in the node's units, or a value with its unit: '10 in', '2600 lb'"}},
                       "required": ["name", "value"]}},
     {"name": "get",
      "description": "Current value and units of any input or calculated node.",
@@ -79,11 +85,12 @@ def unique_report_path(scenario):
 
 def run_tool(name, args):
     if name == "list_inputs":
-        return [{"name": n.name, "value": n.value, "units": n.units,
+        return [{"name": n.name, "value": n.value, "units": n.units, "shown": g.shown(n.value, n.units),
                  "category": n.category, "source": n.source}
                 for n in g.nodes.values() if not n.formula]
     if name == "list_calculations":
-        return [{"name": n.name, "value": g.get(n.name), "units": n.units, "formula": n.formula}
+        return [{"name": n.name, "value": g.get(n.name), "units": n.units,
+                 "shown": g.shown(g.get(n.name), n.units), "formula": n.formula}
                 for n in g.nodes.values() if n.formula]
     if name == "list_violations":
         return [{"check": n.name, "message": n.message, "rule": n.formula,
@@ -101,21 +108,24 @@ def run_tool(name, args):
         before = {c: g.get(c) for c in calcs}
 
         old = n.value
-        g.set(args["name"], args["value"])
+        new = to_internal(args["value"], n.units)           # "10 in" -> 0.254 m; numbers pass through
+        g.set(args["name"], new)
         after = {c: g.get(c) for c in calcs}
-        changed = {c: {"before": before[c], "after": after[c], "units": g.nodes[c].units}
+        changed = {c: {"before": g.shown(before[c], g.nodes[c].units),
+                       "after": g.shown(after[c], g.nodes[c].units)}
                    for c in calcs if before[c] != after[c]}
         for c in changed:
             if g.nodes[c].category == "check" and not after[c]:
                 changed[c]["message"] = g.nodes[c].message
 
-        return {"input": args["name"], "old": old, "new": args["value"],
+        return {"input": args["name"], "old": g.shown(old, n.units), "new": g.shown(new, n.units),
                 "changed": changed,
-                "unchanged": {c: {"value": after[c], "units": g.nodes[c].units} for c in calcs if before[c] == after[c]}}
+                "unchanged": {c: g.shown(after[c], g.nodes[c].units) for c in calcs if before[c] == after[c]}}
 
     if name == "get":
-        return {"name": args["name"], "value": g.get(args["name"]),
-                "units": g.nodes[args["name"]].units}
+        n = g.nodes[args["name"]]
+        return {"name": args["name"], "value": g.get(args["name"]), "units": n.units,
+                "shown": g.shown(g.get(args["name"]), n.units)}
     
     if name == "explain":
         return g.explain(args["name"])
@@ -128,8 +138,8 @@ def run_tool(name, args):
         g.report(path, title=f"Data hall calculation report: {args['scenario']}",
                  changes=changes)
         return {"written": path,
-                "changes_from_baseline": [{"input": c[0], "baseline": c[1], "scenario": c[2]}
-                                          for c in changes]}
+                "changes_from_baseline": [{"input": c[0], "baseline": g.shown(c[1], c[3]),
+                                           "scenario": g.shown(c[2], c[3])} for c in changes]}
         
     raise ValueError(f"unknown tool: {name}")
 
@@ -166,4 +176,4 @@ def chat():
             messages.append({"role": "user", "content": results})
 
 if __name__ == "__main__":
-    chat()
+    chat()

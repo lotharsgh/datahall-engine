@@ -9,6 +9,7 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
+from units import UREG, load_settings, pint_units
 from view import make_figure, scene, viewer_html
 
 st.set_page_config(page_title="Data hall design studio", layout="wide")
@@ -27,26 +28,46 @@ st.title("Data hall design studio")
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
 g = graph_engine.build_graph()
-CONTROLS = ["it_load_kw", "density_kw", "rack_weight_kg", "slab_capacity_kpa"]
+US = load_settings().display.system == "us"
+
+# Slider ranges in the units shown: node -> (label, SI (min, max, step, unit), US (min, max, step, unit))
+SLIDERS = {
+    "it_load_kw": ("IT load", (1_000, 50_000, 500, "kW"), (1_000, 50_000, 500, "kW")),
+    "density_kw": ("Rack density", (10, 150, 5, "kW/rack"), (10, 150, 5, "kW/rack")),
+    "rack_weight_kg": ("Rack weight", (500, 6_000, 100, "kg"), (1_000, 13_000, 50, "lb")),
+    "slab_capacity_kpa": ("Slab rating", (5.0, 30.0, 0.5, "kPa"), (100, 600, 5, "psf")),
+}
+CONTROLS = list(SLIDERS)
 baseline = {name: g.nodes[name].value for name in CONTROLS}
+
+
+def slider(name):
+    """A slider in display units; returns the value in the node's internal unit."""
+    label, si, us = SLIDERS[name]
+    lo, hi, step, unit = us if US else si
+    internal = g.nodes[name].units
+    def convert(x, frm, to):
+        return x if frm == to else UREG.Quantity(x, pint_units(frm)).to(pint_units(to)).magnitude
+    start = type(step)(round(convert(baseline[name], internal, unit) / step) * step)
+    picked = st.slider(f"{label} ({unit})", lo, hi, start, step=step)
+    return baseline[name] if picked == start else convert(picked, unit, internal)   # untouched: exact baseline
+
 
 with st.sidebar:
     st.header("Requirements")
-    it_load = st.slider("IT load (kW)", 1_000, 50_000, int(baseline["it_load_kw"]), step=500)
-    density = st.slider("Rack density (kW/rack)", 10, 150, int(baseline["density_kw"]), step=5)
+    values = {name: slider(name) for name in ["it_load_kw", "density_kw"]}
     st.header("Design criteria")
-    weight = st.slider("Rack weight (kg)", 500, 6_000, int(baseline["rack_weight_kg"]), step=100)
-    slab = st.slider("Slab rating (kPa)", 5.0, 30.0, float(baseline["slab_capacity_kpa"]), step=0.5)
+    values |= {name: slider(name) for name in ["rack_weight_kg", "slab_capacity_kpa"]}
 
-for name, value in zip(CONTROLS, [it_load, density, weight, slab]):
+for name, value in values.items():
     g.set(name, value)
 
 # Key results, straight from the engine
 cols = st.columns(5)
 cols[0].metric("Racks", g.get("racks"))
 cols[1].metric("Rows", g.get("rows"))
-cols[2].metric("Hall", f"{g.get('hall_length_m'):.1f} x {g.get('hall_width_m'):.1f} m")
-cols[3].metric("Floor load", f"{g.get('floor_load_kpa'):.2f} kPa")
+cols[2].metric("Hall", f"{g.shown(g.get('hall_length_m'), 'm')} x {g.shown(g.get('hall_width_m'), 'm')}")
+cols[3].metric("Floor load", g.shown(g.get("floor_load_kpa"), "kPa"))
 cols[4].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
 
 # Checks

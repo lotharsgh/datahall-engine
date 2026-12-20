@@ -11,7 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from graph_engine import Graph
-from units import check_declared, to_internal
+from units import check_declared, load_settings, shower, to_internal
 
 RULES_DIR = Path(__file__).parent / "rules"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
@@ -144,4 +144,5 @@ def load_rules(folder=RULES_DIR):
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
+    g.show = shower(load_settings().display)         # display units, from settings.yaml
     return g

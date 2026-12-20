@@ -21,6 +21,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Formula strings as the single source of truth.** A node is written as `"ceil(it_load_kw / density_kw)"`. Dependencies are read from the formula, inputs are bound by name, and the formula in the report is exactly the code that ran.
 - **Engineering rules as data.** Inputs, formulas and checks live in one YAML file per discipline (`rules/`), not in code. A schema rejects a malformed rule file and names it; every input must state its source (TBD is allowed, and shows in the report).
 - **Worked examples as tests.** Every calculation and check carries a hand calculation in its rule file, and the test suite runs each one. A domain engineer reviews the physics without reading Python.
+- **Units at the edges.** Inside, every value is SI in a fixed unit per node. Rule files and the agent take values as people have them (`20 ft`, `8 in`, `2600 lb`); reports, the viewer and the agent show them in the units set in `settings.yaml` (US by default: 35'-4", 8", psf). Every formula is also run with units attached, which catches mixed dimensions and hidden conversion factors.
 - **Traceability for every value.** Formula, inputs used, units, assumption, category (requirement / criterion / constant) and source.
 - **Calculation package output.** A Markdown report with design inputs grouped by category, then every calculation in dependency order. Scenario reports include a *Changes from baseline* table.
 - **Guardrails.** Schema validation of rule files, clear errors for duplicate names across files, dependency cycles and for formulas that reference unknown nodes; exception-safe cleanup; calculated values and physical constants cannot be set.
@@ -61,19 +62,35 @@ See [`examples/scenario_80kw_racks.md`](examples/scenario_80kw_racks.md) for a g
 ```yaml
 calculations:
   - name: floor_load_kpa
-    formula: racks * rack_weight_kg * g_accel / 1000 / hall_area_m2
+    formula: racks * rack_weight_kg * g_accel / newtons_per_kilonewton / hall_area_m2
     units: kPa
     assumption: weight spread evenly over the hall floor
 
 examples:
   - node: floor_load_kpa
-    given: {racks: 250, rack_weight_kg: 1200, g_accel: 9.81, hall_area_m2: 531}
+    given: {racks: 250, rack_weight_kg: 1200, g_accel: 9.81, newtons_per_kilonewton: 1000, hall_area_m2: 531}
     expect: 5.5424
     rel: 1.0e-4
-    note: 250 x 1200 kg x 9.81 / 1000 = 2943 kN; 2943 / 531 m² = 5.5424 kPa
+    note: 250 x 1200 kg x 9.81 m/s² = 2943 kN; 2943 / 531 m² = 5.5424 kPa
 ```
 
 Moving the rules out of Python changed no result: the regenerated baseline report matched the hard-coded version line for line except for its date. [`CLAUDE.md`](CLAUDE.md) gives AI coding agents the same house rules: names carry units, every input has a source, every calculation gets a worked example in the same commit, and no engineering values in code. The 3D view follows that too: slab thickness and ceiling height come from the rule files.
+
+**Units: fixed inside, chosen at the edges.** Formulas are written against each node's internal unit, so that unit never changes. What changes is how a value is written in and how it is shown. A rule file can say `value: 20 ft`; the loader converts it with [pint](https://pint.readthedocs.io). The display units in `settings.yaml` change what the report, the viewer and the agent show, never what is computed. The calculation package shows both: `slab_thickness_m = 8" (0.203 m)`.
+
+| Quantity | Internal unit | Name ends in | US display | Write US values as |
+| --- | --- | --- | --- | --- |
+| Length | m | `_m` | ft-in | `20 ft`, `8 in`, `5/8 in`, `20 ft + 4 in` |
+| Area | m² | `_m2` | ft² | `500 ft**2` |
+| Volume | m³ | `_m3` | yd³ | `40 yd**3` |
+| Mass | kg | `_kg` | lb | `2600 lb` |
+| Mass per length | kg/m | `_kg_per_m` | lb/ft | `1.043 lb/ft` |
+| Pressure | kPa | `_kpa` | psf | `100 psf` |
+| Force | kN | `_kn` | kip | `10 kip` |
+| Power | kW | `_kw` | kW | `500 kW` |
+| Acceleration | m/s² | - | ft/s² | `32.2 ft/s**2` |
+
+Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and inches (1'-1", 35'-4 1/2"), rounded to 1/8" by default. Counts (racks, bars, pieces) have no unit to convert. A declared unit other than the internal one, a name whose suffix disagrees with its unit (`_ft`), or a formula with a bare conversion factor fails when the rules load or when the tests run. A test keeps this table in step with `units.py` and `settings.yaml`.
 
 
 ## Files
@@ -83,7 +100,8 @@ Moving the rules out of Python changed no result: the regenerated baseline repor
 | `graph_engine.py` | `Node`, `Graph`, formula helpers, checks, report generation, `build_graph()` |
 | `rules/*.yaml` | Engineering rules, one file per discipline: inputs with sources, formulas, checks, worked examples |
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
-| `units.py` | Units at the edges (pint): values written as `20 ft` convert to the engine's SI units; declared units and name suffixes checked; every formula re-run with units attached |
+| `settings.yaml` | Display units: US or SI, and the US unit for each internal unit |
+| `units.py` | Units at the edges (pint): values written as `20 ft` convert to the engine's SI units; declared units and name suffixes checked; every formula re-run with units attached; display units and feet-and-inches |
 | `catalog/rebar_us.yaml` | US rebar sizes #3 to #8: nominal diameter and weight (ASTM A615) |
 | `CLAUDE.md` | House rules for AI coding agents working in this repo |
 | `design_agent.py` | Interactive design agent (Anthropic API, tool use) |
@@ -92,7 +110,7 @@ Moving the rules out of Python changed no result: the regenerated baseline repor
 | `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D viewer, calculation package download |
-| `tests/` | pytest suite, 174 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 203 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -115,7 +133,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (174 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (203 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -129,7 +147,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [ ] Remove the Plotly fallback; re-record the demo video with the three.js viewer
 - [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, and a choice of corner detail (bent through, or pre-bent corner bars); all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
-- [ ] Display units: a settings file chooses US or SI for the report, the viewer's dimensions and the agent
+- [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
 - [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
 - [ ] Click a part in the viewer to see its formula, inputs and sources

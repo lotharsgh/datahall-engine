@@ -1,3 +1,11 @@
+"""A dependency graph that computes engineering values and records where each one came from.
+
+Every value is a node. An input node holds a value a person set; a calculated
+node holds a formula naming other nodes. The graph works out the dependencies
+from the formulas, computes only what is stale, keeps the inputs each result
+used, and writes it all out as a calculation package. The engine knows nothing
+about data centers: the rule files in rules/ define the nodes (see rules.py).
+"""
 import math
 import ast
 
@@ -8,7 +16,15 @@ CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
 
 def fmt(x):
-    """Format numbers for the report: thousands separators, no trailing zeros."""
+    """Format numbers for the report: thousands separators, no trailing zeros.
+
+    Args:
+        x: A number, bool or anything else.
+
+    Returns:
+        The text: 13000.0 gives "13,000", 3.92400001 gives "3.924", True gives
+        "True"; anything else goes through str().
+    """
 
     if isinstance(x, bool):
         return str(x)
@@ -23,7 +39,18 @@ def fmt(x):
 
 
 def names_in(formula):
-    """Node names a formula uses, read from its syntax tree (no duplicates)."""
+    """Node names a formula uses, read from its syntax tree (no duplicates).
+
+    Args:
+        formula: A formula string, such as "ceil(it_load_kw / density_kw)".
+
+    Returns:
+        The names in the order they appear, without the allowed functions:
+        ["it_load_kw", "density_kw"].
+
+    Raises:
+        SyntaxError: If the formula isn't a valid Python expression.
+    """
 
     tree = ast.parse(formula, mode="eval")
     nodes = [n for n in ast.walk(tree)
@@ -34,15 +61,57 @@ def names_in(formula):
     return list(dict.fromkeys(names))          # dedupe, keep order
 
 def evaluate(formula, inputs):
-    """Run a formula with its inputs bound by name. Formulas are our own code, not user input."""
+    """Run a formula with its inputs bound by name. Formulas are our own code, not user input.
+
+    Args:
+        formula: A formula string.
+        inputs: Values by node name, for every name the formula uses.
+
+    Returns:
+        The formula's result.
+
+    Raises:
+        NameError: If the formula uses a name not in `inputs` or FUNCS.
+        ZeroDivisionError: If the formula divides by zero for these inputs.
+    """
 
     return eval(formula, {"__builtins__": {}, **FUNCS}, inputs)
 
 
 class Node:
+    """One value in the graph: an input someone set, or a calculation from other nodes.
+
+    Attributes:
+        name: Unique name, ending in its unit where it has one (hall_width_m).
+        formula: The calculation, or "" for an input.
+        deps: Node names the formula uses, read from the formula.
+        value: The current value; for a calculation, the last result.
+        dirty: True when a calculation must be recomputed before it is read.
+        units: The declared (internal) unit, such as "m"; "" for none.
+        assumption: What the value or formula assumes.
+        category: requirement, criterion, constant or check.
+        source: Where the value or rule came from.
+        message: For a check, what it means when it fails.
+        discipline: Which rule file defined the node.
+        inputs: The dependency values used in the last computation.
+    """
+
     def __init__(self, name, formula="", value=None,
                     units="", assumption="", category="", source="", message="",
                     discipline=""):
+        """Make a node; a node with a formula starts dirty.
+
+        Args:
+            name: Unique node name.
+            formula: The calculation, or "" for an input.
+            value: The value of an input; ignored until computed for a calculation.
+            units: The declared unit.
+            assumption: What it assumes.
+            category: requirement, criterion, constant or check.
+            source: Where it came from.
+            message: For a check, the failure message.
+            discipline: The rule file that defined it.
+        """
         self.name = name
         self.formula = formula
         self.deps = names_in(formula) if formula else []   # derived, not listed
@@ -58,18 +127,58 @@ class Node:
 
 
 class Graph:
+    """Nodes by name, computed lazily in dependency order, with their provenance.
+
+    Attributes:
+        nodes: Every Node, by name.
+        in_progress: Names being computed right now, to detect dependency cycles.
+        show: A function (value, units) -> text for display units, or None to
+            show internal units. build_graph() sets it from settings.yaml.
+    """
+
     def __init__(self):
+        """Start an empty graph that shows internal units."""
         self.nodes = {}
         self.in_progress = []
+        self.show = None
 
     def add(self, name,formula="", value=None, **info):
+        """Add an input (a value) or a calculation (a formula) to the graph.
+
+        Args:
+            name: Unique node name; adding a name again replaces the node.
+            formula: The calculation, or "" for an input.
+            value: The value of an input.
+            **info: The other Node fields: units, assumption, category, source,
+                message, discipline.
+
+        Raises:
+            SyntaxError: If the formula isn't a valid expression.
+        """
         self.nodes[name] = Node(name, formula, value, **info)
 
     def dependents(self, name):
-        """Nodes that list `name` as a dependency (the arrows out of it)."""
+        """Nodes that list `name` as a dependency (the arrows out of it).
+
+        Args:
+            name: A node name.
+
+        Returns:
+            The Nodes whose formulas use it directly.
+        """
         return [n for n in self.nodes.values() if name in n.deps]
 
     def set(self, name, value):
+        """Change an input and mark everything downstream of it stale.
+
+        Args:
+            name: An input node's name.
+            value: The new value, in the node's declared unit.
+
+        Raises:
+            KeyError: If there is no such node.
+            ValueError: If the node is a calculation or a constant.
+        """
         n = self.nodes[name]
         if n.formula:
             raise ValueError(f"'{name}' is calculated, not an input")
@@ -79,13 +188,26 @@ class Graph:
         self._mark_dirty(name)
 
     def _mark_dirty(self, name):
+        """Mark every node downstream of `name` for recomputation."""
         for n in self.dependents(name):
             if not n.dirty:
                 n.dirty = True
                 self._mark_dirty(n.name)
 
     def get(self, name):
-        """Return a node's value, computing dependencies first if stale."""
+        """Return a node's value, computing dependencies first if stale.
+
+        Args:
+            name: A node name.
+
+        Returns:
+            The node's current value, in its declared unit.
+
+        Raises:
+            KeyError: If there is no such node.
+            ValueError: If the node's dependencies form a cycle, or its formula
+                uses a name that isn't a node.
+        """
 
         if name in self.in_progress:                       # check FIRST
             start = self.in_progress.index(name)
@@ -114,17 +236,53 @@ class Graph:
 
         return n.value
 
+    def shown(self, value, units):
+        """A value in display units: '8"' in US display, "0.203 m" with no display set.
+
+        Args:
+            value: A value in its declared unit.
+            units: The declared unit.
+
+        Returns:
+            The text a person reads.
+        """
+        if self.show is None:
+            return f"{fmt(value)} {units}".rstrip()
+        return self.show(value, units)
+
+    def text(self, value, units):
+        """A value in display units, with the internal value after it when they differ.
+
+        Args:
+            value: A value in its declared unit.
+            units: The declared unit.
+
+        Returns:
+            Text such as '8" (0.203 m)', or "250 racks" when display and internal agree.
+        """
+        internal = f"{fmt(value)} {units}".rstrip()
+        shown = self.shown(value, units)
+        return shown if shown == internal else f"{shown} ({internal})"
+
     def explain(self, name):
-        """A readable record of how a node got its value."""
+        """A readable record of how a node got its value.
+
+        Args:
+            name: A node name.
+
+        Returns:
+            Several lines: the value, then the formula and the inputs it used
+            (or "(input)"), then its assumption and source when it has them.
+        """
 
         n = self.nodes[name]
         value = self.get(name)                       # make sure it's up to date
-        lines = [f"{name} = {fmt(value)} {n.units}"]
+        lines = [f"{name} = {self.text(value, n.units)}"]
         if not n.formula:
             lines.append("  (input)")
         else:
             lines.append(f"  formula:    {n.formula}")
-            ins = ", ".join(f"{k} = {fmt(v)} {self.nodes[k].units}"
+            ins = ", ".join(f"{k} = {self.text(v, self.nodes[k].units)}"
                             for k, v in n.inputs.items())
             lines.append(f"  inputs:     {ins}")
 
@@ -137,9 +295,17 @@ class Graph:
 
 
     def order(self):
-        """All node names, each after everything it depends on."""
+        """All node names, each after everything it depends on.
+
+        Returns:
+            Node names in dependency order (a topological sort).
+
+        Raises:
+            ValueError: If a formula uses a name that isn't a node.
+        """
         seen, result = set(), []
         def visit(name):
+            """Add `name` after its dependencies, once."""
             if name in seen:
                 return
             seen.add(name)
@@ -154,12 +320,31 @@ class Graph:
 
 
     def violations(self):
-        """Checks that currently fail."""
+        """Checks that currently fail.
+
+        Returns:
+            The check Nodes whose rule is False.
+        """
         return [n for n in self.nodes.values() if n.category == "check" and not self.get(n.name)]
 
 
     def report(self, path, title="Data hall calculation report", changes=None):
-        """Write every input and calculation, in dependency order, to a Markdown file."""
+        """Write every input and calculation, in dependency order, to a Markdown file.
+
+        Values are in display units, with the internal value beside them when
+        they differ.
+
+        Args:
+            path: The Markdown file to write.
+            title: The report's heading.
+            changes: For a scenario, (name, baseline, new, units) for each input
+                that differs from the baseline; [] for a scenario with no
+                changes; None for the baseline report (no changes section).
+
+        Raises:
+            ValueError: If a formula uses a name that isn't a node, or the
+                graph has a dependency cycle.
+        """
         from datetime import date
         names = self.order()
 
@@ -173,28 +358,28 @@ class Graph:
                     f"Generated {date.today().isoformat()} by graph_engine.py.", ""]
         if changes:
             lines += ["## Changes from baseline", "",
-                      "| Input | Baseline | This scenario | Units |",
-                      "| --- | --- | --- | --- |"]
+                      "| Input | Baseline | This scenario |",
+                      "| --- | --- | --- |"]
             for name, old, new, units in changes:
-                lines.append(f"| `{name}` | {fmt(old)} | {fmt(new)} | {units} |")
+                lines.append(f"| `{name}` | {self.text(old, units)} | {self.text(new, units)} |")
             lines.append("")
         elif changes is not None:
             lines += ["## Changes from baseline", "", "None: this is the baseline design.", ""]
 
         lines += ["## Inputs", "",
-                    "| Name | Value | Units | Assumption | Category | Source |",
+                    "| Name | Value | Internal value | Assumption | Category | Source |",
                     "| --- | --- | --- | --- | --- | --- |"]
         for n in inputs:
-            lines.append(f"| `{n.name}` | {fmt(n.value)} | {n.units or '-'} "
-                        f"| {n.assumption} | {n.category} | {n.source} |")
+            lines.append(f"| `{n.name}` | {self.shown(n.value, n.units)} | {fmt(n.value)} {n.units or ''}".rstrip()
+                        + f" | {n.assumption} | {n.category} | {n.source} |")
         lines.append("")
 
         lines += ["## Calculations", ""]
         for i, n in enumerate(calcs, 1):
             value = self.get(n.name)
-            lines += [f"### {i}. `{n.name}` = {fmt(value)} {n.units}", "",
+            lines += [f"### {i}. `{n.name}` = {self.text(value, n.units)}", "",
                         f"- **Formula:** `{n.formula}`"]
-            ins = ", ".join(f"`{k}` = {fmt(v)} {self.nodes[k].units}".rstrip()
+            ins = ", ".join(f"`{k}` = {self.text(v, self.nodes[k].units)}"
                             for k, v in n.inputs.items())
             lines.append(f"- **Inputs:** {ins}")
             if n.assumption:
@@ -222,35 +407,19 @@ class Graph:
 
 
 def build_graph():
-    """The data hall design, loaded from the rule files in rules/."""
+    """The data hall design, loaded from the rule files in rules/, shown per settings.yaml.
+
+    Returns:
+        A Graph with every rule file's nodes, its `show` set from the display settings.
+
+    Raises:
+        ValueError: If a rule file or the settings file is invalid, or two
+            files define the same name.
+    """
     from rules import load_rules        # imported here: rules.py imports Graph from this file
     return load_rules()
 
 
 
 if __name__ == "__main__":
-
-    g = build_graph()
-
-    print("First run:")
-    g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-
-    print("Change density 40 -> 80 kW/rack:")
-    g.set("density_kw", 80)
-    g.get("hall_area_m2"); g.get("facility_kw");g.get("floor_load_kpa")
-
-
-    g.set("density_kw", 0)
-    try:
-        g.get("hall_area_m2")
-    except ZeroDivisionError:
-        print("caught divide by zero")
-
-    g.set("density_kw", 40)
-    print(g.get("hall_area_m2"))
-
-    print(g.explain("floor_load_kpa"))
-    print()
-    print(g.explain("facility_kw"))
-
-    g.report("calc_report.md")
+    build_graph().report("calc_report.md")

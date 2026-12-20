@@ -111,3 +111,96 @@ def test_formula_functions_work_with_and_without_units():
     assert units.QFUNCS["ceil"](2.1) == 3
     assert units.QFUNCS["ceil"](units.UREG.Quantity(2.1, "m") / units.UREG.Quantity(1, "m")) == 3
     assert units.QFUNCS["sqrt"](units.UREG.Quantity(4.0, "m**2")) == units.UREG.Quantity(2.0, "m")
+
+
+# ---------------------------------------------------------------- display units
+
+@pytest.mark.parametrize("metres, text", [
+    (0.2032, '8"'),                # under 12": inches
+    (0.015875, '5/8"'),            # a #5 bar
+    (0.0889, '3 1/2"'),
+    (0.3048, "1'-0\""),            # 12" and up: feet and inches
+    (0.3302, "1'-1\""),
+    (0.762, "2'-6\""),
+    (10.77, "35'-4\""),
+    (35.4, "116'-1 3/4\""),        # 1393.70" rounds to 1393 3/4"
+    (0.30479, "1'-0\""),           # 11.9996" rounds up to 12"
+    (-0.1524, '-6"'),
+    (0, '0"'),
+])
+def test_feet_and_inches(metres, text):
+    assert units.ft_in(metres) == text
+
+
+def test_feet_and_inches_to_a_sixteenth():
+    assert units.ft_in(0.0127 + 0.0254 / 16, 16) == '9/16"'
+
+
+@pytest.mark.parametrize("value, declared, text", [
+    (0.2032, "m", '8"'),
+    (531, "m²", "5,715.636 ft²"),
+    (32.472, "m³", "42.472 yd³"),
+    (5.54, "kPa", "115.705 psf"),
+    (1200, "kg", "2,645.547 lb"),
+    (1.5522, "kg/m", "1.043 lb/ft"),
+    (250, "racks", "250 racks"),        # counts aren't converted
+    (40, "kW/rack", "40 kW/rack"),
+    (True, "", "True"),
+])
+def test_us_display(value, declared, text):
+    assert units.show(value, declared, units.load_settings().display) == text
+
+
+def test_si_display_shows_internal_units():
+    si = units.Display(system="si", us={"m": "ft-in"})
+    assert units.show(0.2032, "m", si) == "0.203 m"
+
+
+def test_settings_reject_bad_display_units():
+    with pytest.raises(ValueError, match="can't be shown in lb"):
+        units.Display(system="us", us={"m": "lb"})
+    with pytest.raises(ValueError, match="ft-in is for lengths"):
+        units.Display(system="us", us={"kPa": "ft-in"})
+    with pytest.raises(ValueError, match="not an internal unit"):
+        units.Display(system="us", us={"ft": "in"})
+    with pytest.raises(ValueError):
+        units.Display(system="metric", us={})               # only us or si
+    with pytest.raises(ValueError):
+        units.Display(system="us", fraction=10, us={})      # inches split in powers of two
+
+
+def test_settings_file_loads(tmp_path):
+    f = tmp_path / "settings.yaml"
+    f.write_text("display:\n  system: si\n  us: {kPa: psf}\n", encoding="utf-8")
+    assert units.load_settings(f).display.fraction == 8   # default 1/8"
+
+
+def test_viewer_formats_lengths_like_python():
+    """web/index.html's length() mirrors units.ft_in(); run it in node when node is installed."""
+    import json, re, shutil, subprocess
+    from pathlib import Path
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = (Path(__file__).parent.parent / "web" / "index.html").read_text(encoding="utf-8")
+    js = re.search(r"^function length\(m\) \{.*?^\}", page, re.S | re.M).group(0)
+    samples = [0.2032, 0.015875, 0.0889, 0.3048, 0.3302, 0.762, 10.77, 35.4, 0.30479, -0.1524, 0, 15]
+    script = (f"const data = {{length_display: {{ft_in: true, fraction: 8}}}};\n{js}\n"
+              f"console.log(JSON.stringify({json.dumps(samples)}.map(length)));")
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    assert json.loads(out) == [units.ft_in(m) for m in samples]
+
+
+def test_readme_units_table_matches_the_code():
+    """The Units table in README.md lists every internal unit, its suffix and its US display."""
+    from pathlib import Path
+    readme = (Path(__file__).parent.parent / "README.md").read_text(encoding="utf-8")
+    rows = [[c.strip() for c in line.strip("|").split("|")]
+            for line in readme.splitlines() if line.startswith("| ") and "Internal unit" not in line]
+    us = units.load_settings().display.us
+    table = {r[1]: r for r in rows if len(r) == 5 and r[1] in units.INTERNAL}
+    assert set(table) == set(units.INTERNAL)
+    for internal, (_, _, suffix, shown, _) in table.items():
+        expected = next((f"`{k}`" for k, v in units.SUFFIXES.items() if v == internal), "-")
+        assert suffix == expected, internal
+        assert shown == us[internal], internal
