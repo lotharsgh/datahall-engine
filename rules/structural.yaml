@@ -141,6 +141,13 @@ inputs:
     assumption: share of slab bar crossings tied (every other crossing)
     source: "TBD: specification or contractor"
 
+  - name: bend_diameters
+    value: 6
+    units: bar diameters
+    category: criterion
+    assumption: inside diameter of a bend, as a multiple of the bar diameter (corners of footing bars)
+    source: "TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8)"
+
   - name: frost_depth_m
     value: 2 ft
     units: m

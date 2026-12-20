@@ -58,6 +58,13 @@ dimensions:                     # dimension lines and their labels
                                 # "outside" (past a chain's free end) is left out: a typical chain's end
                                 # is still inside the building, so the text would sit over other equipment
 
+rebar:                          # bars at their true diameter when zoomed in close enough to see them
+  draw: tubes                   # tubes: solid round bars; lines: thin lines only
+  min_px: 1.5                   # a bar thinner than this on screen is drawn as a line instead
+  radial_segments: 8
+  bend_segments: 6              # straight pieces per quarter-circle bend
+  lap_sleeve: 1.06              # laps drawn 6% fatter, so the highlight shows over the bar
+
 fail:
   color: "#E24B4A"
   label_suffix: " (fails check)"

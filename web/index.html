@@ -131,6 +131,56 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1);    // 1 m cube centred on the or
 const pickable = [];                               // meshes the mouse can hover
 const parts = {};                                  // box layer name -> its layer data, material and edges
 
+const rebar = {};                                  // rebar layer name -> its line and solid versions
+
+function makeTubes(layer, sides) {
+  // Every bar piece as one copy of a unit cylinder (diameter 1, length 1, along y),
+  // stretched to its length and diameter and turned to point along the bar: one draw
+  // call for the whole layer, as for the racks. Balls round off the joints of bends.
+  const unitBar = new THREE.CylinderGeometry(0.5, 0.5, 1, sides, 1);
+  const unitBall = new THREE.SphereGeometry(0.5, sides, Math.max(2, sides / 2));
+  const material = new THREE.MeshStandardMaterial({ color: layer.color });
+  const group = new THREE.Group();
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), dir = new THREE.Vector3(), size = new THREE.Vector3();
+  let minD = Infinity;
+  const bars = new THREE.InstancedMesh(unitBar, material, layer.tubes.length);
+  layer.tubes.forEach(([x0, y0, z0, x1, y1, z1, d], i) => {
+    a.set(x0, y0, z0); b.set(x1, y1, z1);
+    dir.subVectors(b, a);
+    const len = dir.length();
+    q.setFromUnitVectors(up, dir.normalize());
+    m.compose(a.clone().add(b).multiplyScalar(0.5), q, size.set(d, len, d));
+    bars.setMatrixAt(i, m);
+    minD = Math.min(minD, d);
+  });
+  group.add(bars);
+  if (layer.joints && layer.joints.length) {
+    const balls = new THREE.InstancedMesh(unitBall, material, layer.joints.length);
+    q.identity();
+    layer.joints.forEach(([x, y, z, d], i) => {
+      m.compose(a.set(x, y, z), q, size.set(d, d, d));
+      balls.setMatrixAt(i, m);
+    });
+    group.add(balls);
+  }
+  return { group, minD };
+}
+
+function rebarDetail() {
+  // Lines when a bar would be too thin to see, solid bars once it is wide enough on screen.
+  const style = data.rebar_style;
+  if (!style) return;
+  const pxPerM = camera.isOrthographicCamera
+    ? innerHeight * camera.zoom / (camera.top - camera.bottom)
+    : innerHeight / (2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  for (const r of Object.values(rebar)) {
+    const solid = r.d * pxPerM >= style.min_px;
+    r.tubes.visible = solid;
+    r.line.visible = !solid;
+  }
+}
+
 function makeLayer(layer) {
   const group = new THREE.Group();
   if (layer.lines) {
@@ -138,7 +188,15 @@ function makeLayer(layer) {
     const pts = layer.lines.flat();                  // [x0, y0, z0, x1, y1, z1, ...]
     const geom = new THREE.BufferGeometry();
     geom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
-    group.add(new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.color })));
+    const line = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.color }));
+    group.add(line);
+    if (layer.tubes && data.rebar_style) {
+      // The same bars as solid round bars at true size; rebarDetail() picks which one shows.
+      const solid = makeTubes(layer, data.rebar_style.radial_segments);
+      solid.group.visible = false;
+      group.add(solid.group);
+      rebar[layer.name] = { line, tubes: solid.group, d: solid.minD };
+    }
     return group;
   }
   const transparent = layer.opacity < 1;
@@ -550,6 +608,7 @@ addEventListener("resize", () => {
 });
 renderer.setAnimationLoop(() => {
   controls.update();
+  try { rebarDetail(); } catch (e) { data.rebar_style = null; console.error("solid bars off; drawing rebar as lines", e); }
   if (theme === "wireframe" && composer) {
     try { renderPass.camera = camera; composer.render(); }
     catch (e) { composer = null; console.error("glow failed; drawing without it", e); }

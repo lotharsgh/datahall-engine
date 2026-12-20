@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-19 by graph_engine.py.
+Generated 2026-12-20 by graph_engine.py.
 
 ## Inputs
 
@@ -8,6 +8,7 @@ Generated 2026-12-19 by graph_engine.py.
 | --- | --- | --- | --- | --- | --- |
 | `g_accel` | 32.185 ft/s² | 9.81 m/s² |  | constant | Gravity, standard |
 | `newtons_per_kilonewton` | 1,000 N/kN | 1,000 N/kN | named, so no bare 1000 hides a unit conversion inside a formula | constant | SI definition |
+| `bend_diameters` | 6 bar diameters | 6 bar diameters | inside diameter of a bend, as a multiple of the bar diameter (corners of footing bars) | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8) |
 | `clear_height_m` | 13'-9 3/8" | 4.2 m | finished floor to ceiling | criterion | TBD: architect |
 | `cold_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `corner_detail` | 1 | 1 | 1 = long bars continue around the corners, bent on site (bars swap inner and outer at each corner); 2 = pre-bent corner bars lapped onto straight bars | criterion | TBD: structural engineer |

@@ -87,12 +87,22 @@ class Wireframe(Strict):
     bloom: Bloom
 
 
+class Rebar(Strict):
+    """How bars are drawn: solid round bars at true size, or thin lines."""
+    draw: Literal["tubes", "lines"]
+    min_px: float = Field(ge=0)                    # a bar thinner than this on screen is drawn as a line
+    radial_segments: int = Field(ge=3)             # sides of each drawn bar
+    bend_segments: int = Field(ge=1)               # straight pieces per quarter-circle bend
+    lap_sleeve: float = Field(ge=1)                # laps drawn this much fatter, so they show over the bar
+
+
 class Drawing(Strict):
     standard: Literal["drawing"]
     source: str = Field(min_length=1)
     layers: dict[str, Layer]                       # YAML order = draw order
     dimensions: DimensionStyle
     fail: FailStyle
+    rebar: Rebar | None = None                     # none: rebar as lines only
     wireframe: Wireframe | None = None             # optional dark theme, switched in the viewer
     default_theme: Literal["drawing", "wireframe"] = "drawing"
 

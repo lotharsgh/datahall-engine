@@ -25,7 +25,8 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "footing_top_bar_offset_m", "corner_detail",
               "slab_bars_x", "slab_bars_y", "slab_bar_pitch_x_m", "slab_bar_pitch_y_m",
               "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
-              "slab_lap_m", "slab_piece_reach_m", "footing_bottom_lap_m", "footing_top_lap_m"]
+              "slab_lap_m", "slab_piece_reach_m", "footing_bottom_lap_m", "footing_top_lap_m",
+              "slab_bar_dia_m", "footing_bottom_bar_dia_m", "footing_top_bar_dia_m", "bend_diameters"]
 
 
 def layout_boxes(v):
@@ -79,7 +80,7 @@ def layout_boxes(v):
 def _pieces(run, lap, reach, staggered):
     """Stock pieces along one bar run: [(start, end), ...] in m from the run's start.
 
-    Each piece reaches `reach` further than the last (its stock length less one lap).
+    Each piece reaches `reach` farther than the last (its stock length less one lap).
     A staggered bar starts half a reach early, so its first piece is cut short.
     """
     shift = reach / 2 if staggered else 0.0
@@ -157,6 +158,119 @@ def layout_lines(v):
                     laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
                              (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
     return {"slab_rebar": bars, "footing_rebar": rings, "rebar_laps": laps}
+
+
+def _rounded(points, radius, segments, closed):
+    """A path with its right-angle corners bent round, as bars are on site.
+
+    Args:
+        points: Corner points [(x, y), ...]; for a closed loop the last equals the first.
+        radius: Bend radius to the bar's centreline, in m.
+        segments: Straight pieces per quarter circle.
+        closed: True for a loop (every corner bends), False for an open bar (ends stay).
+
+    Returns:
+        The path as points, each corner replaced by an arc tangent to both sides.
+    """
+    pts = points[:-1] if closed else points
+    n = len(pts)
+    corners = range(n) if closed else range(1, n - 1)
+    out = [] if closed else [pts[0]]
+    for i in corners:
+        p, a, b = pts[i], pts[i - 1], pts[(i + 1) % n]
+        din = ((p[0] - a[0]) / math.dist(a, p), (p[1] - a[1]) / math.dist(a, p))
+        dout = ((b[0] - p[0]) / math.dist(p, b), (b[1] - p[1]) / math.dist(p, b))
+        start = (p[0] - din[0] * radius, p[1] - din[1] * radius)            # where the bend starts
+        centre = (start[0] + dout[0] * radius, start[1] + dout[1] * radius)
+        s = (start[0] - centre[0], start[1] - centre[1])                    # centre to the bend's start
+        e = (din[0] * radius, din[1] * radius)                              # centre to its end
+        for k in range(segments + 1):
+            t = k / segments * math.pi / 2
+            out.append((centre[0] + s[0] * math.cos(t) + e[0] * math.sin(t),
+                        centre[1] + s[1] * math.cos(t) + e[1] * math.sin(t)))
+    out.append(out[0] if closed else pts[-1])
+    return out
+
+
+def _tube_path(path, z, dia):
+    """Consecutive points of a path as bar pieces (x0, y0, z0, x1, y1, z1, diameter)."""
+    return [(x0, y0, z, x1, y1, z, dia) for (x0, y0), (x1, y1) in zip(path, path[1:])]
+
+
+def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
+    """Bars as solid round bars at their true diameter: the 3D detail behind layout_lines().
+
+    Same bars as layout_lines(), placed as they sit in the concrete: the two layers of
+    the slab mat touch (one bar diameter apart vertically), lapped pieces lie side by
+    side in contact (every other piece one diameter over), and footing bars bend round
+    their corners on the bend diameter from the rules.
+
+    Args:
+        v: Computed values by node name, as for layout_lines(), plus the bar diameters
+            and bend_diameters.
+        bend_segments: Straight pieces drawn per quarter-circle bend.
+        lap_sleeve: Lap highlights are drawn this much fatter than the bar, so they
+            show over it.
+
+    Returns:
+        A dict of rebar layer name to {"tubes": [(x0, y0, z0, x1, y1, z1, diameter), ...],
+        "joints": [(x, y, z, diameter), ...]}; joints round off where pieces of a bend meet.
+    """
+    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
+    lap, reach, d = v["slab_lap_m"], v["slab_piece_reach_m"], v["slab_bar_dia_m"]
+    z = -v["slab_bar_depth_m"]
+    slab, laps, joints, lap_joints = [], [], [], []
+    for axis, count, pitch, run, zm in [("x", v["slab_bars_x"], v["slab_bar_pitch_x_m"], v["slab_bar_run_x_m"], z + d / 2),
+                                        ("y", v["slab_bars_y"], v["slab_bar_pitch_y_m"], v["slab_bar_run_y_m"], z - d / 2)]:
+        for i in range(int(count)):                   # x bars sit on the y bars: the mat's two layers touch
+            across = c + i * pitch
+            pieces = _pieces(run, lap, reach, staggered=i % 2 == 1)
+            for k, (a, b) in enumerate(pieces):
+                off = across + (k % 2) * d            # every other piece beside the last: contact laps
+                if axis == "x":
+                    slab.append((c + a, off, zm, c + b, off, zm, d))
+                else:
+                    slab.append((off, c + a, zm, off, c + b, zm, d))
+            for k, (cur, nxt) in enumerate(zip(pieces, pieces[1:])):
+                off = across + ((k + 1) % 2) * d      # the lap highlights the piece that was moved over
+                a, b = nxt[0], cur[1]
+                seg = (c + a, off, zm, c + b, off, zm) if axis == "x" else (off, c + a, zm, off, c + b, zm)
+                laps.append((*seg, d * lap_sleeve))
+
+    fw, side = v["footing_width_m"], v["footing_side_cover_m"]
+    detail = int(v["corner_detail"])
+    rings, ring_joints = [], []
+    top = v["footing_top_bar_offset_m"]
+    for count, zf, first, alone, flap, db in [
+            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"],
+             side, fw / 2, v["footing_bottom_lap_m"], v["footing_bottom_bar_dia_m"]),
+            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"],
+             top, top, v["footing_top_lap_m"], v["footing_top_bar_dia_m"])]:
+        radius = v["bend_diameters"] * db / 2 + db / 2                       # to the bar's centreline
+        offsets = [alone] if count == 1 else [first + k * (fw - side - first) / (count - 1) for k in range(count)]
+        for k, o in enumerate(offsets):
+            swapped = offsets[count - 1 - k]
+            sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
+            corners = _ring_corners(L, W, sides)
+            if detail == 1:                           # one long bar bent round each corner
+                path = _rounded(corners, radius, bend_segments, closed=True)
+                ring_joints += [(x, y, zf, db) for x, y in path[:-1]]
+            else:                                     # straight bars meet at the corners ...
+                path = corners
+                ring_joints += [(x, y, zf, db) for x, y in path[:-1]]
+                for (cx, cy), (dx, dy), (ex, ey) in [((o, o), (1, 0), (0, 1)),
+                                                     ((L - o, o), (-1, 0), (0, 1)),
+                                                     ((L - o, W - o), (-1, 0), (0, -1)),
+                                                     ((o, W - o), (1, 0), (0, -1))]:
+                    sx, sy = cx + (dx + ex) * db, cy + (dy + ey) * db     # ... and an L bar lies beside them
+                    leg = _rounded([(sx + dx * flap, sy + dy * flap), (sx, sy), (sx + ex * flap, sy + ey * flap)],
+                                   radius, bend_segments, closed=False)
+                    laps += _tube_path(leg, zf, db * lap_sleeve)
+                    lap_joints += [(x, y, zf, db * lap_sleeve) for x, y in leg[1:-1]]
+            rings += _tube_path(path, zf, db)
+    return {"slab_rebar": {"tubes": slab, "joints": joints},
+            "footing_rebar": {"tubes": rings, "joints": ring_joints},
+            "rebar_laps": {"tubes": laps, "joints": lap_joints}}
 
 
 def layout_dimensions(v):
@@ -242,6 +356,8 @@ def scene(g):
     """
     v = {name: g.get(name) for name in VIEW_NODES}
     shapes = {**layout_boxes(v), **layout_lines(v)}
+    rb = DRAWING.rebar
+    tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
     layers = []
     for name, style in DRAWING.layers.items():       # YAML order is draw and legend order
         items = shapes[name]
@@ -255,6 +371,9 @@ def scene(g):
                        "opacity": style.opacity, "failed": failed,
                        "outline": style.outline.model_dump() if style.outline else None,
                        style.kind: [[round(c, 4) for c in item] for item in items]})
+        if name in tubes:                            # the same bars as solid round bars, for close views
+            layers[-1]["tubes"] = [[round(c, 5) for c in t] for t in tubes[name]["tubes"]]
+            layers[-1]["joints"] = [[round(c, 5) for c in j] for j in tubes[name]["joints"]]
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
@@ -278,6 +397,7 @@ def scene(g):
                      "height_m": round(v["clear_height_m"], 4)},
             "layers": layers,
             "dimension_style": DRAWING.dimensions.model_dump(),
+            "rebar_style": DRAWING.rebar.model_dump() if DRAWING.rebar else None,
             "wireframe": DRAWING.wireframe.model_dump() if DRAWING.wireframe else None,
             "default_theme": DRAWING.default_theme,
             "dimensions": dimensions}

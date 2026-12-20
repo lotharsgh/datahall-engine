@@ -14,6 +14,8 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 footing_bars_bottom=2, footing_bars_top=1, footing_top_bar_depth_m=0.15, footing_top_bar_offset_m=0.15,
                 corner_detail=1, slab_lap_m=0.508, slab_piece_reach_m=5.592,
                 footing_bottom_lap_m=0.636, footing_top_lap_m=0.636,
+                slab_bar_dia_m=0.0127, footing_bottom_bar_dia_m=0.015875, footing_top_bar_dia_m=0.015875,
+                bend_diameters=6,
                 slab_bar_run_x_m=L - 2 * c, slab_bar_run_y_m=W - 2 * c,
                 slab_bars_x=nx, slab_bars_y=ny, slab_bar_depth_m=0.1,
                 slab_bar_pitch_x_m=(W - 2 * c) / (nx - 1), slab_bar_pitch_y_m=(L - 2 * c) / (ny - 1),

@@ -4,7 +4,7 @@ import math
 import pytest
 
 from graph_engine import build_graph
-from view import DRAWING, layout_boxes, layout_lines, scene
+from view import DRAWING, layout_boxes, layout_lines, layout_tubes, scene
 from test_view import layout_values
 
 
@@ -120,3 +120,69 @@ def test_shallow_footing_fails_the_frost_check_and_turns_red():
     footings = next(l for l in scene(g)["layers"] if l["name"] == "footings")
     assert footings["failed"] is True
     assert footings["color"] == DRAWING.fail.color
+
+
+# ---------------------------------------------------------------- bars at true size
+
+def test_solid_bars_are_the_drawn_bars_at_their_catalog_diameter():
+    v = values()
+    t, lines = layout_tubes(v), layout_lines(v)
+    assert len(t["slab_rebar"]["tubes"]) == len(lines["slab_rebar"])          # one solid bar per piece
+    assert {b[6] for b in t["slab_rebar"]["tubes"]} == {v["slab_bar_dia_m"]}
+    assert {b[6] for b in t["footing_rebar"]["tubes"]} == {v["footing_bottom_bar_dia_m"]}
+
+
+def test_the_two_layers_of_the_slab_mat_touch():
+    v = values()
+    d, z = v["slab_bar_dia_m"], -v["slab_bar_depth_m"]
+    heights = {round(b[2], 9) for b in layout_tubes(v)["slab_rebar"]["tubes"]}
+    assert heights == {round(z + d / 2, 9), round(z - d / 2, 9)}               # one diameter apart, centred on the mat
+
+
+def test_lapped_pieces_lie_side_by_side_in_contact():
+    v = values()
+    d, c = v["slab_bar_dia_m"], v["slab_cover_m"]
+    first_bar = [b for b in layout_tubes(v)["slab_rebar"]["tubes"]
+                 if b[1] == b[4] and b[1] < c + v["slab_bar_pitch_x_m"] / 2 and b[0] != b[3]]
+    first_bar.sort(key=lambda b: b[0])
+    assert [round(b[1] - c, 9) for b in first_bar] == [round((k % 2) * d, 9) for k in range(len(first_bar))]
+    for a, b in zip(first_bar, first_bar[1:]):
+        assert b[0] < a[3]                                                     # they overlap: that is the lap
+
+
+def test_footing_bars_bend_round_their_corners_on_the_bend_diameter():
+    v = values(footing_bars_bottom=1, footing_bars_top=1)
+    db = v["footing_bottom_bar_dia_m"]
+    radius = v["bend_diameters"] * db / 2 + db / 2                              # to the bar's centreline
+    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
+    loop = [b for b in layout_tubes(v)["footing_rebar"]["tubes"] if b[2] == pytest.approx(zb)]
+    o = v["footing_width_m"] / 2
+    centre = (o + radius, o + radius)                                          # the south-west bend
+    arc = [b for b in loop if (b[0] + b[3]) / 2 < o + radius - 1e-9 and (b[1] + b[4]) / 2 < o + radius - 1e-9]
+    assert arc
+    for x0, y0, _, x1, y1, _, _ in arc:
+        assert math.dist((x0, y0), centre) == pytest.approx(radius)
+        assert math.dist((x1, y1), centre) == pytest.approx(radius)
+    length = sum(math.dist(b[:2], b[3:5]) for b in loop)
+    L, W = v["hall_length_m"], v["hall_width_m"]
+    straight = 2 * (L - 2 * o) + 2 * (W - 2 * o)
+    assert length == pytest.approx(straight - 4 * (2 - math.pi / 2) * radius, rel=1e-3)   # corners cut by the bends
+
+
+def test_detail_2_corner_bars_lie_beside_the_straight_bars():
+    v = values(corner_detail=2, footing_bars_bottom=1, footing_bars_top=1)
+    db = v["footing_bottom_bar_dia_m"]
+    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
+    legs = [b for b in layout_tubes(v)["rebar_laps"]["tubes"] if b[2] == pytest.approx(zb)]
+    o = v["footing_width_m"] / 2
+    south_leg = [b for b in legs if b[1] == pytest.approx(b[4]) and b[1] == pytest.approx(o + db)]
+    assert south_leg                                                           # one diameter in from the straight bar
+
+
+def test_scene_carries_solid_bars_when_the_standard_asks_for_them():
+    s = scene(build_graph())
+    layers = {l["name"]: l for l in s["layers"]}
+    assert s["rebar_style"]["draw"] == DRAWING.rebar.draw == "tubes"
+    assert len(layers["slab_rebar"]["tubes"]) == len(layers["slab_rebar"]["lines"])
+    assert "tubes" not in layers["racks"]
+
