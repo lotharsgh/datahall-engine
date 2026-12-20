@@ -52,6 +52,11 @@ dimensions:                     # dimension lines and their labels
   extension_gap_m: 0.15         # small gap so extension lines don't touch the object
   extension_overshoot_m: 0.25   # extension lines run a little past the dimension line
   min_extension_m: 0.3          # shorter ones are stubs: left out
+  label_gap_px: 4               # least clear space around dimension text, on screen
+  label_offset_px: 3            # text sits this far off its dimension line
+  label_placement: [parallel, perpendicular, stagger]   # tried in order; none fits: hidden until zoomed in
+                                # "outside" (past a chain's free end) is left out: a typical chain's end
+                                # is still inside the building, so the text would sit over other equipment
 
 fail:
   color: "#E24B4A"

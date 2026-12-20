@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 DRAWING_FILE = Path(__file__).parent / "standards" / "drawing.yaml"
 
@@ -46,6 +46,17 @@ class DimensionStyle(Strict):
     extension_gap_m: float = Field(ge=0)           # gap between a feature and its extension line
     extension_overshoot_m: float = Field(ge=0)     # extension line runs this far past the dimension line
     min_extension_m: float = Field(ge=0)           # shorter extension lines are left out
+    label_gap_px: float = Field(ge=0)              # clear space around dimension text, on screen
+    label_offset_px: float = Field(ge=0)           # text distance from its dimension line
+    label_placement: list[Literal["parallel", "perpendicular", "stagger", "outside"]] = Field(min_length=1)
+
+    @field_validator("label_placement")
+    @classmethod
+    def _each_once(cls, order):
+        """Each placement is tried once."""
+        if len(set(order)) != len(order):
+            raise ValueError(f"label_placement lists a placement twice: {order}")
+        return order
 
 
 class Drawing(Strict):

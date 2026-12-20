@@ -12,7 +12,7 @@ import graph_engine
 from units import UREG, load_settings, pint_units
 from view import scene, viewer_html
 
-st.set_page_config(page_title="Data hall design studio", layout="wide")
+st.set_page_config(page_title="Data Hall 3", layout="wide")
 
 st.markdown("""
 <style>
@@ -22,9 +22,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-st.subheader("Data hall design studio")
-
-st.title("Data hall design studio")
+st.title("Data Hall 3")
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
 g = graph_engine.build_graph()

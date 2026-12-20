@@ -10,7 +10,7 @@ standard: drawing
 source: project choice
 layers:
   racks: {label: Racks, color: "#444441"}
-dimensions: {color: "#2C2C2A", text_px: 12, offset_m: 1.0, extension_gap_m: 0.15, extension_overshoot_m: 0.25, min_extension_m: 0.3}
+dimensions: {color: "#2C2C2A", text_px: 12, offset_m: 1.0, extension_gap_m: 0.15, extension_overshoot_m: 0.25, min_extension_m: 0.3, label_gap_px: 4, label_offset_px: 3, label_placement: [parallel, perpendicular]}
 fail: {color: "#E24B4A", label_suffix: " (fails check)"}
 """
 
@@ -30,6 +30,9 @@ def test_good_file_loads(tmp_path):
     ('color: "#444441"', 'color: "grey"'),           # not #RRGGBB
     ("label: Racks,", "label: Racks, opacity: 1.5,"),  # opacity above 1
     ("label: Racks,", "label: Racks, colour: red,"),   # misspelled field
+    ("[parallel, perpendicular]", "[parallel, sideways]"),           # not a placement
+    ("[parallel, perpendicular]", "[parallel, parallel]"),           # listed twice
+    ("[parallel, perpendicular]", "[]"),                             # nothing to try
 ])
 def test_bad_style_is_rejected(tmp_path, bad, why):
     with pytest.raises(ValueError, match="invalid drawing standard"):

@@ -17,7 +17,9 @@
                   background: #fff; cursor: pointer; }
   #modes button.on { background: #2c2c2a; color: #fff; border-color: #2c2c2a; }
   #modes label { display: flex; gap: 4px; align-items: center; margin-left: 6px; cursor: pointer; }
-  .dim { padding: 0 2px; white-space: nowrap; pointer-events: auto; cursor: help; }
+  #dimlabels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .dim { position: absolute; left: 0; top: 0; padding: 0 2px; white-space: nowrap;
+         pointer-events: auto; cursor: help; }
   #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
          padding: 4px 8px; border-radius: 4px; font-size: 12px; }
   #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
@@ -32,6 +34,7 @@
   <button id="modeplan">Plan</button>
   <label><input id="showdims" type="checkbox" checked>Dimensions</label>
 </div>
+<div id="dimlabels"></div>
 <div id="tip"></div>
 <div id="help">Drag to orbit (3D) · right-drag to pan · scroll to zoom · hover a rack</div>
 
@@ -47,7 +50,6 @@
 <script type="module">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { CSS2DRenderer, CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
 
 // ---------------------------------------------------------------- the scene data
 // The studio can hand the scene in directly (window.SCENE); otherwise read scene.json,
@@ -70,13 +72,6 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.setSize(innerWidth, innerHeight);
 document.getElementById("app").appendChild(renderer.domElement);
-
-// A second renderer for text: it places ordinary HTML labels over the 3D picture,
-// at the screen position of a point in the scene. Mouse events pass through it.
-const labels = new CSS2DRenderer();
-labels.setSize(innerWidth, innerHeight);
-Object.assign(labels.domElement.style, { position: "fixed", top: "0", pointerEvents: "none" });
-document.body.appendChild(labels.domElement);
 
 const world = new THREE.Scene();
 world.background = new THREE.Color("#f4f3ef");
@@ -191,7 +186,8 @@ for (const layer of data.layers) {
 // Python placed each dimension outside the hall, drafting style: the dimension line
 // (its length equals the node's value), two extension lines from the measured features,
 // and the text. Here: draw them, with a 45-degree slash at each end as on architectural
-// drawings, and the value just outside the line so it never covers it.
+// drawings. The text is ordinary HTML laid over the picture; placeLabels() below turns
+// and moves it each frame so labels follow their lines and never overlap.
 const style = data.dimension_style;
 const dimGroup = new THREE.Group();
 const dimLabels = [];
@@ -215,10 +211,8 @@ for (const dim of data.dimensions) {
   div.textContent = dim.text;                      // the value on the drawing
   div.title = dim.label;                           // hover: which node it comes from
   Object.assign(div.style, { color: style.color, fontSize: style.text_px + "px" });
-  const label = new CSS2DObject(div);
-  label.position.copy(mid).addScaledVector(out, 0.35);                // just outside the line
-  dimGroup.add(label);
-  dimLabels.push(label);
+  document.getElementById("dimlabels").appendChild(div);
+  dimLabels.push({ div, a, b, mid, out, w: div.offsetWidth, h: div.offsetHeight });
 }
 const dimGeom = new THREE.BufferGeometry();
 dimGeom.setAttribute("position", new THREE.Float32BufferAttribute(pts, 3));
@@ -235,8 +229,7 @@ function applyVisibility() {
   // A plan is a cut below the ceiling: the shell's roof would cover everything.
   if (mode === "plan" && groups.shell) groups.shell.visible = false;
   dimGroup.visible = showDims.checked;
-  // The label renderer does not look at parents' visibility, so set each label too.
-  for (const label of dimLabels) label.visible = showDims.checked;
+  document.getElementById("dimlabels").style.display = showDims.checked ? "" : "none";
 }
 
 function setMode(next) {
@@ -270,6 +263,113 @@ function length(m) {
   return `${sign}${Math.floor(n / perFoot)}'-${inches(n % perFoot)}`;
 }
 
+// ---------------------------------------------------------------- dimension text placement
+// The order of the fallbacks and the spacing come from the drawing standard.
+function placeLabels(items, opts) {
+  // Drafting-style label placement in screen pixels, for dimension text.
+  // items: {a: [x, y], b: [x, y], out: [x, y] (unit, away from the object), w, h} per label.
+  // opts: {gap, offset, order: ["parallel", "perpendicular", "stagger", "outside"]}.
+  // Returns {x, y, angle, shown, how} per item: the label's centre, its rotation in
+  // radians (CSS: clockwise, y down), and which candidate was used. Longer lines are
+  // placed first; each label takes the first candidate that fits its line and clears
+  // every label already placed and every other dimension line; otherwise it is hidden.
+  // "outside" puts text past an end of its line, so only at a free end: in the middle
+  // of a chain that space belongs to the next dimension.
+  const upright = (t) => {                         // text never reads upside down
+    while (t >= Math.PI / 2) t -= Math.PI;
+    while (t < -Math.PI / 2) t += Math.PI;
+    return t;
+  };
+  const box = (cx, cy, angle, hw, hh) =>
+    ({ c: [cx, cy], u: [Math.cos(angle), Math.sin(angle)], v: [-Math.sin(angle), Math.cos(angle)], hw, hh });
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1];
+  const apart = (A, B) => {                        // separating axis test for two rotated rectangles
+    for (const axis of [A.u, A.v, B.u, B.v]) {
+      const d = Math.abs(dot([B.c[0] - A.c[0], B.c[1] - A.c[1]], axis));
+      const ra = A.hw * Math.abs(dot(A.u, axis)) + A.hh * Math.abs(dot(A.v, axis));
+      const rb = B.hw * Math.abs(dot(B.u, axis)) + B.hh * Math.abs(dot(B.v, axis));
+      if (d > ra + rb) return true;
+    }
+    return false;
+  };
+  const geo = items.map((it) => {
+    const dx = it.b[0] - it.a[0], dy = it.b[1] - it.a[1];
+    const len = Math.hypot(dx, dy) || 1e-9;
+    return { len, along: [dx / len, dy / len], mid: [(it.a[0] + it.b[0]) / 2, (it.a[1] + it.b[1]) / 2],
+             angle: upright(Math.atan2(dy, dx)) };
+  });
+  const lines = geo.map((g) => box(g.mid[0], g.mid[1], Math.atan2(g.along[1], g.along[0]), g.len / 2, 0));
+  const near = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 1;
+  const shared = (i, end) => items.some((other, j) => {      // another line on the same line meets this end
+    if (j === i) return false;
+    const g = geo[i], h = geo[j];
+    const inLine = Math.abs(g.along[0] * h.along[1] - g.along[1] * h.along[0]) < 0.01;
+    return inLine && (near(end, other.a) || near(end, other.b));
+  });
+
+  function candidates(it, g, i) {
+    const pad = opts.gap, out = it.out, list = [];
+    const at = (dist, alongShift = 0) =>
+      [g.mid[0] + out[0] * dist + g.along[0] * alongShift, g.mid[1] + out[1] * dist + g.along[1] * alongShift];
+    for (const how of opts.order) {
+      if (how === "parallel" && it.w + 2 * pad <= g.len)
+        list.push([how, ...at(opts.offset + it.h / 2), g.angle, it.w, it.h]);
+      if (how === "perpendicular" && it.h + 2 * pad <= g.len)
+        list.push([how, ...at(opts.offset + it.w / 2), upright(g.angle + Math.PI / 2), it.w, it.h]);
+      if (how === "stagger")
+        for (const row of [0, 1])
+          list.push([how, ...at(opts.offset + it.h / 2 + row * (it.h + pad)), g.angle, it.w, it.h]);
+      if (how === "outside")
+        for (const end of [1, -1])
+          if (!shared(i, end === 1 ? it.b : it.a))
+            list.push([how, ...at(opts.offset + it.h / 2, end * (g.len / 2 + pad + it.w / 2)), g.angle, it.w, it.h]);
+    }
+    return list;
+  }
+
+  const result = items.map(() => ({ x: 0, y: 0, angle: 0, shown: false, how: "hidden" }));
+  const placed = [];
+  const byLength = items.map((_, i) => i).sort((i, j) => geo[j].len - geo[i].len);   // overall first
+  for (const i of byLength) {
+    for (const [how, x, y, angle, w, h] of candidates(items[i], geo[i], i)) {
+      const r = box(x, y, angle, w / 2 + opts.gap / 2, h / 2 + opts.gap / 2);
+      const clear = placed.every((p) => apart(r, p)) &&
+                    lines.every((l, k) => k === i || apart(r, l));
+      if (clear) {
+        result[i] = { x, y, angle, shown: true, how };
+        placed.push(r);
+        break;
+      }
+    }
+  }
+  return result;
+}
+
+function toScreen(p) {                             // world point -> [x, y] px, or null if behind the camera
+  const v = p.clone().project(camera);
+  if (v.z < -1 || v.z > 1) return null;
+  return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight];
+}
+
+function layoutDimensionText() {
+  const items = [], used = [];
+  for (const d of dimLabels) {
+    const a = toScreen(d.a), b = toScreen(d.b), m = toScreen(d.mid);
+    const o = toScreen(d.mid.clone().add(d.out));
+    if (!a || !b || !m || !o) { d.div.style.display = "none"; continue; }
+    const ox = o[0] - m[0], oy = o[1] - m[1], on = Math.hypot(ox, oy) || 1;
+    items.push({ a, b, out: [ox / on, oy / on], w: d.w, h: d.h });
+    used.push(d);
+  }
+  const placed = placeLabels(items, { gap: style.label_gap_px, offset: style.label_offset_px,
+                                      order: style.label_placement });
+  placed.forEach((p, i) => {
+    const div = used[i].div;
+    div.style.display = p.shown ? "" : "none";
+    div.style.transform = `translate(${p.x}px, ${p.y}px) translate(-50%, -50%) rotate(${p.angle}rad)`;
+  });
+}
+
 // ---------------------------------------------------------------- hover: which box is this?
 const tip = document.getElementById("tip");
 const ray = new THREE.Raycaster();
@@ -295,12 +395,11 @@ addEventListener("resize", () => {
   persp.updateProjectionMatrix();
   fitPlan();
   renderer.setSize(innerWidth, innerHeight);
-  labels.setSize(innerWidth, innerHeight);
 });
 renderer.setAnimationLoop(() => {
   controls.update();
   renderer.render(world, camera);
-  labels.render(world, camera);
+  if (showDims.checked) layoutDimensionText();
 });
 </script>
 </body>

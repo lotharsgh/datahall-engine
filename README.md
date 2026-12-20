@@ -30,7 +30,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
 - **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
 - **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. Embedded in the studio and redrawn on every slider change.
-- **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name.
+- **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name. Dimension text is placed as a drafter would: along its line, across it in a narrow space, staggered when crowded, and hidden until you rotate or zoom when nothing fits, never overlapping another label or dimension line. The order of those choices is in the drawing standard.
 - **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Sliders rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario.
 
@@ -110,7 +110,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): live sliders, results, checks, 3D viewer, calculation package download |
-| `tests/` | pytest suite, 201 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 212 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -133,7 +133,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (201 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (212 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
