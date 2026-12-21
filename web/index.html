@@ -168,14 +168,17 @@ function makeTubes(layer, sides) {
 }
 
 function rebarDetail() {
-  // Lines when a bar would be too thin to see, solid bars once it is wide enough on screen.
+  // Lines when the bars would be too thin to see, solid bars once they are wide enough on
+  // screen. All rebar layers switch together, judged by the thickest layer, so the ties
+  // turn solid with the bars they wrap rather than later.
   const style = data.rebar_style;
   if (!style) return;
   const pxPerM = camera.isOrthographicCamera
     ? innerHeight * camera.zoom / (camera.top - camera.bottom)
     : innerHeight / (2 * camera.position.distanceTo(controls.target) * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  const thickest = Math.max(...Object.values(rebar).map((r) => r.d));
+  const solid = thickest * pxPerM >= style.min_px;
   for (const r of Object.values(rebar)) {
-    const solid = r.d * pxPerM >= style.min_px;
     r.tubes.visible = solid;
     r.line.visible = !solid;
   }

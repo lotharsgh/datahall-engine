@@ -196,7 +196,7 @@ def test_drawn_corner_bars_and_ties_match_the_rules(detail):
     g.set("corner_detail", detail)
     paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})
     assert len(paths["rebar_laps"]) == g.get("footing_corner_bars")
-    assert len(paths["footing_ties"]) == g.get("footing_ties")
+    assert len(paths["footing_ties"]) == g.get("footing_ties")            # one loop per tie position
 
 
 def test_ties_sit_where_the_rules_put_them_and_wrap_every_bar():
@@ -228,4 +228,23 @@ def test_solid_footing_steel_bends_round_on_the_bend_diameter():
     for x0, y0, _, x1, y1, _, _ in arc:
         assert math.dist((x0, y0), centre) == pytest.approx(radius)
         assert math.dist((x1, y1), centre) == pytest.approx(radius)
+
+
+@pytest.mark.parametrize("levels", [1, 2])
+def test_straight_ties_cross_the_footing_at_each_level_as_the_rules_say(levels):
+    g = build_graph()
+    g.set("corner_tie_type", 2)
+    g.set("corner_tie_levels", levels)
+    paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
+    assert len(paths) == levels * g.get("footing_ties")                 # one straight bar per level
+    drawn = sum(math.dist(pts[0], pts[1]) for pts, _ in paths[:levels])
+    assert drawn == pytest.approx(g.get("footing_tie_length_m"))        # the rule's length at one position
+
+
+@pytest.mark.parametrize("flag, side", [(1, 1), (0, -1)])
+def test_straight_ties_rest_on_top_of_or_under_the_bars(flag, side):
+    v = values(corner_tie_type=2, corner_tie_levels=1, corner_tie_on_top_flag=flag)
+    d, dt = v["footing_bottom_bar_dia_m"], v["tie_bar_dia_m"]
+    tie = _footing_paths(v)["footing_ties"][0][0]                       # the first, across an x side
+    assert tie[0][2] == pytest.approx(bottom_z(v) + side * (d / 2 + dt / 2))   # touching the bars it crosses
 

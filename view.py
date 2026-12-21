@@ -29,7 +29,8 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "slab_bar_dia_m", "footing_bottom_bar_dia_m", "footing_top_bar_dia_m", "bend_diameters",
               "footing_bottom_corner_lap_m", "footing_top_corner_lap_m", "tie_bar_dia_m",
               "corner_ties_x_start_m", "corner_ties_x_spacing_m", "corner_ties_x_count",
-              "corner_ties_y_start_used_m", "corner_ties_y_spacing_used_m", "corner_ties_y_count_used"]
+              "corner_ties_y_start_used_m", "corner_ties_y_spacing_used_m", "corner_ties_y_count_used",
+              "corner_tie_type", "corner_tie_levels", "corner_tie_on_top_flag"]
 
 
 def layout_boxes(v):
@@ -166,7 +167,8 @@ def _footing_paths(v):
 
     Returns:
         {"footing_rebar": [...], "rebar_laps": [...], "footing_ties": [...]}, each a list of
-        (points, diameter): points are (x, y, z) in m; a tie's path is closed (last = first).
+        (points, diameter): points are (x, y, z) in m. A loop tie's path is closed (last =
+        first); straight ties are one path per level, touching the bars they cross.
     """
     L, W = v["hall_length_m"], v["hall_width_m"]
     fw, side = v["footing_width_m"], v["footing_side_cover_m"]
@@ -199,20 +201,32 @@ def _footing_paths(v):
             for level, path in extra:
                 corner_bars.append(([world(f, a, b, zx if level == "x" else zy) for a, b in path], d))
 
-    dt = v["tie_bar_dia_m"]                            # ties: closed loops round every bar of the section
+    dt = v["tie_bar_dia_m"]
     lo = min(o for offs, _, _ in layers for o in offs) - max(dd for _, _, dd in layers) / 2 - dt / 2
     hi = max(o for offs, _, _ in layers for o in offs) + max(dd for _, _, dd in layers) / 2 + dt / 2
     zlo = min(z - dd / 2 for _, z, dd in layers) - dt / 2
     zhi = max(z + dd + dd / 2 for _, z, dd in layers) + dt / 2       # over the y bars, a diameter up
+    on_top = 1 if int(v["corner_tie_on_top_flag"]) == 1 else -1
+    levels = layers[:int(v["corner_tie_levels"])]                    # bottom, then top
+
+    def tie(across_x, at):
+        """The steel at one tie position: a loop round all the bars, or straight bars across."""
+        if int(v["corner_tie_type"]) == 1:                         # round the outside of every bar
+            loop = [(lo, zlo), (hi, zlo), (hi, zhi), (lo, zhi), (lo, zlo)]
+            return [[(at, q, z) if across_x else (q, at, z) for q, z in loop]]
+        out = []                                                   # a bar resting on (or under) each level
+        for _, z, dd in levels:
+            zt = (z if across_x else z + dd) + on_top * (dd / 2 + dt / 2)   # touching the bars it crosses
+            out.append([(at, side, zt), (at, fw - side, zt)] if across_x else [(side, at, zt), (fw - side, at, zt)])
+        return out
+
     for f in frames:
         for j in range(int(v["corner_ties_x_count"])):               # across the x sides
             a = v["corner_ties_x_start_m"] + j * v["corner_ties_x_spacing_m"]
-            loop = [(a, lo, zlo), (a, hi, zlo), (a, hi, zhi), (a, lo, zhi), (a, lo, zlo)]
-            ties.append(([world(f, p, q, z) for p, q, z in loop], dt))
+            ties += [([world(f, p, q, z) for p, q, z in pts], dt) for pts in tie(True, a)]
         for j in range(int(v["corner_ties_y_count_used"])):          # across the y sides
             b = v["corner_ties_y_start_used_m"] + j * v["corner_ties_y_spacing_used_m"]
-            loop = [(lo, b, zlo), (hi, b, zlo), (hi, b, zhi), (lo, b, zhi), (lo, b, zlo)]
-            ties.append(([world(f, p, q, z) for p, q, z in loop], dt))
+            ties += [([world(f, p, q, z) for p, q, z in pts], dt) for pts in tie(False, b)]
     return {"footing_rebar": bars, "rebar_laps": corner_bars, "footing_ties": ties}
 
 

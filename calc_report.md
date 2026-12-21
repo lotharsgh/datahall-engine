@@ -13,7 +13,10 @@ Generated 2026-12-20 by graph_engine.py.
 | `cold_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `corner_detail` | 1 | 1 | how footing bars meet at the corners: 1 = L clamp (outer bars stop at cover, one L bar laps both, inner bars turn and lap the outer bars); 2 = overlap clamp (the x-side outer bar turns and laps the y-side outer bar, which stops at cover; inner bars turn and lap the outer bars); 3 = U clamp (all bars run to cover, two U bars lap each side's bars) | criterion | TBD: structural engineer |
 | `corner_lap_diameters` | 50 bar diameters | 50 bar diameters | lap of corner bars and turned bar ends onto the outer bars, as a multiple of the bar diameter | criterion | TBD: structural engineer |
+| `corner_tie_levels` | 2 | 2 | straight cross bars only: 1 = at the bottom bars; 2 = at the bottom and the top bars | criterion | TBD: structural engineer |
 | `corner_tie_min_clear_m` | 1 1/2" | 0.038 m | least distance from the inner face of the corner square to the first tie beyond it, on either side | criterion | TBD: structural engineer |
+| `corner_tie_on_top_flag` | 1 | 1 | straight cross bars only: 1 = resting on top of the main bars; 0 = under them | criterion | TBD: structural engineer |
+| `corner_tie_type` | 1 | 1 | 1 = closed loop round the outside of all the footing bars (a stirrup); 2 = straight cross bars tied to the main bars | criterion | TBD: structural engineer |
 | `corner_ties_x_count` | 5 ties | 5 ties | ties on the x sides at each corner, some inside the corner square and the rest beyond it | criterion | TBD: structural engineer |
 | `corner_ties_x_spacing_m` | 10" | 0.254 m | tie spacing on the x sides | criterion | TBD: structural engineer |
 | `corner_ties_x_start_m` | 6" | 0.152 m | first tie on the x sides, from the outer edge of the footing | criterion | TBD: structural engineer |
@@ -308,9 +311,9 @@ Generated 2026-12-20 by graph_engine.py.
 
 ### 45. `footing_tie_length_m` = 7'-2" (2.184 m)
 
-- **Formula:** `2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)`
-- **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `slab_cover_m` = 2" (0.051 m)
-- **Assumption:** one closed loop at cover round the footing section, without hooks
+- **Formula:** `(corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)`
+- **Inputs:** `corner_tie_type` = 1, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `slab_cover_m` = 2" (0.051 m), `corner_tie_levels` = 2
+- **Assumption:** steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level
 
 ### 46. `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
 
@@ -350,6 +353,7 @@ Generated 2026-12-20 by graph_engine.py.
 | `slab_bar_cover_ok` | `slab_bar_depth_m - slab_bar_dia_m / 2 >= slab_cover_m` | PASS |  |
 | `footing_frost_ok` | `footing_depth_m >= frost_depth_m` | PASS |  |
 | `corner_detail_ok` | `corner_detail == 1 or corner_detail == 2 or corner_detail == 3` | PASS |  |
+| `corner_tie_type_ok` | `(corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)` | PASS |  |
 | `corner_ties_x_clear_ok` | `corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_y_clear_ok` | `corner_ties_y_count_used < 1 or corner_ties_y_start_used_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_start_ok` | `min(corner_ties_x_start_m, corner_ties_y_start_used_m) - tie_bar_dia_m / 2 >= footing_side_cover_m` | PASS |  |

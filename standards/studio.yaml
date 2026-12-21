@@ -41,3 +41,6 @@ sections:
       - {node: corner_ties_x_count, label: Corner ties on x sides, si: [2, 10, 1, ties], us: [2, 10, 1, ties]}
       - {node: corner_ties_x_spacing_m, label: Corner tie spacing, si: [0.1, 0.45, 0.025, m], us: [4, 18, 1, in]}
       - {node: corner_ties_y_mirror_flag, label: Corner ties on y sides, choices: {1: mirror the x sides, 0: own values}}
+      - {node: corner_tie_type, label: Tie type, choices: {1: closed loop (stirrup), 2: straight cross bars}}
+      - {node: corner_tie_levels, label: Straight ties at, choices: {1: bottom bars, 2: bottom and top bars}}
+      - {node: corner_tie_on_top_flag, label: Straight ties sit, choices: {1: on top of the main bars, 0: under them}}

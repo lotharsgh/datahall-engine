@@ -179,6 +179,24 @@ inputs:
     assumption: ties on the y sides at each corner; used only when corner_ties_y_mirror_flag = 0
     source: "TBD: structural engineer"
 
+  - name: corner_tie_type
+    value: 1
+    category: criterion
+    assumption: "1 = closed loop round the outside of all the footing bars (a stirrup); 2 = straight cross bars tied to the main bars"
+    source: "TBD: structural engineer"
+
+  - name: corner_tie_levels
+    value: 2
+    category: criterion
+    assumption: "straight cross bars only: 1 = at the bottom bars; 2 = at the bottom and the top bars"
+    source: "TBD: structural engineer"
+
+  - name: corner_tie_on_top_flag
+    value: 1
+    category: criterion
+    assumption: "straight cross bars only: 1 = resting on top of the main bars; 0 = under them"
+    source: "TBD: structural engineer"
+
   - name: corner_tie_min_clear_m
     value: 1.5 in
     units: m
@@ -405,9 +423,9 @@ calculations:
     assumption: ties at the four corners only, for now
 
   - name: footing_tie_length_m
-    formula: 2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)
+    formula: (corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)
     units: m
-    assumption: one closed loop at cover round the footing section, without hooks
+    assumption: "steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level"
 
   - name: footing_tie_weight_kg
     formula: footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m
@@ -453,6 +471,10 @@ checks:
   - name: corner_detail_ok
     rule: corner_detail == 1 or corner_detail == 2 or corner_detail == 3
     message: corner_detail must be 1 (L clamp), 2 (overlap clamp) or 3 (U clamp)
+
+  - name: corner_tie_type_ok
+    rule: (corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)
+    message: corner_tie_type must be 1 (loop) or 2 (straight), corner_tie_levels 1 or 2, and corner_tie_on_top_flag 0 or 1
 
   - name: corner_ties_x_clear_ok
     rule: corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m
@@ -732,9 +754,19 @@ examples:
     note: 4 corners x (5 + 3) = 32 ties
 
   - node: footing_tie_length_m
-    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 1, corner_tie_levels: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
     expect: 2.1844
-    note: "across: 24 - 2 x 3 = 18 in (0.4572 m); down: 30 - 3 - 2 = 25 in (0.635 m); loop 2 x 0.4572 + 2 x 0.635 = 2.1844 m (86 in)"
+    note: "loop: across 24 - 2 x 3 = 18 in (0.4572 m); down 30 - 3 - 2 = 25 in (0.635 m); 2 x 0.4572 + 2 x 0.635 = 2.1844 m (86 in)"
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 2, corner_tie_levels: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    expect: 0.9144
+    note: "straight bars at 2 levels: 2 x (24 - 2 x 3) = 36 in (0.9144 m)"
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 2, corner_tie_levels: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    expect: 0.4572
+    note: "one straight bar at the bottom: 24 - 2 x 3 = 18 in (0.4572 m)"
 
   - node: footing_tie_weight_kg
     given: {footing_ties: 32, footing_tie_length_m: 2.1844, tie_bar_weight_kg_per_m: 0.5595}
@@ -804,6 +836,21 @@ examples:
     given: {corner_detail: 4}
     expect: false
     note: 4 is not a detail; a typo fails here instead of being drawn wrong
+
+  - node: corner_tie_type_ok
+    given: {corner_tie_type: 2, corner_tie_levels: 1, corner_tie_on_top_flag: 0}
+    expect: true
+    note: straight bars at the bottom only, under the main bars
+
+  - node: corner_tie_type_ok
+    given: {corner_tie_type: 3, corner_tie_levels: 2, corner_tie_on_top_flag: 1}
+    expect: false
+    note: 3 is not a tie type
+
+  - node: corner_tie_type_ok
+    given: {corner_tie_type: 2, corner_tie_levels: 3, corner_tie_on_top_flag: 1}
+    expect: false
+    note: there are only two levels of bars to tie
 
   - node: corner_ties_x_clear_ok
     given: {corner_ties_x_count: 5, corner_ties_x_inside: 2, corner_ties_x_first_out_m: 0.6604, footing_width_m: 0.6096, corner_tie_min_clear_m: 0.0381}
