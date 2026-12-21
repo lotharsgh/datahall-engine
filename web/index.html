@@ -46,7 +46,7 @@
 </div>
 <div id="dimlabels"></div>
 <div id="tip"></div>
-<div id="help">Drag to orbit (3D) · right-drag to pan · scroll to zoom · hover a rack</div>
+<div id="help">Drag to orbit (3D) · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
 
 <!-- An import map tells the browser where "three" lives, so the code below can
      import it by name, the same way Python imports a package. -->
@@ -102,6 +102,7 @@ persp.position.set(centre.x + 0.7 * d, centre.y - 0.7 * d, 0.6 * d);
 const perspControls = new OrbitControls(persp, renderer.domElement);
 perspControls.target.set(centre.x, centre.y, H / 3);
 perspControls.enableDamping = true;       // eases to a stop instead of halting
+perspControls.zoomToCursor = true;        // the wheel zooms toward the pointer, as in CAD, not the orbit centre
 
 // Plan: orthographic (no perspective, true to scale), looking straight down.
 // Screen-up is -x, so the rows run across the screen and the long side fills it.
@@ -112,6 +113,7 @@ ortho.lookAt(centre);
 const orthoControls = new OrbitControls(ortho, renderer.domElement);
 orthoControls.target.copy(centre);
 orthoControls.enableRotate = false;       // a plan stays a plan: pan and zoom only
+orthoControls.zoomToCursor = true;
 orthoControls.enabled = false;
 
 function fitPlan() {
