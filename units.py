@@ -6,6 +6,7 @@ node can't be changed; what can change is how a value is written. A rule file
 may say `value: 20 ft`, and the loader converts it to the node's declared unit
 before the engine sees it.
 """
+import ast
 import math
 from fractions import Fraction
 from pathlib import Path
@@ -83,7 +84,8 @@ def check_declared(name, declared):
                 raise ValueError(f"'{name}': the name ends in {suffix}, so its unit must be {unit}, not '{declared}'")
             return
     last = name.rsplit("_", 1)[-1]
-    if "_" in name and last not in COUNTS and declared not in RATIOS:   # "bars" is a count, not the pressure unit
+    counted = declared in COUNTS and declared != ""   # a count may be named anything: corner_ties_x_count, in ties
+    if "_" in name and last not in COUNTS and declared not in RATIOS and not counted:   # "bars": a count, not a pressure
         try:
             foreign = UREG.Unit(last)
         except Exception:
@@ -131,6 +133,24 @@ def _q_ceil(x):
 QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max}
 
 
+class _Switches(ast.NodeTransformer):
+    """Turn each comparison inside arithmetic into 0 or 1, as plain Python does with True and False."""
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        for side in ("left", "right"):
+            part = getattr(node, side)
+            if isinstance(part, ast.Compare):
+                setattr(node, side, ast.Call(ast.Name("int", ast.Load()), [part], []))
+        return node
+
+
+def _numeric_switches(formula):
+    """A formula with (corner_detail == 1) * length written as int(corner_detail == 1) * length:
+    pint won't multiply a quantity by True, though plain Python treats True as 1."""
+    tree = _Switches().visit(ast.parse(formula, mode="eval"))
+    return ast.unparse(ast.fix_missing_locations(tree))
+
+
 def check_formula_units(g):
     """Evaluate every formula with units attached and compare with the plain result.
 
@@ -155,7 +175,7 @@ def check_formula_units(g):
         inputs = {d: g.get(d) if g.nodes[d].units in COUNTS            # counts stay plain numbers
                   else UREG.Quantity(g.get(d), pint_units(g.nodes[d].units)) for d in n.deps}
         try:
-            result = eval(n.formula, {"__builtins__": {}, **QFUNCS}, inputs)
+            result = eval(_numeric_switches(n.formula), {"__builtins__": {}, "int": int, **QFUNCS}, inputs)
             if n.category == "check":
                 if bool(result) != bool(plain):
                     problems.append(f"{name}: gives {result} with units, {plain} without")

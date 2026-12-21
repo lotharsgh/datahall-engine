@@ -31,7 +31,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
 - **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. Embedded in the studio and redrawn on every slider change.
 - **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name. Dimension text is placed as a drafter would: along its line, across it in a narrow space, staggered when crowded, and hidden until you rotate or zoom when nothing fits, never overlapping another label or dimension line. The order of those choices is in the drawing standard.
-- **Rebar at true size.** Zoom in and the bars become solid round bars at their catalog diameter: the slab mat's two layers touching, lapped pieces side by side in contact, footing bars bent round their corners on the bend diameter from the rules, bars that swap sides at a corner resting one on the other where they cross, and L corner bars beside the straight bars (detail 2: one per bar at every corner; detail 1: one in each outer corner that the swapping bars leave empty). Zoomed out, where a bar would be under a pixel and a half wide, each is a thin line instead.
+- **Rebar at true size.** Zoom in and the bars become solid round bars at their catalog diameter: the slab mat's two layers touching, lapped pieces side by side in contact, footing bars meeting at the corners by one of three details (L clamp, overlap clamp, U clamp) with their turned ends and corner bars lapped in contact, bends on the bend diameter from the rules, bars along one side resting on those along the other where they cross, and closed ties wrapping the bars at every corner. Zoomed out, where a bar would be under a pixel and a half wide, each is a thin line instead.
 - **Wireframe theme.** One button switches the viewer to a dark look: faint faces, glowing edges, an amber hall outline, a ground grid kept clear of the building and its dimensions, and dimension text on opaque tags. The design is the same; only the drawing changes, and every colour is in the drawing standard.
 - **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units. Adding a control is a line of YAML, checked against the rule files.
@@ -113,7 +113,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system; validated against the rule files |
-| `tests/` | pytest suite, 239 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 270 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -136,7 +136,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (239 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (270 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -149,11 +149,13 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
 - [x] Remove the Plotly fallback: one viewer, one set of display units
 - [ ] Re-record the demo video with the three.js viewer
-- [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, and a choice of corner detail (bent through, or pre-bent corner bars); all drawn in the viewer
+- [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, corner details (L, overlap or U clamp) with 50-diameter corner laps, and ties at each corner (start, spacing and count per side, mirrored by default, with a minimum clearance from the corner square); all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
 - [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
 - [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
+- [ ] A user manual per discipline: generated from the rule files (inputs, units, assumptions, sources, checks, worked examples), plus written pages on the decisions behind them
+- [ ] Footings that follow any building outline (bump-outs, angled or curved walls), with corner details and ties per corner rather than per x and y side
 - [ ] Click a part in the viewer to see its formula, inputs and sources
 - [ ] Controls: BMS points list generated from the design, served by a BACnet/IP controller simulator; later, compare the design points list with a scan of what is installed (a commissioning check)
 

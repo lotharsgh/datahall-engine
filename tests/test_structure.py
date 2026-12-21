@@ -4,7 +4,7 @@ import math
 import pytest
 
 from graph_engine import build_graph
-from view import DRAWING, layout_boxes, layout_lines, layout_tubes, scene
+from view import DRAWING, VIEW_NODES, _footing_paths, layout_boxes, layout_lines, layout_tubes, scene
 from test_view import layout_values
 
 
@@ -61,59 +61,6 @@ def test_drawn_pieces_and_laps_match_the_rules():
     assert "boxes" not in layers["slab_rebar"]          # a lines layer carries lines only
 
 
-def test_detail_1_bars_swap_inner_and_outer_at_each_corner():
-    v = values(corner_detail=1)
-    c, fw, L = v["footing_side_cover_m"], v["footing_width_m"], v["hall_length_m"]
-    bottom = [l for l in layout_lines(v)["footing_rebar"]
-              if l[2] == pytest.approx(-v["footing_depth_m"] + v["footing_bottom_cover_m"])]
-    outer_south = next(l for l in bottom if l[1] == l[4] == pytest.approx(c))   # runs along y = c
-    assert outer_south[3] == pytest.approx(L - (fw - c))   # turns early: it becomes the inner bar on the east side
-    assert len(bottom) == 4 * v["footing_bars_bottom"]
-
-
-def test_detail_2_keeps_loops_concentric_and_adds_corner_bars():
-    v = values(corner_detail=2)
-    lines = layout_lines(v)
-    c, L = v["footing_side_cover_m"], v["hall_length_m"]
-    outer_south = next(l for l in lines["footing_rebar"]
-                       if l[1] == l[4] == pytest.approx(c)
-                       and l[2] == pytest.approx(-v["footing_depth_m"] + v["footing_bottom_cover_m"]))
-    assert outer_south[3] == pytest.approx(L - c)          # outer stays outer
-    corner_legs = [l for l in lines["rebar_laps"] if l[2] != pytest.approx(-v["slab_bar_depth_m"])]
-    assert len(corner_legs) == 4 * 2 * (v["footing_bars_bottom"] + v["footing_bars_top"])
-    for x0, y0, _, x1, y1, _ in corner_legs:
-        assert math.dist((x0, y0), (x1, y1)) == pytest.approx(v["footing_bottom_lap_m"])   # both laps equal here
-
-
-def test_top_bar_sits_on_the_anchor_bolt_line():
-    v = values(footing_top_bar_offset_m=0.12)
-    top = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_top_bar_depth_m"])]
-    assert len(top) == 4 * v["footing_bars_top"]
-    assert top[0][1] == pytest.approx(0.12)           # 0.12 m in from the outer (south) edge
-
-
-def test_two_top_bars_start_on_the_bolt_line_and_spread_inward():
-    v = values(footing_bars_top=2, footing_top_bar_offset_m=0.12)
-    top = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_top_bar_depth_m"])]
-    south = sorted(l[1] for l in top if l[1] == pytest.approx(l[4]) and l[1] < v["footing_width_m"])
-    assert south == pytest.approx([0.12, v["footing_width_m"] - v["footing_side_cover_m"]])
-
-
-def test_one_bottom_bar_sits_mid_width():
-    v = values(footing_bars_bottom=1)
-    c = v["footing_bottom_cover_m"]
-    bottom = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_depth_m"] + c)]
-    assert bottom[0][1] == pytest.approx(v["footing_width_m"] / 2)
-
-
-def test_three_bottom_bars_keep_the_middle_one_in_the_middle():
-    v = values(footing_bars_bottom=3)
-    c, fw = v["footing_bottom_cover_m"], v["footing_width_m"]
-    bottom = [l for l in layout_lines(v)["footing_rebar"] if l[2] == pytest.approx(-v["footing_depth_m"] + c)]
-    middle_south = next(l for l in bottom if l[1] == l[4] == pytest.approx(fw / 2))
-    assert middle_south[3] == pytest.approx(v["hall_length_m"] - fw / 2)
-
-
 def test_shallow_footing_fails_the_frost_check_and_turns_red():
     g = build_graph()
     g.set("footing_depth_m", 0.5)                                 # above the 0.61 m frost depth
@@ -150,35 +97,6 @@ def test_lapped_pieces_lie_side_by_side_in_contact():
         assert b[0] < a[3]                                                     # they overlap: that is the lap
 
 
-def test_footing_bars_bend_round_their_corners_on_the_bend_diameter():
-    v = values(footing_bars_bottom=1, footing_bars_top=1)
-    db = v["footing_bottom_bar_dia_m"]
-    radius = v["bend_diameters"] * db / 2 + db / 2                              # to the bar's centreline
-    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
-    loop = [b for b in layout_tubes(v)["footing_rebar"]["tubes"] if b[2] == pytest.approx(zb)]
-    o = v["footing_width_m"] / 2
-    centre = (o + radius, o + radius)                                          # the south-west bend
-    arc = [b for b in loop if (b[0] + b[3]) / 2 < o + radius - 1e-9 and (b[1] + b[4]) / 2 < o + radius - 1e-9]
-    assert arc
-    for x0, y0, _, x1, y1, _, _ in arc:
-        assert math.dist((x0, y0), centre) == pytest.approx(radius)
-        assert math.dist((x1, y1), centre) == pytest.approx(radius)
-    length = sum(math.dist(b[:2], b[3:5]) for b in loop)
-    L, W = v["hall_length_m"], v["hall_width_m"]
-    straight = 2 * (L - 2 * o) + 2 * (W - 2 * o)
-    assert length == pytest.approx(straight - 4 * (2 - math.pi / 2) * radius, rel=1e-3)   # corners cut by the bends
-
-
-def test_detail_2_corner_bars_lie_beside_the_straight_bars():
-    v = values(corner_detail=2, footing_bars_bottom=1, footing_bars_top=1)
-    db = v["footing_bottom_bar_dia_m"]
-    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
-    legs = [b for b in layout_tubes(v)["rebar_laps"]["tubes"] if b[2] == pytest.approx(zb)]
-    o = v["footing_width_m"] / 2
-    south_leg = [b for b in legs if b[1] == pytest.approx(b[4]) and b[1] == pytest.approx(o + db)]
-    assert south_leg                                                           # one diameter in from the straight bar
-
-
 def test_scene_carries_solid_bars_when_the_standard_asks_for_them():
     s = scene(build_graph())
     layers = {l["name"]: l for l in s["layers"]}
@@ -187,29 +105,127 @@ def test_scene_carries_solid_bars_when_the_standard_asks_for_them():
     assert "tubes" not in layers["racks"]
 
 
+# ---------------------------------------------------------------- footing bars, corner details and ties
 
-@pytest.mark.parametrize("detail", [1, 2])
-def test_drawn_corner_bars_match_the_rules(detail):
+def south_bars(v, z):
+    """Paths of the footing bars on the south side (an x side) at height z, west end first."""
+    return sorted((pts for pts, _ in _footing_paths(v)["footing_rebar"]
+                   if all(p[2] == pytest.approx(z) for p in pts)
+                   and any(p[1] < v["footing_width_m"] and q[1] == pytest.approx(p[1]) and abs(q[0] - p[0]) > 1
+                           for p, q in zip(pts, pts[1:]))), key=lambda pts: min(p[1] for p in pts))
+
+
+def bottom_z(v):
+    return -v["footing_depth_m"] + v["footing_bottom_cover_m"]
+
+
+def test_top_bar_sits_on_the_anchor_bolt_line():
+    v = values(footing_top_bar_offset_m=0.12)
+    (bar,) = south_bars(v, -v["footing_top_bar_depth_m"])
+    assert [p[1] for p in bar] == pytest.approx([0.12, 0.12])           # a single bar: straight, no turned legs
+
+
+def test_two_top_bars_start_on_the_bolt_line_and_spread_inward():
+    v = values(footing_bars_top=2, footing_top_bar_offset_m=0.12)
+    bars = south_bars(v, -v["footing_top_bar_depth_m"])
+    assert [b[1][1] for b in bars] == pytest.approx([0.12, v["footing_width_m"] - v["footing_side_cover_m"]])
+
+
+def test_one_bottom_bar_sits_mid_width():
+    v = values(footing_bars_bottom=1)
+    (bar,) = south_bars(v, bottom_z(v))
+    assert bar[0][1] == pytest.approx(v["footing_width_m"] / 2)
+
+
+def test_three_bottom_bars_keep_the_middle_one_in_the_middle():
+    v = values(footing_bars_bottom=3, corner_detail=3)
+    bars = south_bars(v, bottom_z(v))
+    c, fw = v["footing_side_cover_m"], v["footing_width_m"]
+    assert [b[0][1] for b in bars] == pytest.approx([c, fw / 2, fw - c])
+
+
+def test_bars_along_y_rest_on_the_bars_along_x():
+    v = values()
+    d, z = v["footing_bottom_bar_dia_m"], bottom_z(v)
+    heights = {round(p[2], 9) for pts, _ in _footing_paths(v)["footing_rebar"] for p in pts if p[2] < z + 3 * d}
+    assert heights == {round(z, 9), round(z + d, 9)}                    # they cross in the corner square
+
+
+def test_l_clamp_stops_the_outer_bars_and_turns_the_inner_ones():
+    v = values(corner_detail=1)
+    c, d, lap = v["footing_side_cover_m"], v["footing_bottom_bar_dia_m"], v["footing_bottom_corner_lap_m"]
+    outer, inner = south_bars(v, bottom_z(v))
+    assert outer[0][:2] == pytest.approx((c, c))                         # outer bar stops at cover
+    assert inner[0][:2] == pytest.approx((c + 2 * d, inner[1][1] + lap))  # inner bar turns up the west side ...
+    assert inner[1][:2] == pytest.approx((c + 2 * d, inner[2][1]))        # ... beside the west outer bar
+
+
+def test_l_clamp_adds_one_l_bar_per_layer_lapping_both_outer_bars():
+    v = values(corner_detail=1)
+    c, d, lap = v["footing_side_cover_m"], v["footing_bottom_bar_dia_m"], v["footing_bottom_corner_lap_m"]
+    sw = [pts for pts, _ in _footing_paths(v)["rebar_laps"]
+          if pts[1][:2] == pytest.approx((c + d, c + d)) and pts[1][2] == pytest.approx(bottom_z(v))]
+    assert len(sw) == 1
+    leg_a, leg_b = math.dist(sw[0][0], sw[0][1]), math.dist(sw[0][1], sw[0][2])
+    assert (leg_a, leg_b) == pytest.approx((lap, lap))
+
+
+def test_overlap_clamp_turns_one_outer_bar_and_stops_the_other():
+    v = values(corner_detail=2)
+    c, d, lap = v["footing_side_cover_m"], v["footing_bottom_bar_dia_m"], v["footing_bottom_corner_lap_m"]
+    outer, _ = south_bars(v, bottom_z(v))
+    assert outer[0][:2] == pytest.approx((c + d, c + lap))               # the x side's outer bar turns
+    west_outer = [pts for pts, _ in _footing_paths(v)["footing_rebar"]
+                  if all(p[0] == pytest.approx(c) for p in pts) and pts[0][2] == pytest.approx(bottom_z(v) + d)]
+    assert len(west_outer) == 1 and min(p[1] for p in west_outer[0]) == pytest.approx(c)   # the y side's stops at cover
+    assert not _footing_paths(v)["rebar_laps"]                           # nothing added
+
+
+def test_u_clamp_runs_every_bar_to_cover_and_adds_two_u_bars():
+    v = values(corner_detail=3)
+    c = v["footing_side_cover_m"]
+    for bar in south_bars(v, bottom_z(v)):
+        assert len(bar) == 2 and bar[0][0] == pytest.approx(c)           # straight, to cover
+    bottom_u = [pts for pts, _ in _footing_paths(v)["rebar_laps"] if len(pts) == 4]
+    assert len(bottom_u) == 4 * 2                                        # two per corner
+
+
+@pytest.mark.parametrize("detail", [1, 2, 3])
+def test_drawn_corner_bars_and_ties_match_the_rules(detail):
     g = build_graph()
     g.set("corner_detail", detail)
-    layers = {l["name"]: l for l in scene(g)["layers"]}
-    slab_z = -g.get("slab_bar_depth_m")
-    legs = [l for l in layers["rebar_laps"]["lines"] if l[2] != pytest.approx(slab_z)]
-    assert len(legs) == 2 * g.get("footing_corner_bars")              # two legs per L bar
+    paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})
+    assert len(paths["rebar_laps"]) == g.get("footing_corner_bars")
+    assert len(paths["footing_ties"]) == g.get("footing_ties")
 
 
-def test_detail_1_fills_the_empty_outer_corner_with_an_l_bar():
-    v = values()                                                      # detail 1, 2 bottom bars, 1 top
-    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
-    c = v["footing_side_cover_m"]
-    legs = [l for l in layout_lines(v)["rebar_laps"] if l[2] == pytest.approx(zb)]
-    assert len(legs) == 8                                             # 4 corners x 2 legs
-    assert any(l[3:5] == pytest.approx((c, c)) for l in legs)         # bent at the outermost corner
-
-
-def test_detail_1_bars_that_cross_rest_on_each_other():
+def test_ties_sit_where_the_rules_put_them_and_wrap_every_bar():
     v = values()
-    db = v["footing_bottom_bar_dia_m"]
-    zb = -v["footing_depth_m"] + v["footing_bottom_cover_m"]
-    levels = {round(b[2], 9) for b in layout_tubes(v)["footing_rebar"]["tubes"] if b[2] < zb + 3 * db}
-    assert levels == {round(zb, 9), round(zb + db, 9)}               # two bottom bars, one diameter apart
+    fw, d, dt = v["footing_width_m"], v["footing_bottom_bar_dia_m"], v["tie_bar_dia_m"]
+    sw = [pts for pts, _ in _footing_paths(v)["footing_ties"] if max(p[0] for p in pts) < 2 and max(p[1] for p in pts) < 2]
+    across_x = sorted(pts[0][0] for pts in sw if len({round(p[0], 9) for p in pts}) == 1)
+    across_y = sorted(pts[0][1] for pts in sw if len({round(p[1], 9) for p in pts}) == 1)
+    assert across_x == pytest.approx([0.1524 + j * 0.254 for j in range(5)])     # 2 inside the corner square, 3 past it
+    assert across_y == pytest.approx([0.6604 + j * 0.254 for j in range(3)])     # mirroring the 3 past it
+    loop = sw[0]
+    assert loop[0] == loop[-1] and len(loop) == 5                                 # a closed loop
+    assert min(p[2] for p in loop) < bottom_z(v) - d / 2                          # under the bottom bars
+
+
+def test_solid_footing_steel_bends_round_on_the_bend_diameter():
+    v = values(corner_detail=1)
+    t = layout_tubes(v)
+    dt = v["tie_bar_dia_m"]
+    assert {b[6] for b in t["footing_ties"]["tubes"]} == {dt}
+    l_bars = t["rebar_laps"]["tubes"]
+    d = v["footing_bottom_bar_dia_m"]
+    radius = v["bend_diameters"] * d / 2 + d / 2
+    c = v["footing_side_cover_m"]
+    centre = (c + d + radius, c + d + radius)                                     # the south-west L bar's bend
+    arc = [b for b in l_bars if b[6] == d and b[2] == pytest.approx(bottom_z(v))
+           and (b[0] + b[3]) / 2 < centre[0] and (b[1] + b[4]) / 2 < centre[1]]
+    assert arc
+    for x0, y0, _, x1, y1, _, _ in arc:
+        assert math.dist((x0, y0), centre) == pytest.approx(radius)
+        assert math.dist((x1, y1), centre) == pytest.approx(radius)
+

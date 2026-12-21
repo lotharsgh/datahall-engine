@@ -27,6 +27,10 @@ layers:
     kind: lines
     label: Laps and corner bars
     color: "#E8912D"            # orange, so the laps stand out against the bars
+  footing_ties:
+    kind: lines
+    label: Footing ties
+    color: "#1D9E75"            # teal, so the ties read apart from the bars they wrap
   racks:
     label: Racks
     color: "#444441"

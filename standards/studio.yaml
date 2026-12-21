@@ -37,4 +37,7 @@ sections:
       - {node: slab_thickness_m, label: Slab thickness, si: [0.1, 0.4, 0.01, m], us: [4, 16, 1, in]}
       - {node: slab_bar_spacing_m, label: Slab bar spacing, si: [0.15, 0.45, 0.025, m], us: [6, 18, 1, in]}
       - {node: footing_depth_m, label: Footing depth, si: [0.3, 1.8, 0.05, m], us: [12, 72, 1, in]}
-      - {node: corner_detail, label: Corner detail, choices: {1: bent through, 2: corner bars}}
+      - {node: corner_detail, label: Corner detail, choices: {1: L clamp, 2: overlap clamp, 3: U clamp}}
+      - {node: corner_ties_x_count, label: Corner ties on x sides, si: [2, 10, 1, ties], us: [2, 10, 1, ties]}
+      - {node: corner_ties_x_spacing_m, label: Corner tie spacing, si: [0.1, 0.45, 0.025, m], us: [4, 18, 1, in]}
+      - {node: corner_ties_y_mirror_flag, label: Corner ties on y sides, choices: {1: mirror the x sides, 0: own values}}

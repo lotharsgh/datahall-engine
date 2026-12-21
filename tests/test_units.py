@@ -204,3 +204,14 @@ def test_readme_units_table_matches_the_code():
         expected = next((f"`{k}`" for k, v in units.SUFFIXES.items() if v == internal), "-")
         assert suffix == expected, internal
         assert shown == us[internal], internal
+
+
+def test_a_count_may_end_in_any_word():
+    units.check_declared("corner_ties_x_count", "ties")         # pint knows "count", but this is a count of ties
+    with pytest.raises(ValueError, match="not count"):
+        units.check_declared("odd_count", "m")                  # a length named like a count still fails
+
+
+def test_switches_in_formulas_become_numbers_for_the_unit_check():
+    assert units._numeric_switches("(d == 1) * a_m + (d == 2) * b_m") == "int(d == 1) * a_m + int(d == 2) * b_m"
+    assert units._numeric_switches("a_m >= b_m") == "a_m >= b_m"                  # a check stays a comparison

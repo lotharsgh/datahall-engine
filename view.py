@@ -26,7 +26,10 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "slab_bars_x", "slab_bars_y", "slab_bar_pitch_x_m", "slab_bar_pitch_y_m",
               "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
               "slab_lap_m", "slab_piece_reach_m", "footing_bottom_lap_m", "footing_top_lap_m",
-              "slab_bar_dia_m", "footing_bottom_bar_dia_m", "footing_top_bar_dia_m", "bend_diameters"]
+              "slab_bar_dia_m", "footing_bottom_bar_dia_m", "footing_top_bar_dia_m", "bend_diameters",
+              "footing_bottom_corner_lap_m", "footing_top_corner_lap_m", "tie_bar_dia_m",
+              "corner_ties_x_start_m", "corner_ties_x_spacing_m", "corner_ties_x_count",
+              "corner_ties_y_start_used_m", "corner_ties_y_spacing_used_m", "corner_ties_y_count_used"]
 
 
 def layout_boxes(v):
@@ -93,16 +96,129 @@ def _pieces(run, lap, reach, staggered):
         start += reach
 
 
-def _ring_corners(L, W, offsets):
-    """Corner points of one footing bar loop. offsets: in from the S, E, N, W edges, in m."""
-    s, e, n, w = offsets
-    return [(w, s), (L - e, s), (L - e, W - n), (w, W - n), (w, s)]
+def _corner_frames(L, W):
+    """Each corner's outer point and the unit directions of its x side and y side, away from it."""
+    return [((0, 0), (1, 0), (0, 1)), ((L, 0), (-1, 0), (0, 1)),
+            ((L, W), (-1, 0), (0, -1)), ((0, W), (1, 0), (0, -1))]
 
 
-def _corner_legs(L, W, o):
-    """The four corners at offset `o` in from the edges, each with its two leg directions."""
-    return [((o, o), (1, 0), (0, 1)), ((L - o, o), (-1, 0), (0, 1)),
-            ((L - o, W - o), (-1, 0), (0, -1)), ((o, W - o), (1, 0), (0, -1))]
+def _corner_paths(detail, offsets, d, cover, lap):
+    """How one layer of footing bars meets at a corner, in the corner's own (a, b) frame.
+
+    a runs along the x side away from the corner, b along the y side; both are measured
+    from the footing's outer edges. offsets[0] is the outer bar.
+
+    Args:
+        detail: 1 L clamp, 2 overlap clamp, 3 U clamp.
+        offsets: Bar centres from the outer edge, outer first, in m.
+        d: Bar diameter, in m.
+        cover: Side cover, in m: where a bar that stops at cover ends.
+        lap: Corner lap, in m: the length of each leg.
+
+    Returns:
+        (x_ends, y_ends, extra): for each x-side bar, its path from where the straight run
+        ends to the tip of any turned leg, as (a, b) points; the same for each y-side bar;
+        and the added corner bars as ("x" or "y" level, path). Turned legs and corner bars
+        sit one bar diameter beside the bars they lap, so the laps touch.
+    """
+    o0, n = offsets[0], len(offsets)
+    x_ends, y_ends, extra = [], [], []
+    for k, o in enumerate(offsets):
+        if k == 0:                                     # the outer bars
+            if detail == 2:                            # the x side's turns and laps the y side's ...
+                x_ends.append([(o0 + d, o), (o0 + d, o + lap)])
+                y_ends.append([(o, cover)])            # ... which stops at cover
+            else:
+                x_ends.append([(cover, o)])
+                y_ends.append([(o, cover)])
+        elif detail == 3:                              # U clamp: every bar runs to cover
+            x_ends.append([(cover, o)])
+            y_ends.append([(o, cover)])
+        else:                                          # inner bars turn and lap the other side's outer bar
+            t = o0 + (k + 1) * d                       # beside it, inside, clear of the legs before it
+            x_ends.append([(t, o), (t, o + lap)])
+            y_ends.append([(o, t), (o + lap, t)])
+    if detail == 1 or (detail == 3 and n == 1):        # an L bar laps both outer bars
+        p = o0 + d
+        extra.append(("x", [(p + lap, p), (p, p), (p, p + lap)]))
+    elif detail == 3:                                  # two U bars, one lapping each side's bars
+        p, q = o0 + d, offsets[-1] - d
+        extra.append(("x", [(p + lap, p), (p, p), (p, q), (p + lap, q)]))
+        extra.append(("y", [(p, p + lap), (p, p), (q, p), (q, p + lap)]))
+    return x_ends, y_ends, extra
+
+
+def _layer_offsets(count, first, alone, fw, side):
+    """Bar centres from the outer edge: spread from `first` to the inner cover, or `alone` for one bar."""
+    if count == 1:
+        return [alone]
+    return [first + k * (fw - side - first) / (count - 1) for k in range(count)]
+
+
+def _footing_paths(v):
+    """The footing's steel as 3D paths: straight runs with their turned ends, corner bars and ties.
+
+    Bars running along y sit one diameter above those along x, resting on them where they
+    cross in the corner square, as the two layers of a slab mat do.
+
+    Args:
+        v: Computed values by node name (see VIEW_NODES).
+
+    Returns:
+        {"footing_rebar": [...], "rebar_laps": [...], "footing_ties": [...]}, each a list of
+        (points, diameter): points are (x, y, z) in m; a tie's path is closed (last = first).
+    """
+    L, W = v["hall_length_m"], v["hall_width_m"]
+    fw, side = v["footing_width_m"], v["footing_side_cover_m"]
+    detail = int(v["corner_detail"])
+    frames = _corner_frames(L, W)
+    world = lambda f, a, b, z: (f[0][0] + a * f[1][0] + b * f[2][0], f[0][1] + a * f[1][1] + b * f[2][1], z)
+    bars, corner_bars, ties = [], [], []
+    layers = []
+    for count, z, first, alone, lap, d in [
+            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"], side, fw / 2,
+             v["footing_bottom_corner_lap_m"], v["footing_bottom_bar_dia_m"]),
+            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"], v["footing_top_bar_offset_m"],
+             v["footing_top_bar_offset_m"], v["footing_top_corner_lap_m"], v["footing_top_bar_dia_m"])]:
+        if count < 1:
+            continue
+        offsets = _layer_offsets(count, first, alone, fw, side)
+        layers.append((offsets, z, d))
+        x_ends, y_ends, extra = _corner_paths(detail, offsets, d, side, lap)
+        zx, zy = z, z + d
+        for k in range(count):
+            for c1, c2 in ((0, 1), (3, 2)):            # south and north: x sides, corner to corner
+                start = [world(frames[c1], a, b, zx) for a, b in x_ends[k]][::-1]
+                end = [world(frames[c2], a, b, zx) for a, b in x_ends[k]]
+                bars.append((start + end, d))
+            for c1, c2 in ((0, 3), (1, 2)):            # west and east: y sides
+                start = [world(frames[c1], a, b, zy) for a, b in y_ends[k]][::-1]
+                end = [world(frames[c2], a, b, zy) for a, b in y_ends[k]]
+                bars.append((start + end, d))
+        for f in frames:
+            for level, path in extra:
+                corner_bars.append(([world(f, a, b, zx if level == "x" else zy) for a, b in path], d))
+
+    dt = v["tie_bar_dia_m"]                            # ties: closed loops round every bar of the section
+    lo = min(o for offs, _, _ in layers for o in offs) - max(dd for _, _, dd in layers) / 2 - dt / 2
+    hi = max(o for offs, _, _ in layers for o in offs) + max(dd for _, _, dd in layers) / 2 + dt / 2
+    zlo = min(z - dd / 2 for _, z, dd in layers) - dt / 2
+    zhi = max(z + dd + dd / 2 for _, z, dd in layers) + dt / 2       # over the y bars, a diameter up
+    for f in frames:
+        for j in range(int(v["corner_ties_x_count"])):               # across the x sides
+            a = v["corner_ties_x_start_m"] + j * v["corner_ties_x_spacing_m"]
+            loop = [(a, lo, zlo), (a, hi, zlo), (a, hi, zhi), (a, lo, zhi), (a, lo, zlo)]
+            ties.append(([world(f, p, q, z) for p, q, z in loop], dt))
+        for j in range(int(v["corner_ties_y_count_used"])):          # across the y sides
+            b = v["corner_ties_y_start_used_m"] + j * v["corner_ties_y_spacing_used_m"]
+            loop = [(lo, b, zlo), (hi, b, zlo), (hi, b, zhi), (lo, b, zhi), (lo, b, zlo)]
+            ties.append(([world(f, p, q, z) for p, q, z in loop], dt))
+    return {"footing_rebar": bars, "rebar_laps": corner_bars, "footing_ties": ties}
+
+
+def _segments(paths):
+    """Paths as straight segments (x0, y0, z0, x1, y1, z1), for the line view."""
+    return [(*p, *q) for pts, _ in paths for p, q in zip(pts, pts[1:])]
 
 
 def layout_lines(v):
@@ -110,7 +226,7 @@ def layout_lines(v):
 
     Args:
         v: Computed values by node name (lengths in m, counts as numbers,
-            corner_detail 1 or 2).
+            corner_detail 1 to 3).
 
     Returns:
         A dict of layer name to segments:
@@ -118,11 +234,11 @@ def layout_lines(v):
             pieces; every other bar staggered by half a piece.
         footing_rebar: bottom bars near the footing bottom, spread across its
             width; top bars at footing_top_bar_depth_m, the first on the anchor
-            bolt line footing_top_bar_offset_m in from the outer edge. Detail 1: bars swap inner and outer at each
-            corner (one long bar bent round). Detail 2: concentric loops.
-        rebar_laps: where pieces overlap (slab laps), plus the pre-bent L corner
-            bars, which are all lap: detail 2 has one per bar at each corner; detail 1
-            has one at each outermost corner, which the swapping bars leave empty.
+            bolt line footing_top_bar_offset_m in from the outer edge. One run per
+            side, with the turned ends of the corner detail (see _corner_paths).
+        rebar_laps: where slab pieces overlap, plus the footing's corner bars
+            (L bars or U bars), which are all lap.
+        footing_ties: closed loops round the footing bars at each corner.
     """
     L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
     lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
@@ -139,40 +255,17 @@ def layout_lines(v):
         bars += [(x, c + a, z, x, c + b, z) for a, b in pieces]
         laps += [(x, c + nxt[0], z, x, c + cur[1], z) for cur, nxt in zip(pieces, pieces[1:])]
 
-    fw, side = v["footing_width_m"], v["footing_side_cover_m"]
-    detail = int(v["corner_detail"])
-    rings = []
-    top = v["footing_top_bar_offset_m"]              # on the anchor bolt line, from the outer edge
-    for count, zf, first, alone, flap in [
-            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"],
-             side, fw / 2, v["footing_bottom_lap_m"]),                      # a lone bottom bar: mid-width
-            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"],
-             top, top, v["footing_top_lap_m"])]:                            # a lone top bar: on its line
-        if count == 1:
-            offsets = [alone]
-        else:
-            offsets = [first + k * (fw - side - first) / (count - 1) for k in range(count)]
-        for k, o in enumerate(offsets):
-            swapped = offsets[count - 1 - k]          # the middle bar stays in the middle
-            sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
-            corners = _ring_corners(L, W, sides)
-            rings += [(x0, y0, zf, x1, y1, zf) for (x0, y0), (x1, y1) in zip(corners, corners[1:])]
-            if detail == 2:                           # an L bar at each corner, legs one lap long
-                for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, o):
-                    laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
-                             (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
-        if detail == 1 and count >= 2:                # swapping leaves the outermost corner empty:
-            for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, offsets[0]):   # an L bar fills it
-                laps += [(cx + dx * flap, cy + dy * flap, zf, cx, cy, zf),
-                         (cx, cy, zf, cx + ex * flap, cy + ey * flap, zf)]
-    return {"slab_rebar": bars, "footing_rebar": rings, "rebar_laps": laps}
+    footing = _footing_paths(v)
+    return {"slab_rebar": bars, "footing_rebar": _segments(footing["footing_rebar"]),
+            "rebar_laps": laps + _segments(footing["rebar_laps"]),
+            "footing_ties": _segments(footing["footing_ties"])}
 
 
 def _rounded(points, radius, segments, closed):
     """A path with its right-angle corners bent round, as bars are on site.
 
     Args:
-        points: Corner points [(x, y), ...]; for a closed loop the last equals the first.
+        points: Corner points, 2D or 3D; for a closed loop the last equals the first.
         radius: Bend radius to the bar's centreline, in m.
         segments: Straight pieces per quarter circle.
         closed: True for a loop (every corner bends), False for an open bar (ends stay).
@@ -183,26 +276,20 @@ def _rounded(points, radius, segments, closed):
     pts = points[:-1] if closed else points
     n = len(pts)
     corners = range(n) if closed else range(1, n - 1)
-    out = [] if closed else [pts[0]]
+    out = [] if closed else [tuple(pts[0])]
+    unit = lambda p, q: tuple((qi - pi) / math.dist(p, q) for pi, qi in zip(p, q))
     for i in corners:
         p, a, b = pts[i], pts[i - 1], pts[(i + 1) % n]
-        din = ((p[0] - a[0]) / math.dist(a, p), (p[1] - a[1]) / math.dist(a, p))
-        dout = ((b[0] - p[0]) / math.dist(p, b), (b[1] - p[1]) / math.dist(p, b))
-        start = (p[0] - din[0] * radius, p[1] - din[1] * radius)            # where the bend starts
-        centre = (start[0] + dout[0] * radius, start[1] + dout[1] * radius)
-        s = (start[0] - centre[0], start[1] - centre[1])                    # centre to the bend's start
-        e = (din[0] * radius, din[1] * radius)                              # centre to its end
+        din, dout = unit(a, p), unit(p, b)
+        start = tuple(pi - di * radius for pi, di in zip(p, din))            # where the bend starts
+        centre = tuple(si + oi * radius for si, oi in zip(start, dout))
+        s_vec = tuple(si - ci for si, ci in zip(start, centre))             # centre to the bend's start
+        e_vec = tuple(di * radius for di in din)                            # centre to its end
         for k in range(segments + 1):
             t = k / segments * math.pi / 2
-            out.append((centre[0] + s[0] * math.cos(t) + e[0] * math.sin(t),
-                        centre[1] + s[1] * math.cos(t) + e[1] * math.sin(t)))
-    out.append(out[0] if closed else pts[-1])
+            out.append(tuple(ci + si * math.cos(t) + ei * math.sin(t) for ci, si, ei in zip(centre, s_vec, e_vec)))
+    out.append(out[0] if closed else tuple(pts[-1]))
     return out
-
-
-def _tube_path(path, z, dia):
-    """Consecutive points of a path as bar pieces (x0, y0, z0, x1, y1, z1, diameter)."""
-    return [(x0, y0, z, x1, y1, z, dia) for (x0, y0), (x1, y1) in zip(path, path[1:])]
 
 
 def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
@@ -211,9 +298,7 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
     Same bars as layout_lines(), placed as they sit in the concrete: the two layers of
     the slab mat touch (one bar diameter apart vertically), lapped pieces lie side by
     side in contact (every other piece one diameter over), and footing bars bend round
-    their corners on the bend diameter from the rules. With detail 1 the bars of a
-    layer swap inner and outer at each corner and cross, so each sits one diameter
-    above the last, and an L bar fills the outermost corner they leave empty.
+    their corners, the corner bars and the ties on the bend diameter from the rules.
 
     Args:
         v: Computed values by node name, as for layout_lines(), plus the bar diameters
@@ -247,47 +332,17 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
                 seg = (c + a, off, zm, c + b, off, zm) if axis == "x" else (off, c + a, zm, off, c + b, zm)
                 laps.append((*seg, d * lap_sleeve))
 
-    fw, side = v["footing_width_m"], v["footing_side_cover_m"]
-    detail = int(v["corner_detail"])
-    rings, ring_joints = [], []
-    top = v["footing_top_bar_offset_m"]
-    for count, zf, first, alone, flap, db in [
-            (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"],
-             side, fw / 2, v["footing_bottom_lap_m"], v["footing_bottom_bar_dia_m"]),
-            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"],
-             top, top, v["footing_top_lap_m"], v["footing_top_bar_dia_m"])]:
-        radius = v["bend_diameters"] * db / 2 + db / 2                       # to the bar's centreline
-        offsets = [alone] if count == 1 else [first + k * (fw - side - first) / (count - 1) for k in range(count)]
-        for k, o in enumerate(offsets):
-            swapped = offsets[count - 1 - k]
-            sides = (o, swapped, o, swapped) if detail == 1 else (o, o, o, o)
-            corners = _ring_corners(L, W, sides)
-            if detail == 1:                           # one long bar bent round each corner;
-                zk = zf + k * db                      # swapping bars cross, so each rests on the one below
-                path = _rounded(corners, radius, bend_segments, closed=True)
-                ring_joints += [(x, y, zk, db) for x, y in path[:-1]]
-                rings += _tube_path(path, zk, db)
-                continue
-            else:                                     # straight bars meet at the corners ...
-                path = corners
-                ring_joints += [(x, y, zf, db) for x, y in path[:-1]]
-                for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, o):
-                    sx, sy = cx + (dx + ex) * db, cy + (dy + ey) * db     # ... and an L bar lies beside them
-                    leg = _rounded([(sx + dx * flap, sy + dy * flap), (sx, sy), (sx + ex * flap, sy + ey * flap)],
-                                   radius, bend_segments, closed=False)
-                    laps += _tube_path(leg, zf, db * lap_sleeve)
-                    lap_joints += [(x, y, zf, db * lap_sleeve) for x, y in leg[1:-1]]
-            rings += _tube_path(path, zf, db)
-        if detail == 1 and count >= 2:                # the L bar in the empty outermost corner,
-            for (cx, cy), (dx, dy), (ex, ey) in _corner_legs(L, W, offsets[0]):   # beside the outer bars
-                sx, sy = cx + (dx + ex) * db, cy + (dy + ey) * db
-                leg = _rounded([(sx + dx * flap, sy + dy * flap), (sx, sy), (sx + ex * flap, sy + ey * flap)],
-                               radius, bend_segments, closed=False)
-                laps += _tube_path(leg, zf, db * lap_sleeve)
-                lap_joints += [(x, y, zf, db * lap_sleeve) for x, y in leg[1:-1]]
-    return {"slab_rebar": {"tubes": slab, "joints": joints},
-            "footing_rebar": {"tubes": rings, "joints": ring_joints},
-            "rebar_laps": {"tubes": laps, "joints": lap_joints}}
+    out = {"slab_rebar": {"tubes": slab, "joints": joints}, "rebar_laps": {"tubes": laps, "joints": lap_joints},
+           "footing_rebar": {"tubes": [], "joints": []}, "footing_ties": {"tubes": [], "joints": []}}
+    for layer, paths in _footing_paths(v).items():
+        for pts, dia in paths:                         # bends on the bend diameter, to the bar's centreline
+            radius = v["bend_diameters"] * dia / 2 + dia / 2
+            closed = pts[0] == pts[-1]
+            path = _rounded(pts, radius, bend_segments, closed) if len(pts) > 2 else pts
+            out[layer]["tubes"] += [(*p, *q, dia) for p, q in zip(path, path[1:])]
+            inner = path[:-1] if closed else path[1:-1]
+            out[layer]["joints"] += [(*p, dia) for p in inner]
+    return out
 
 
 def layout_dimensions(v):
