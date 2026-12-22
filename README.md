@@ -113,7 +113,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system; validated against the rule files |
-| `tests/` | pytest suite, 283 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 284 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -136,7 +136,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (283 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (284 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

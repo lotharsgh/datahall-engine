@@ -329,19 +329,21 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
     lap, reach, d = v["slab_lap_m"], v["slab_piece_reach_m"], v["slab_bar_dia_m"]
     z = -v["slab_bar_depth_m"]
     slab, laps, joints, lap_joints = [], [], [], []
-    for axis, count, pitch, run, zm in [("x", v["slab_bars_x"], v["slab_bar_pitch_x_m"], v["slab_bar_run_x_m"], z + d / 2),
-                                        ("y", v["slab_bars_y"], v["slab_bar_pitch_y_m"], v["slab_bar_run_y_m"], z - d / 2)]:
+    for axis, count, pitch, run, zm, span in [
+            ("x", v["slab_bars_x"], v["slab_bar_pitch_x_m"], v["slab_bar_run_x_m"], z + d / 2, W),
+            ("y", v["slab_bars_y"], v["slab_bar_pitch_y_m"], v["slab_bar_run_y_m"], z - d / 2, L)]:
         for i in range(int(count)):                   # x bars sit on the y bars: the mat's two layers touch
             across = c + i * pitch
+            inward = 1 if across <= span / 2 else -1  # lapped pieces move toward the middle, never past the cover
             pieces = _pieces(run, lap, reach, staggered=i % 2 == 1)
             for k, (a, b) in enumerate(pieces):
-                off = across + (k % 2) * d            # every other piece beside the last: contact laps
+                off = across + inward * (k % 2) * d   # every other piece beside the last: contact laps
                 if axis == "x":
                     slab.append((c + a, off, zm, c + b, off, zm, d))
                 else:
                     slab.append((off, c + a, zm, off, c + b, zm, d))
             for k, (cur, nxt) in enumerate(zip(pieces, pieces[1:])):
-                off = across + ((k + 1) % 2) * d      # the lap highlights the piece that was moved over
+                off = across + inward * ((k + 1) % 2) * d   # the lap highlights the piece that was moved over
                 a, b = nxt[0], cur[1]
                 seg = (c + a, off, zm, c + b, off, zm) if axis == "x" else (off, c + a, zm, off, c + b, zm)
                 laps.append((*seg, d * lap_sleeve))

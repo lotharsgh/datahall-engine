@@ -248,3 +248,12 @@ def test_straight_ties_rest_on_top_of_or_under_the_bars(flag, side):
     tie = _footing_paths(v)["footing_ties"][0][0]                       # the first, across an x side
     assert tie[0][2] == pytest.approx(bottom_z(v) + side * (d / 2 + dt / 2))   # touching the bars it crosses
 
+
+def test_solid_slab_bars_and_laps_stay_inside_the_cover_on_every_edge():
+    v = values()
+    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
+    t = layout_tubes(v)
+    for x0, y0, _, x1, y1, _, _ in t["slab_rebar"]["tubes"] + t["rebar_laps"]["tubes"]:
+        for x, y in ((x0, y0), (x1, y1)):
+            assert c - 1e-9 <= x <= L - c + 1e-9 and c - 1e-9 <= y <= W - c + 1e-9   # lapped pieces move inward
+
