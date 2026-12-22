@@ -166,7 +166,7 @@ def _footing_paths(v):
         v: Computed values by node name (see VIEW_NODES).
 
     Returns:
-        {"footing_rebar": [...], "rebar_laps": [...], "footing_ties": [...]}, each a list of
+        {"footing_rebar": [...], "corner_bars": [...], "footing_ties": [...]}, each a list of
         (points, diameter): points are (x, y, z) in m. A loop tie's path is closed (last =
         first); straight ties are one path per level, touching the bars they cross.
     """
@@ -227,7 +227,7 @@ def _footing_paths(v):
         for j in range(int(v["corner_ties_y_count_used"])):          # across the y sides
             b = v["corner_ties_y_start_used_m"] + j * v["corner_ties_y_spacing_used_m"]
             ties += [([world(f, p, q, z) for p, q, z in pts], dt) for pts in tie(False, b)]
-    return {"footing_rebar": bars, "rebar_laps": corner_bars, "footing_ties": ties}
+    return {"footing_rebar": bars, "corner_bars": corner_bars, "footing_ties": ties}
 
 
 def _segments(paths):
@@ -250,8 +250,8 @@ def layout_lines(v):
             width; top bars at footing_top_bar_depth_m, the first on the anchor
             bolt line footing_top_bar_offset_m in from the outer edge. One run per
             side, with the turned ends of the corner detail (see _corner_paths).
-        rebar_laps: where slab pieces overlap, plus the footing's corner bars
-            (L bars or U bars), which are all lap.
+        rebar_laps: where slab pieces overlap.
+        corner_bars: the footing's added corner bars (L bars or U bars).
         footing_ties: closed loops round the footing bars at each corner.
     """
     L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
@@ -271,7 +271,7 @@ def layout_lines(v):
 
     footing = _footing_paths(v)
     return {"slab_rebar": bars, "footing_rebar": _segments(footing["footing_rebar"]),
-            "rebar_laps": laps + _segments(footing["rebar_laps"]),
+            "rebar_laps": laps, "corner_bars": _segments(footing["corner_bars"]),
             "footing_ties": _segments(footing["footing_ties"])}
 
 
@@ -347,7 +347,8 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
                 laps.append((*seg, d * lap_sleeve))
 
     out = {"slab_rebar": {"tubes": slab, "joints": joints}, "rebar_laps": {"tubes": laps, "joints": lap_joints},
-           "footing_rebar": {"tubes": [], "joints": []}, "footing_ties": {"tubes": [], "joints": []}}
+           "footing_rebar": {"tubes": [], "joints": []}, "corner_bars": {"tubes": [], "joints": []},
+           "footing_ties": {"tubes": [], "joints": []}}
     for layer, paths in _footing_paths(v).items():
         for pts, dia in paths:                         # bends on the bend diameter, to the bar's centreline
             radius = v["bend_diameters"] * dia / 2 + dia / 2

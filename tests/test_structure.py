@@ -163,7 +163,7 @@ def test_l_clamp_stops_the_outer_bars_and_turns_the_inner_ones():
 def test_l_clamp_adds_one_l_bar_per_layer_lapping_both_outer_bars():
     v = values(corner_detail=1)
     c, d, lap = v["footing_side_cover_m"], v["footing_bottom_bar_dia_m"], v["footing_bottom_corner_lap_m"]
-    sw = [pts for pts, _ in _footing_paths(v)["rebar_laps"]
+    sw = [pts for pts, _ in _footing_paths(v)["corner_bars"]
           if pts[1][:2] == pytest.approx((c + d, c + d)) and pts[1][2] == pytest.approx(bottom_z(v))]
     assert len(sw) == 1
     leg_a, leg_b = math.dist(sw[0][0], sw[0][1]), math.dist(sw[0][1], sw[0][2])
@@ -178,7 +178,7 @@ def test_overlap_clamp_turns_one_outer_bar_and_stops_the_other():
     west_outer = [pts for pts, _ in _footing_paths(v)["footing_rebar"]
                   if all(p[0] == pytest.approx(c) for p in pts) and pts[0][2] == pytest.approx(bottom_z(v) + d)]
     assert len(west_outer) == 1 and min(p[1] for p in west_outer[0]) == pytest.approx(c)   # the y side's stops at cover
-    assert not _footing_paths(v)["rebar_laps"]                           # nothing added
+    assert not _footing_paths(v)["corner_bars"]                           # nothing added
 
 
 def test_u_clamp_runs_every_bar_to_cover_and_adds_two_u_bars():
@@ -186,7 +186,7 @@ def test_u_clamp_runs_every_bar_to_cover_and_adds_two_u_bars():
     c = v["footing_side_cover_m"]
     for bar in south_bars(v, bottom_z(v)):
         assert len(bar) == 2 and bar[0][0] == pytest.approx(c)           # straight, to cover
-    bottom_u = [pts for pts, _ in _footing_paths(v)["rebar_laps"] if len(pts) == 4]
+    bottom_u = [pts for pts, _ in _footing_paths(v)["corner_bars"] if len(pts) == 4]
     assert len(bottom_u) == 4 * 2                                        # two per corner
 
 
@@ -195,7 +195,7 @@ def test_drawn_corner_bars_and_ties_match_the_rules(detail):
     g = build_graph()
     g.set("corner_detail", detail)
     paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})
-    assert len(paths["rebar_laps"]) == g.get("footing_corner_bars")
+    assert len(paths["corner_bars"]) == g.get("footing_corner_bars")
     assert len(paths["footing_ties"]) == g.get("footing_ties")            # one loop per tie position
 
 
@@ -217,7 +217,7 @@ def test_solid_footing_steel_bends_round_on_the_bend_diameter():
     t = layout_tubes(v)
     dt = v["tie_bar_dia_m"]
     assert {b[6] for b in t["footing_ties"]["tubes"]} == {dt}
-    l_bars = t["rebar_laps"]["tubes"]
+    l_bars = t["corner_bars"]["tubes"]
     d = v["footing_bottom_bar_dia_m"]
     radius = v["bend_diameters"] * d / 2 + d / 2
     c = v["footing_side_cover_m"]

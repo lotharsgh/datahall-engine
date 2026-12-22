@@ -51,7 +51,7 @@
 <div id="dimlabels"></div>
 <div id="tip"></div>
 <div id="zoombox"></div>
-<div id="help">Drag to orbit (3D) · Shift-drag (3D) or drag (plan) a box to zoom to it · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
+<div id="help">Drag to orbit (3D) · Shift-drag (3D) or drag (plan) a box to zoom to it, right-click to undo · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
 
 <!-- An import map tells the browser where "three" lives, so the code below can
      import it by name, the same way Python imports a package. -->
@@ -636,7 +636,28 @@ function shown(obj) {                              // the object and every paren
   return true;
 }
 
+const zoomHistory = { "3d": [], plan: [] };       // views left by box zooms, newest last, per mode
+
+function snapshot() {
+  return mode === "plan"
+    ? { position: ortho.position.clone(), target: orthoControls.target.clone(), zoom: ortho.zoom }
+    : { position: persp.position.clone(), target: perspControls.target.clone(), fov: persp.fov };
+}
+
+function undoZoom() {
+  // Right-click: back to the view before the last box zoom in this mode.
+  const v = zoomHistory[mode].pop();
+  if (!v) return;
+  camera.position.copy(v.position);
+  controls.target.copy(v.target);
+  if (mode === "plan") ortho.zoom = v.zoom; else persp.fov = v.fov;
+  camera.updateProjectionMatrix();
+  controls.update();
+  saveView();
+}
+
 function zoomTo(box) {
+  zoomHistory[mode].push(snapshot());
   const ndc = new THREE.Vector2(...box.ndc);
   if (mode === "plan") {                           // true to scale: centre on the box, scale to fill
     const p = new THREE.Vector3(ndc.x, ndc.y, 0).unproject(ortho);
@@ -673,6 +694,18 @@ addEventListener("pointermove", (ev) => {
   Object.assign(boxDiv.style, { left: Math.min(x0, ev.clientX) + "px", top: Math.min(y0, ev.clientY) + "px",
                                 width: Math.abs(ev.clientX - x0) + "px", height: Math.abs(ev.clientY - y0) + "px" });
 }, true);
+let rightStart = null;                             // a right-click (no drag) undoes a box zoom; a right-drag pans
+addEventListener("pointerdown", (ev) => {
+  if (ev.target === renderer.domElement && ev.button === 2) rightStart = [ev.clientX, ev.clientY];
+}, true);
+addEventListener("pointerup", (ev) => {
+  if (ev.button !== 2 || !rightStart) return;
+  const moved = Math.hypot(ev.clientX - rightStart[0], ev.clientY - rightStart[1]);
+  rightStart = null;
+  if (moved < 4) undoZoom();
+}, true);
+renderer.domElement.addEventListener("contextmenu", (ev) => ev.preventDefault());   // no browser menu here
+
 addEventListener("pointerup", (ev) => {
   if (!dragStart) return;
   const box = zoomBox(...dragStart, ev.clientX, ev.clientY, innerWidth, innerHeight);
@@ -683,6 +716,7 @@ addEventListener("pointerup", (ev) => {
 
 function resetView() {
   // Back to the starting view of the mode you're in; the other mode keeps its own view.
+  zoomHistory[mode] = [];
   if (mode === "plan") {
     ortho.position.set(centre.x, centre.y, 100);
     orthoControls.target.copy(centre);

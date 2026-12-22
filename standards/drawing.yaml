@@ -23,9 +23,13 @@ layers:
     kind: lines
     label: Footing rebar
     color: "#8B4513"
+  corner_bars:
+    kind: lines
+    label: Footing corner bars
+    color: "#B8860B"            # dark gold: added bars at the corners, apart from the straight runs
   rebar_laps:
     kind: lines
-    label: Laps and corner bars
+    label: Slab laps
     color: "#E8912D"            # orange, so the laps stand out against the bars
   footing_ties:
     kind: lines
