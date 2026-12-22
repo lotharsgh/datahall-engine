@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-20 by graph_engine.py.
+Generated 2026-12-21 by graph_engine.py.
 
 ## Inputs
 
@@ -18,8 +18,8 @@ Generated 2026-12-20 by graph_engine.py.
 | `corner_tie_on_top_flag` | 1 | 1 | straight cross bars only: 1 = resting on top of the main bars; 0 = under them | criterion | TBD: structural engineer |
 | `corner_tie_type` | 1 | 1 | 1 = closed loop round the outside of all the footing bars (a stirrup); 2 = straight cross bars tied to the main bars | criterion | TBD: structural engineer |
 | `corner_ties_x_count` | 5 ties | 5 ties | ties on the x sides at each corner, some inside the corner square and the rest beyond it | criterion | TBD: structural engineer |
-| `corner_ties_x_spacing_m` | 10" | 0.254 m | tie spacing on the x sides | criterion | TBD: structural engineer |
-| `corner_ties_x_start_m` | 6" | 0.152 m | first tie on the x sides, from the outer edge of the footing | criterion | TBD: structural engineer |
+| `corner_ties_x_spacing_m` | 11" | 0.279 m | tie spacing on the x sides | criterion | TBD: structural engineer |
+| `corner_ties_x_start_m` | 4" | 0.102 m | first tie on the x sides, from the outer edge of the footing | criterion | TBD: structural engineer |
 | `corner_ties_y_count` | 3 ties | 3 ties | ties on the y sides at each corner; used only when corner_ties_y_mirror_flag = 0 | criterion | TBD: structural engineer |
 | `corner_ties_y_mirror_flag` | 1 | 1 | 1 = the y sides mirror the x-side ties beyond the corner square; 0 = the y sides use their own start, spacing and count (for example where lateral loads differ) | criterion | TBD: structural engineer |
 | `corner_ties_y_spacing_m` | 10" | 0.254 m | tie spacing on the y sides; used only when corner_ties_y_mirror_flag = 0 | criterion | TBD: structural engineer |
@@ -278,13 +278,13 @@ Generated 2026-12-20 by graph_engine.py.
 ### 39. `corner_ties_x_inside` = 2 ties
 
 - **Formula:** `min(corner_ties_x_count, max(0, ceil((footing_width_m - corner_ties_x_start_m) / corner_ties_x_spacing_m)))`
-- **Inputs:** `corner_ties_x_count` = 5 ties, `footing_width_m` = 2'-0" (0.61 m), `corner_ties_x_start_m` = 6" (0.152 m), `corner_ties_x_spacing_m` = 10" (0.254 m)
+- **Inputs:** `corner_ties_x_count` = 5 ties, `footing_width_m` = 2'-0" (0.61 m), `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
 - **Assumption:** x-side ties that fall inside the corner square (nearer the outer edge than the footing width)
 
 ### 40. `corner_ties_x_first_out_m` = 2'-2" (0.66 m)
 
 - **Formula:** `corner_ties_x_start_m + corner_ties_x_inside * corner_ties_x_spacing_m`
-- **Inputs:** `corner_ties_x_start_m` = 6" (0.152 m), `corner_ties_x_inside` = 2 ties, `corner_ties_x_spacing_m` = 10" (0.254 m)
+- **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `corner_ties_x_spacing_m` = 11" (0.279 m)
 - **Assumption:** from the outer edge to the first x-side tie beyond the corner square
 
 ### 41. `corner_ties_y_start_used_m` = 2'-2" (0.66 m)
@@ -293,10 +293,10 @@ Generated 2026-12-20 by graph_engine.py.
 - **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_first_out_m` = 2'-2" (0.66 m), `corner_ties_y_start_m` = 2'-2" (0.66 m)
 - **Assumption:** the y sides' first tie; mirrors the x sides' first tie past the corner square unless the y sides have their own
 
-### 42. `corner_ties_y_spacing_used_m` = 10" (0.254 m)
+### 42. `corner_ties_y_spacing_used_m` = 11" (0.279 m)
 
 - **Formula:** `corner_ties_y_mirror_flag * corner_ties_x_spacing_m + (1 - corner_ties_y_mirror_flag) * corner_ties_y_spacing_m`
-- **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_spacing_m` = 10" (0.254 m), `corner_ties_y_spacing_m` = 10" (0.254 m)
+- **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_spacing_m` = 11" (0.279 m), `corner_ties_y_spacing_m` = 10" (0.254 m)
 
 ### 43. `corner_ties_y_count_used` = 3 ties
 
@@ -309,36 +309,54 @@ Generated 2026-12-20 by graph_engine.py.
 - **Inputs:** `corner_ties_x_count` = 5 ties, `corner_ties_y_count_used` = 3 ties
 - **Assumption:** ties at the four corners only, for now
 
-### 45. `footing_tie_length_m` = 7'-2" (2.184 m)
+### 45. `corner_tie_near_outer_m` = 4" (0.102 m)
+
+- **Formula:** `corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m`
+- **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `footing_side_cover_m` = 3" (0.076 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
+- **Assumption:** the x-side tie inside the corner square nearest the bottom outer bar of the y sides, which runs through the square at the side cover
+
+### 46. `corner_tie_near_inner_m` = 1'-3" (0.381 m)
+
+- **Formula:** `corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_width_m - footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m`
+- **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
+- **Assumption:** the x-side tie inside the corner square nearest the bottom inner bar of the y sides, at the inner side cover
+
+### 47. `corner_tie_near_top_m` = 4" (0.102 m)
+
+- **Formula:** `corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_top_bar_offset_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m`
+- **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `footing_top_bar_offset_m` = 6" (0.152 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
+- **Assumption:** the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
+
+### 48. `footing_tie_length_m` = 7'-2" (2.184 m)
 
 - **Formula:** `(corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)`
 - **Inputs:** `corner_tie_type` = 1, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `slab_cover_m` = 2" (0.051 m), `corner_tie_levels` = 2
 - **Assumption:** steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level
 
-### 46. `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
+### 49. `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
 
 - **Formula:** `footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m`
 - **Inputs:** `footing_ties` = 32 ties, `footing_tie_length_m` = 7'-2" (2.184 m), `tie_bar_weight_kg_per_m` = 0.376 lb/ft (0.56 kg/m)
 
-### 47. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
+### 50. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
 
 - **Formula:** `slab_rebar_ordered_m * slab_bar_weight_kg_per_m`
 - **Inputs:** `slab_rebar_ordered_m` = 15180'-0" (4,626.864 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
 - **Assumption:** whole stock pieces as ordered
 
-### 48. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
+### 51. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
 
 - **Formula:** `footing_bars_bottom * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 49. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
+### 52. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
 
 - **Formula:** `footing_bars_top * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_top` = 1 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 50. `rebar_total_kg` = 11,301.412 lb (5,126.234 kg)
+### 53. `rebar_total_kg` = 11,301.412 lb (5,126.234 kg)
 
 - **Formula:** `slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg`
 - **Inputs:** `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg), `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg), `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
@@ -354,6 +372,7 @@ Generated 2026-12-20 by graph_engine.py.
 | `footing_frost_ok` | `footing_depth_m >= frost_depth_m` | PASS |  |
 | `corner_detail_ok` | `corner_detail == 1 or corner_detail == 2 or corner_detail == 3` | PASS |  |
 | `corner_tie_type_ok` | `(corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)` | PASS |  |
+| `corner_ties_clear_of_bars_ok` | `corner_ties_x_inside < 1 or (max(footing_side_cover_m - corner_tie_near_outer_m, corner_tie_near_outer_m - footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_width_m - footing_side_cover_m - corner_tie_near_inner_m, corner_tie_near_inner_m - footing_width_m + footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_top_bar_offset_m - corner_tie_near_top_m, corner_tie_near_top_m - footing_top_bar_offset_m) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)` | PASS |  |
 | `corner_ties_x_clear_ok` | `corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_y_clear_ok` | `corner_ties_y_count_used < 1 or corner_ties_y_start_used_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_start_ok` | `min(corner_ties_x_start_m, corner_ties_y_start_used_m) - tie_bar_dia_m / 2 >= footing_side_cover_m` | PASS |  |

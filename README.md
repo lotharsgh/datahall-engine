@@ -113,7 +113,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system; validated against the rule files |
-| `tests/` | pytest suite, 284 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 290 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -136,7 +136,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (284 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (290 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -149,7 +149,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
 - [x] Remove the Plotly fallback: one viewer, one set of display units
 - [ ] Re-record the demo video with the three.js viewer
-- [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, corner details (L, overlap or U clamp) with 50-diameter corner laps, and ties at each corner (start, spacing and count per side, mirrored by default, with a minimum clearance from the corner square); all drawn in the viewer
+- [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, corner details (L, overlap or U clamp) with 50-diameter corner laps, and ties at each corner (start, spacing and count per side, mirrored by default, with a minimum clearance from the corner square, and no tie inside the corner square allowed to run through the other side's bars); all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
 - [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks

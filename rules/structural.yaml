@@ -132,14 +132,14 @@ inputs:
   # from the footing's outer edge. By default (corner_ties_y_mirror_flag = 1) the y sides
   # mirror the x-side ties past the corner square; 0 gives the y sides their own values.
   - name: corner_ties_x_start_m
-    value: 6 in
+    value: 4 in
     units: m
     category: criterion
     assumption: first tie on the x sides, from the outer edge of the footing
     source: "TBD: structural engineer"
 
   - name: corner_ties_x_spacing_m
-    value: 10 in
+    value: 11 in
     units: m
     category: criterion
     assumption: tie spacing on the x sides
@@ -422,6 +422,21 @@ calculations:
     units: ties
     assumption: ties at the four corners only, for now
 
+  - name: corner_tie_near_outer_m
+    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+    units: m
+    assumption: the x-side tie inside the corner square nearest the bottom outer bar of the y sides, which runs through the square at the side cover
+
+  - name: corner_tie_near_inner_m
+    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_width_m - footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+    units: m
+    assumption: the x-side tie inside the corner square nearest the bottom inner bar of the y sides, at the inner side cover
+
+  - name: corner_tie_near_top_m
+    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_top_bar_offset_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+    units: m
+    assumption: the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
+
   - name: footing_tie_length_m
     formula: (corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)
     units: m
@@ -475,6 +490,11 @@ checks:
   - name: corner_tie_type_ok
     rule: (corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)
     message: corner_tie_type must be 1 (loop) or 2 (straight), corner_tie_levels 1 or 2, and corner_tie_on_top_flag 0 or 1
+
+  - name: corner_ties_clear_of_bars_ok        # ties inside the corner square must not run through the other side's bars
+    rule: corner_ties_x_inside < 1 or (max(footing_side_cover_m - corner_tie_near_outer_m, corner_tie_near_outer_m - footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_width_m - footing_side_cover_m - corner_tie_near_inner_m, corner_tie_near_inner_m - footing_width_m + footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_top_bar_offset_m - corner_tie_near_top_m, corner_tie_near_top_m - footing_top_bar_offset_m) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)
+    message: A corner tie inside the corner square runs through a footing bar of the other side; move the ties' start or spacing
+    # checks the bottom outer and inner bars and the top bar; middle bottom bars (three or more) are not checked yet
 
   - name: corner_ties_x_clear_ok
     rule: corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m
@@ -851,6 +871,36 @@ examples:
     given: {corner_tie_type: 2, corner_tie_levels: 3, corner_tie_on_top_flag: 1}
     expect: false
     note: there are only two levels of bars to tie
+
+  - node: corner_tie_near_outer_m
+    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_ties_x_spacing_m: 0.2794}
+    expect: 0.1016
+    note: "ties at 4 and 15 in inside the square; the bar at 3 in is nearest the first: (3 - 4) / 11 - 0.5 = -0.59, ceil 0, so the tie at 4 in (0.1016 m)"
+
+  - node: corner_tie_near_inner_m
+    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, corner_ties_x_spacing_m: 0.2794}
+    expect: 0.381
+    note: "the inner bar at 24 - 3 = 21 in: (21 - 4) / 11 - 0.5 = 1.05, ceil 2, but only 2 ties inside so the second, at 4 + 11 = 15 in (0.381 m)"
+
+  - node: corner_tie_near_top_m
+    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_top_bar_offset_m: 0.1524, corner_ties_x_spacing_m: 0.2794}
+    expect: 0.1016
+    note: "the top bar at 6 in: (6 - 4) / 11 - 0.5 = -0.32, ceil 0, so the tie at 4 in"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1016, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.381, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1016, footing_top_bar_dia_m: 0.015875}
+    expect: true
+    note: "centres apart: outer bar 1 in, inner bar 6 in, top bar 2 in; each at least (5/8 + 3/8) / 2 = 1/2 in"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.4064, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1524, footing_top_bar_dia_m: 0.015875}
+    expect: false
+    note: "ties starting at 6 in: one sits exactly on the top bar on the anchor bolt line, 0 in apart"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 0, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.4064, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1524, footing_top_bar_dia_m: 0.015875}
+    expect: true
+    note: no ties inside the corner square, nothing to clash with
 
   - node: corner_ties_x_clear_ok
     given: {corner_ties_x_count: 5, corner_ties_x_inside: 2, corner_ties_x_first_out_m: 0.6604, footing_width_m: 0.6096, corner_tie_min_clear_m: 0.0381}
