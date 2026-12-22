@@ -20,6 +20,9 @@
   #dimlabels { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   .dim { position: absolute; left: 0; top: 0; padding: 0 2px; white-space: nowrap;
          pointer-events: auto; cursor: help; }
+  #zoombox { position: fixed; display: none; pointer-events: none; border: 1px dashed #2c2c2a;
+             background: rgba(44, 44, 42, 0.06); }
+  body.wire #zoombox { border-color: var(--text); background: transparent; }
   #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
          padding: 4px 8px; border-radius: 4px; font-size: 12px; }
   #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
@@ -42,11 +45,13 @@
   <button id="mode3d" class="on">3D</button>
   <button id="modeplan">Plan</button>
   <button id="modewire">Wireframe</button>
+  <button id="modereset" title="Back to the starting view of 3D or plan">Reset view</button>
   <label><input id="showdims" type="checkbox" checked>Dimensions</label>
 </div>
 <div id="dimlabels"></div>
 <div id="tip"></div>
-<div id="help">Drag to orbit (3D) · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
+<div id="zoombox"></div>
+<div id="help">Drag to orbit (3D) · Shift-drag (3D) or drag (plan) a box to zoom to it · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
 
 <!-- An import map tells the browser where "three" lives, so the code below can
      import it by name, the same way Python imports a package. -->
@@ -103,6 +108,7 @@ const perspControls = new OrbitControls(persp, renderer.domElement);
 perspControls.target.set(centre.x, centre.y, H / 3);
 perspControls.enableDamping = true;       // eases to a stop instead of halting
 perspControls.zoomToCursor = true;        // the wheel zooms toward the pointer, as in CAD, not the orbit centre
+const perspHome = { position: persp.position.clone(), target: perspControls.target.clone(), fov: persp.fov };   // for Reset view
 
 // Plan: orthographic (no perspective, true to scale), looking straight down.
 // Screen-up is -x, so the rows run across the screen and the long side fills it.
@@ -114,6 +120,7 @@ const orthoControls = new OrbitControls(ortho, renderer.domElement);
 orthoControls.target.copy(centre);
 orthoControls.enableRotate = false;       // a plan stays a plan: pan and zoom only
 orthoControls.zoomToCursor = true;
+orthoControls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };  // left-drag: zoom box
 orthoControls.enabled = false;
 
 function fitPlan() {
@@ -422,7 +429,7 @@ function saveView() {
     localStorage.setItem(STORE, JSON.stringify({
       theme, mode, dims: showDims.checked,
       layers: Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, box.checked])),
-      persp: { position: persp.position.toArray(), target: perspControls.target.toArray() },
+      persp: { position: persp.position.toArray(), target: perspControls.target.toArray(), fov: persp.fov },
       ortho: { position: ortho.position.toArray(), target: orthoControls.target.toArray(), zoom: ortho.zoom },
     }));
   } catch (e) { /* no storage here: the view just starts from the defaults */ }
@@ -439,6 +446,7 @@ function restoreView() {
       const xyz = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
       if (xyz(v.persp?.position) && xyz(v.persp?.target)) {
         persp.position.fromArray(v.persp.position); perspControls.target.fromArray(v.persp.target);
+        if (v.persp.fov > 0 && v.persp.fov <= perspHome.fov) { persp.fov = v.persp.fov; persp.updateProjectionMatrix(); }
       }
       if (xyz(v.ortho?.position) && xyz(v.ortho?.target) && v.ortho.zoom > 0) {
         ortho.position.fromArray(v.ortho.position); orthoControls.target.fromArray(v.ortho.target);
@@ -602,6 +610,92 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
   tip.style.top = ev.clientY + 14 + "px";
   tip.style.display = "block";
 });
+
+// ---------------------------------------------------------------- zoom box and reset view
+function zoomBox(x0, y0, x1, y1, w, h) {
+  // A box dragged on screen (pixels) in a w x h view: its centre in screen and in
+  // normalised device coordinates (-1..1, y up), and how much of the view it fills
+  // (0.25 = a quarter: zoom in 4 times). Null when the box is too small to mean anything.
+  const bw = Math.abs(x1 - x0), bh = Math.abs(y1 - y0);
+  if (bw < 6 && bh < 6) return null;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  return { cx, cy, ndc: [cx / w * 2 - 1, -(cy / h) * 2 + 1], fill: Math.max(bw / w, bh / h) };
+}
+
+function narrowedFov(fovDeg, fill, minDeg) {
+  // The vertical field of view that shows just the boxed part of the view: on screen,
+  // distance is proportional to the tangent of the angle, so the tangent scales by fill.
+  const half = Math.atan(Math.tan(fovDeg * Math.PI / 360) * fill);
+  return Math.max(minDeg, half * 360 / Math.PI);
+}
+
+function shown(obj) {                              // the object and every parent visible
+  for (let o = obj; o; o = o.parent) if (!o.visible) return false;
+  return true;
+}
+
+function zoomTo(box) {
+  const ndc = new THREE.Vector2(...box.ndc);
+  if (mode === "plan") {                           // true to scale: centre on the box, scale to fill
+    const p = new THREE.Vector3(ndc.x, ndc.y, 0).unproject(ortho);
+    ortho.position.x = p.x; ortho.position.y = p.y;
+    orthoControls.target.set(p.x, p.y, orthoControls.target.z);
+    ortho.zoom /= box.fill;
+    ortho.updateProjectionMatrix();
+  } else {                                         // like a zoom lens: the box becomes the angle of view
+    ray.setFromCamera(ndc, persp);                 // the ray through the box centre
+    const hit = ray.intersectObjects(world.children, true).find((h) => h.object.isMesh && shown(h.object));
+    const p = hit ? hit.point
+      : ray.ray.at(persp.position.distanceTo(perspControls.target), new THREE.Vector3());   // nothing there: same depth
+    perspControls.target.copy(p);                 // look through the box centre, orbit round what's there
+    persp.fov = narrowedFov(persp.fov, box.fill, 0.5);
+    persp.updateProjectionMatrix();
+  }
+  controls.update();
+  saveView();
+}
+
+const boxDiv = document.getElementById("zoombox");
+let dragStart = null;
+addEventListener("pointerdown", (ev) => {
+  // Captured before the camera controls see it: plan left-drag, or Shift + left-drag in 3D.
+  if (ev.target !== renderer.domElement || ev.button !== 0) return;
+  if (!(mode === "plan" || ev.shiftKey)) return;
+  ev.stopPropagation();
+  dragStart = [ev.clientX, ev.clientY];
+  Object.assign(boxDiv.style, { display: "block", left: ev.clientX + "px", top: ev.clientY + "px", width: "0", height: "0" });
+}, true);
+addEventListener("pointermove", (ev) => {
+  if (!dragStart) return;
+  const [x0, y0] = dragStart;
+  Object.assign(boxDiv.style, { left: Math.min(x0, ev.clientX) + "px", top: Math.min(y0, ev.clientY) + "px",
+                                width: Math.abs(ev.clientX - x0) + "px", height: Math.abs(ev.clientY - y0) + "px" });
+}, true);
+addEventListener("pointerup", (ev) => {
+  if (!dragStart) return;
+  const box = zoomBox(...dragStart, ev.clientX, ev.clientY, innerWidth, innerHeight);
+  dragStart = null;
+  boxDiv.style.display = "none";
+  if (box) zoomTo(box);
+}, true);
+
+function resetView() {
+  // Back to the starting view of the mode you're in; the other mode keeps its own view.
+  if (mode === "plan") {
+    ortho.position.set(centre.x, centre.y, 100);
+    orthoControls.target.copy(centre);
+    ortho.zoom = 1;
+    fitPlan();
+  } else {
+    persp.position.copy(perspHome.position);
+    perspControls.target.copy(perspHome.target);
+    persp.fov = perspHome.fov;
+    persp.updateProjectionMatrix();
+  }
+  controls.update();
+  saveView();
+}
+document.getElementById("modereset").addEventListener("click", resetView);
 
 // ---------------------------------------------------------------- resize and draw loop
 addEventListener("resize", () => {

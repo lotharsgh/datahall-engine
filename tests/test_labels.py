@@ -141,3 +141,52 @@ def test_ground_grid_lines_beside_the_building_are_split_not_dropped():
     segs = grid([-10, -10, 20, 20], [0, 0, 10, 10], 5)
     across_y5 = [s for s in segs if s[1] == s[3] == 5]
     assert across_y5 == [[-10, 5, 0, 5], [10, 5, 20, 5]]            # stops at the clear band, carries on past it
+
+
+# ---------------------------------------------------------------- zoom box
+
+def zoom_box(*args):
+    """Run zoomBox() from the viewer page."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = PAGE.read_text(encoding="utf-8")
+    js = re.search(r"^function zoomBox\(x0, y0, x1, y1, w, h\) \{.*?^\}", page, re.S | re.M).group(0)
+    script = f"{js}\nconsole.log(JSON.stringify(zoomBox({', '.join(map(str, args))})));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_zoom_box_centres_on_the_box_and_scales_to_fill():
+    box = zoom_box(100, 100, 300, 200, 800, 400)        # 200 x 100 px in an 800 x 400 view
+    assert (box["cx"], box["cy"]) == (200, 150)
+    assert box["ndc"] == pytest.approx([-0.5, 0.25])     # left of centre, above it
+    assert box["fill"] == pytest.approx(0.25)            # the wider way decides: zoom in 4 times
+
+
+def test_zoom_box_works_dragged_in_any_direction():
+    assert zoom_box(300, 200, 100, 100, 800, 400) == zoom_box(100, 100, 300, 200, 800, 400)
+
+
+def test_a_click_without_a_drag_does_not_zoom():
+    assert zoom_box(100, 100, 103, 104, 800, 400) is None
+
+
+def narrowed_fov(*args):
+    """Run narrowedFov() from the viewer page."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = PAGE.read_text(encoding="utf-8")
+    js = re.search(r"^function narrowedFov\(fovDeg, fill, minDeg\) \{.*?^\}", page, re.S | re.M).group(0)
+    script = f"{js}\nconsole.log(JSON.stringify(narrowedFov({', '.join(map(str, args))})));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_3d_zoom_box_narrows_the_view_to_the_box():
+    # A box a quarter of the view's height: the new view's half-angle has a quarter of the tangent.
+    expected = 2 * math.degrees(math.atan(math.tan(math.radians(22.5)) * 0.25))
+    assert narrowed_fov(45, 0.25, 0.5) == pytest.approx(expected)             # about 11.8 degrees
+    assert narrowed_fov(45, 1.0, 0.5) == pytest.approx(45)                    # the whole view: no change
+    assert narrowed_fov(1, 0.01, 0.5) == pytest.approx(0.5)                   # never narrower than the floor
