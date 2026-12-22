@@ -422,11 +422,13 @@ applyTheme(data.default_theme);
 // The studio rebuilds this page on every slider change, so a new page would start from
 // the defaults. Keep the viewer's own choices (theme, 3D or plan, cameras, layers shown)
 // in browser storage and restore them. The design itself always comes fresh from Python.
+// sessionStorage lasts as long as the browser tab: a new tab or window opens on the
+// default view (as a first-time visitor sees it), not wherever the camera was left.
 
 function saveView() {
   if (!viewReady) return;
   try {
-    localStorage.setItem(STORE, JSON.stringify({
+    sessionStorage.setItem(STORE, JSON.stringify({
       theme, mode, dims: showDims.checked,
       layers: Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, box.checked])),
       persp: { position: persp.position.toArray(), target: perspControls.target.toArray(), fov: persp.fov },
@@ -437,7 +439,7 @@ function saveView() {
 
 function restoreView() {
   let v = null;
-  try { v = JSON.parse(localStorage.getItem(STORE)); } catch (e) { /* no storage */ }
+  try { v = JSON.parse(sessionStorage.getItem(STORE)); } catch (e) { /* no storage */ }
   if (v) {
     try {
       for (const [name, on] of Object.entries(v.layers ?? {})) if (boxes[name]) boxes[name].checked = on;
