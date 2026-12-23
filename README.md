@@ -34,7 +34,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Rebar at true size.** Zoom in and the bars become solid round bars at their catalog diameter: the slab mat's two layers touching, lapped pieces side by side in contact, footing bars meeting at the corners by one of three details (L clamp, overlap clamp, U clamp) with their turned ends and corner bars lapped in contact, bends on the bend diameter from the rules, bars along one side resting on those along the other where they cross, and ties at every corner, either closed loops round the outside of the bars or straight cross bars on top of (or under) the bottom and top bars, as the engineer chooses. Zoomed out, where the thickest bars would be under a pixel and a half wide, all the rebar is drawn as thin lines instead; the whole cage switches together.
 - **Wireframe theme.** One button switches the viewer to a dark look: faint faces, glowing edges, an amber hall outline, a ground grid kept clear of the building and its dimensions, and dimension text on opaque tags. The design is the same; only the drawing changes, and every colour is in the drawing standard.
 - **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
-- **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units. Adding a control is a line of YAML, checked against the rule files.
+- **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units, and bar-size pickers (#3 to #8, from the rebar catalog) for the slab, footing and tie bars. A picked size changes the bar's diameter and weight and everything downstream, and the calculation package marks it as a studio pick. Adding a control is a line of YAML, checked against the rule files.
 
 
 ## Example
@@ -112,8 +112,8 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/index.html` | three.js viewer: 3D and plan views, dimensions, legend toggles, hover; reads `window.SCENE` or `web/scene.json` |
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
-| `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system; validated against the rule files |
-| `tests/` | pytest suite, 290 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
+| `tests/` | pytest suite, 296 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -136,7 +136,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (290 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (296 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

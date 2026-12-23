@@ -134,6 +134,8 @@ class Graph:
         in_progress: Names being computed right now, to detect dependency cycles.
         show: A function (value, units) -> text for display units, or None to
             show internal units. build_graph() sets it from settings.yaml.
+        bars: Catalog picks by name, such as a bar size: the rule loader fills
+            it, and rules.set_bar() changes a pick. Empty for a hand-built graph.
     """
 
     def __init__(self):
@@ -141,6 +143,7 @@ class Graph:
         self.nodes = {}
         self.in_progress = []
         self.show = None
+        self.bars = {}
 
     def add(self, name,formula="", value=None, **info):
         """Add an input (a value) or a calculation (a formula) to the graph.

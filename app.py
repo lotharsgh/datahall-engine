@@ -9,6 +9,7 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
+from rules import load_rebar_catalog, set_bar
 from studio import load_studio, picked_value, slider_range
 from studio import problems as studio_problems
 from units import load_settings
@@ -34,12 +35,16 @@ problems = studio_problems(STUDIO, g)
 if problems:                                       # say what's wrong instead of drawing a broken sidebar
     st.error("standards/studio.yaml doesn't fit the rule files:\n\n" + "\n".join(f"- {p}" for p in problems))
     st.stop()
-CONTROLS = [c.node for section in STUDIO.sections for c in section.controls]
-baseline = {name: g.nodes[name].value for name in CONTROLS}
+CATALOG = load_rebar_catalog()                     # bar sizes a bar control offers
+INPUTS = [name for name, n in g.nodes.items() if not n.formula]
+baseline = {name: g.nodes[name].value for name in INPUTS}
 
 
 def control(c):
-    """Draw one control; return the input's value in its internal unit."""
+    """Draw one control; return the input's value in its internal unit, or a bar's size."""
+    if c.bar is not None:
+        sizes = list(CATALOG)
+        return st.selectbox(c.label, sizes, index=sizes.index(g.bars[c.bar]["size"]), key=f"bar:{c.bar}")
     n = g.nodes[c.node]
     if c.choices is not None:
         keys = list(c.choices)
@@ -50,14 +55,20 @@ def control(c):
     return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
-values = {}
+values, bars = {}, {}
 with st.sidebar:
     for section in STUDIO.sections:                # one collapsible section per discipline
         with st.expander(section.title, expanded=section.expanded):
-            values |= {c.node: control(c) for c in section.controls}
+            for c in section.controls:
+                if c.bar is not None:
+                    bars[c.bar] = control(c)
+                else:
+                    values[c.node] = control(c)
 
 for name, value in values.items():
     g.set(name, value)
+for name, size in bars.items():                    # a bar size sets its diameter and weight nodes
+    set_bar(g, name, size, CATALOG)
 
 # Key results, straight from the engine
 cols = st.columns(5)
@@ -80,7 +91,7 @@ st.iframe(viewer_html(scene(g)), height=750)          # an HTML string or a URL
 
 # The calculation package for exactly this scenario
 changes = [(name, baseline[name], g.nodes[name].value, g.nodes[name].units)
-           for name in CONTROLS if g.nodes[name].value != baseline[name]]
+           for name in INPUTS if g.nodes[name].value != baseline[name]]
 with tempfile.TemporaryDirectory() as tmp:
     path = Path(tmp) / "calc_report.md"
     g.report(str(path), title="Data hall calculation report (studio scenario)", changes=changes)

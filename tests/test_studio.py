@@ -25,6 +25,7 @@ sections:
     controls:
       - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
       - {node: corner_detail, label: Corner detail, choices: {1: bent through, 2: corner bars}}
+      - {bar: slab_bar, label: Slab bars}
 """
 
 
@@ -34,7 +35,7 @@ def test_the_real_controls_fit_the_rule_files(g):
 
 def test_a_good_file_loads(tmp_path):
     s = load_studio(write(tmp_path, GOOD))
-    assert [c.node for c in s.sections[0].controls] == ["rack_weight_kg", "corner_detail"]
+    assert [c.node or c.bar for c in s.sections[0].controls] == ["rack_weight_kg", "corner_detail", "slab_bar"]
     assert s.sections[0].expanded
 
 
@@ -46,6 +47,9 @@ def test_a_good_file_loads(tmp_path):
     ("choices: {1: bent through, 2: corner bars}", "choices: {}"),                  # nothing to pick
     ("label: Rack weight,", "label: Rack weight, colour: red,"),                    # misspelled field
     ("studio: controls", "studio: sliders"),                                        # wrong kind of file
+    ("{bar: slab_bar,", "{bar: slab_bar, node: slab_bar_dia_m,"),                   # a bar and a node
+    ("{bar: slab_bar, label: Slab bars}", "{bar: slab_bar, label: Slab bars, choices: {1: a}}"),  # bar sizes are the catalog's
+    ("{bar: slab_bar, label: Slab bars}", "{label: Slab bars}"),                    # neither a bar nor a node
 ])
 def test_bad_files_are_rejected(tmp_path, bad, why):
     assert bad in GOOD
@@ -62,12 +66,15 @@ def test_a_control_that_does_not_fit_the_design_is_reported(g, tmp_path):
       - {node: max_racks_per_row, label: Racks, si: [8, 40, 1, racks], us: [8, 40, 1, bars]}
       - {node: rack_weight_kg, label: Again, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
       - {node: footing_bars_top, label: Top bars, choices: {2: two, 3: three}}
+      - {bar: wall_bar, label: Wall bars}
+      - {bar: slab_bar, label: Slab bars again}
 """
     found = problems(load_studio(write(tmp_path, text)), g)
     for expected in ["no_such_node_m: not a node", "hall_length_m: calculated",
                      "g_accel: a constant", "slab_capacity_kpa: us unit 'ft' doesn't fit 'kPa'",
                      "max_racks_per_row: us unit 'bars' must be 'racks'", "rack_weight_kg: has two controls",
-                     "footing_bars_top: baseline value 1 isn't one of the choices"]:
+                     "footing_bars_top: baseline value 1 isn't one of the choices",
+                     "wall_bar: not a bar in the rule files", "slab_bar: has two controls"]:
         assert any(p.startswith(expected) for p in found), expected
 
 

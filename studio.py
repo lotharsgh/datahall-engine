@@ -21,8 +21,13 @@ class Strict(BaseModel):
 
 
 class Control(Strict):
-    """One control: a slider with a range per display system, or a pick-one list."""
-    node: str
+    """One control: a slider with a range per display system, a pick-one list, or a bar size.
+
+    A slider or pick-one list changes an input `node`. A `bar` control picks a size
+    for a bar from a rule file's `bars:` list, from the sizes in the rebar catalog.
+    """
+    node: str | None = None
+    bar: str | None = None
     label: str = Field(min_length=1)
     si: tuple[float, float, float, str] | None = None     # min, max, step, unit shown
     us: tuple[float, float, float, str] | None = None
@@ -31,6 +36,12 @@ class Control(Strict):
     @model_validator(mode="after")
     def _slider_or_choices(self):
         """A slider needs both ranges, a pick-one control needs choices; never both."""
+        if (self.node is None) == (self.bar is None):
+            raise ValueError(f"{self.node or self.bar}: give a node or a bar, not both or neither")
+        if self.bar is not None:
+            if self.si or self.us or self.choices:
+                raise ValueError(f"{self.bar}: a bar control takes its sizes from the catalog: no ranges or choices")
+            return self
         slider = self.si is not None or self.us is not None
         if slider == (self.choices is not None):
             raise ValueError(f"{self.node}: give si and us ranges for a slider, or choices, not both or neither")
@@ -93,10 +104,14 @@ def problems(studio, g):
     """
     found, seen = [], set()
     for control in (c for s in studio.sections for c in s.controls):
-        name = control.node
+        name = control.node or control.bar
         if name in seen:
             found.append(f"{name}: has two controls")
         seen.add(name)
+        if control.bar is not None:
+            if name not in g.bars:
+                found.append(f"{name}: not a bar in the rule files")
+            continue
         n = g.nodes.get(name)
         if n is None:
             found.append(f"{name}: not a node in the rule files")

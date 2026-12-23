@@ -76,6 +76,33 @@ def test_unknown_bar_size_is_rejected():
         rules.bar_inputs(rules.Bar(name="slab_bar", size="#14", source="test"), rules.load_rebar_catalog())
 
 
+def test_picking_another_bar_size_changes_everything_downstream():
+    g = graph_engine.build_graph()
+    assert g.bars["footing_bottom_bar"]["size"] == "#5"
+    rules.set_bar(g, "footing_bottom_bar", "#6")
+    assert g.get("footing_bottom_bar_dia_m") == pytest.approx(0.01905)                   # 3/4 in
+    assert g.get("footing_bottom_bar_weight_kg_per_m") == pytest.approx(1.502 * 0.45359237 / 0.3048)
+    assert g.get("footing_bottom_corner_lap_m") == pytest.approx(50 * 0.01905)          # 50 d = 0.9525 m
+    assert g.bars["footing_bottom_bar"]["size"] == "#6"
+    assert "studio pick, rule file has #5" in g.nodes["footing_bottom_bar_dia_m"].source
+
+
+def test_picking_the_rule_file_size_again_restores_it():
+    g = graph_engine.build_graph()
+    before = (g.nodes["slab_bar_dia_m"].source, g.get("slab_lap_m"))
+    rules.set_bar(g, "slab_bar", "#7")
+    rules.set_bar(g, "slab_bar", "#4")
+    assert (g.nodes["slab_bar_dia_m"].source, g.get("slab_lap_m")) == before
+
+
+def test_picking_an_unknown_bar_or_size_is_rejected():
+    g = graph_engine.build_graph()
+    with pytest.raises(ValueError, match="unknown bar size '#14'"):
+        rules.set_bar(g, "slab_bar", "#14")
+    with pytest.raises(ValueError, match="'wall_bar': not a bar"):
+        rules.set_bar(g, "wall_bar", "#4")
+
+
 def test_every_formula_agrees_with_its_units():
     """Each formula, run with pint quantities, gives the same number in its declared unit."""
     assert units.check_formula_units(graph_engine.build_graph()) == []
