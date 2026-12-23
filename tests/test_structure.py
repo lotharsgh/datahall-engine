@@ -196,13 +196,15 @@ def test_drawn_corner_bars_and_ties_match_the_rules(detail):
     g.set("corner_detail", detail)
     paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})
     assert len(paths["corner_bars"]) == g.get("footing_corner_bars")
-    assert len(paths["footing_ties"]) == g.get("footing_ties")            # one loop per tie position
+    loops = [pts for pts, _ in paths["footing_ties"] if pts[0] == pts[-1]]
+    assert len(loops) == g.get("tie_loops") == g.get("footing_ties")       # one loop per tie position
 
 
 def test_ties_sit_where_the_rules_put_them_and_wrap_every_bar():
     v = values()
     fw, d, dt = v["footing_width_m"], v["footing_bottom_bar_dia_m"], v["tie_bar_dia_m"]
-    sw = [pts for pts, _ in _footing_paths(v)["footing_ties"] if max(p[0] for p in pts) < 2 and max(p[1] for p in pts) < 2]
+    sw = [pts for pts, _ in _footing_paths(v)["footing_ties"]
+          if pts[0] == pts[-1] and max(p[0] for p in pts) < 2 and max(p[1] for p in pts) < 2]   # the loops
     across_x = sorted(pts[0][0] for pts in sw if len({round(p[0], 9) for p in pts}) == 1)
     across_y = sorted(pts[0][1] for pts in sw if len({round(p[1], 9) for p in pts}) == 1)
     assert across_x == pytest.approx([0.1524 + j * 0.254 for j in range(5)])     # 2 inside the corner square, 3 past it
@@ -247,9 +249,29 @@ def test_drawn_loop_is_the_rules_tie_length(tie):
     from rules import set_bar
     g = build_graph()
     set_bar(g, "tie_bar", tie)                                          # #8 also drops the top steel
-    loop = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"][0][0]
+    ties = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
+    loop, tail = ties[0][0], ties[1][0]
     drawn = sum(math.dist(p, q) for p, q in zip(loop, loop[1:]))        # centreline, before the bends round off
-    assert drawn == pytest.approx(g.get("footing_tie_length_m"))
+    assert drawn == pytest.approx(2 * (g.get("footing_tie_width_m") + g.get("footing_tie_height_m")))
+    assert drawn + 2 * g.get("tie_hook_135_m") == pytest.approx(g.get("tie_loop_m"))   # plus two hooks
+    assert math.dist(*tail) == pytest.approx(g.get("tie_hook_135_ext_m"))            # a hook's straight tail
+
+
+def test_two_piece_tie_is_an_open_u_and_a_cap_tie_with_their_hooks():
+    g = build_graph()
+    g.set("corner_tie_type", 3)
+    ties = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
+    assert len(ties) == 6 * g.get("footing_ties")                       # U, 2 tails, cap, 2 tails per position
+    u, u_tail, _, cap, cap_135, cap_90 = (pts for pts, _ in ties[:6])
+    length = lambda pts: sum(math.dist(p, q) for p, q in zip(pts, pts[1:]))
+    assert u[0] != u[-1]                                                # open at the top
+    assert length(u) + 2 * g.get("tie_hook_135_m") == pytest.approx(g.get("tie_u_m"))
+    assert length(cap) + g.get("tie_hook_135_m") + g.get("tie_hook_90_m") == pytest.approx(g.get("tie_cap_m"))
+    assert u[0][2] == cap[0][2] and cap[0][2] == cap[-1][2]             # the cap closes the U across its top
+    assert math.dist(*u_tail) == pytest.approx(g.get("tie_hook_135_ext_m"))
+    assert math.dist(*cap_135) == pytest.approx(g.get("tie_hook_135_ext_m"))
+    assert math.dist(*cap_90) == pytest.approx(g.get("tie_hook_90_ext_m"))
+    assert g.violations() == []
 
 
 def test_no_straight_tie_across_a_single_top_bar():

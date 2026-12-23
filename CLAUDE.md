@@ -41,11 +41,13 @@ examples:        # worked examples: one per calculation or check, at least
     note: 1520 - 1518 = 2.0 m
 ```
 
+Two optional lists for reinforcing steel (see `rules/structural.yaml`): `bars:` picks a size per area from `catalog/rebar_us.yaml` (making `<name>_dia_m` and `<name>_weight_kg_per_m`), and `bar_list:` declares the bar list's marks, each naming a bar, a shape, and the nodes for its cut length (in m) and count. The loader checks both against the graph.
+
 Rules:
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.
 - **Every input needs a `source`.** If the value is not confirmed yet, write `TBD: <who or what will confirm it>`. Never invent a source.
-- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`. A formula can use nodes from any rule file.
+- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`, and `grid_gap(a0, da, na, b0, db, nb)` (the smallest distance between two rows of evenly spaced points, such as ties and the bars they pass). A formula can use nodes from any rule file.
 - **A name is defined once** across all files. The loader rejects duplicates.
 - **Units.** Inside, the engine is SI, and a node's declared `units` must be the internal unit for its quantity: `m`, `m²`, `m³`, `kg`, `kg/m`, `kPa`, `kW`, `m/s²`, `kN`, or a count (`racks`, `bars`, `pieces`, ...). The name's suffix must agree (`_m` is `m`, `_kpa` is `kPa`). Write a value in whatever unit it was given in, with the unit in the value: `value: 20 ft`, `value: 8 in`. The loader converts it with pint. Never change `units:` to `ft`; the loader rejects it.
 - **No hidden conversions in formulas.** A conversion factor is a named constant input (`newtons_per_kilonewton`), never a bare `1000`. The tests run every formula with units attached, and a formula whose units don't fit, or whose number changes once pint does the conversion, fails.

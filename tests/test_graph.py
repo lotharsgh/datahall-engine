@@ -1,3 +1,5 @@
+import math
+
 import pytest
 
 import graph_engine
@@ -343,3 +345,11 @@ def test_report_shows_display_and_internal_values(g, tmp_path):
     text = path.read_text(encoding="utf-8")
     assert '| `slab_thickness_m` | 8" | 0.203 m |' in text
     assert "= 5,715.636 ft² (531 m²)" in text
+
+
+def test_grid_gap_is_the_closest_pair_between_two_rows_of_points():
+    from graph_engine import grid_gap, evaluate
+    assert grid_gap(4, 11, 2, 3, 18, 2) == 1                  # 4, 15 against 3, 21: 4 - 3
+    assert grid_gap(4, 8, 3, 3, 9, 3) == 0                    # 4, 12, 20 against 3, 12, 21
+    assert grid_gap(4, 8, 0, 3, 9, 3) == math.inf             # an empty row: nothing to clash
+    assert evaluate("grid_gap(a, 1, 2, b, 1, 1)", {"a": 0, "b": 5}) == 4   # formulas may use it

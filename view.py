@@ -30,7 +30,8 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "footing_bottom_corner_lap_m", "footing_top_corner_lap_m", "tie_bar_dia_m",
               "corner_ties_x_start_m", "corner_ties_x_spacing_m", "corner_ties_x_count",
               "corner_ties_y_start_used_m", "corner_ties_y_spacing_used_m", "corner_ties_y_count_used",
-              "corner_tie_type", "corner_tie_levels_used", "corner_tie_on_top_flag"]
+              "corner_tie_type", "corner_tie_levels_used", "corner_tie_on_top_flag",
+              "tie_hook_135_ext_m", "tie_hook_90_ext_m"]
 
 
 def layout_boxes(v):
@@ -168,7 +169,9 @@ def _footing_paths(v):
     Returns:
         {"footing_rebar": [...], "corner_bars": [...], "footing_ties": [...]}, each a list of
         (points, diameter): points are (x, y, z) in m. A loop tie's path is closed (last =
-        first); straight ties are one path per level, touching the bars they cross.
+        first) and followed by its two hook tails; a two-piece tie is the open U, its two
+        tails, then the cap tie and its two tails; straight ties are one path per level,
+        touching the bars they cross.
     """
     L, W = v["hall_length_m"], v["hall_width_m"]
     fw, side = v["footing_width_m"], v["footing_side_cover_m"]
@@ -209,11 +212,27 @@ def _footing_paths(v):
     on_top = 1 if int(v["corner_tie_on_top_flag"]) == 1 else -1
     levels = layers[:int(v["corner_tie_levels_used"])]                    # bottom, then top
 
+    e135, e90 = v["tie_hook_135_ext_m"], v["tie_hook_90_ext_m"]
+    d135 = e135 / 2 ** 0.5                                         # a 135 degree tail heads diagonally into the core
+
     def tie(across_x, at):
-        """The steel at one tie position: a loop round all the bars, or straight bars across."""
-        if int(v["corner_tie_type"]) == 1:                         # round the outside of every bar
+        """The steel at one tie position: a loop, a U stirrup and its cap tie, or straight bars across.
+
+        Hooks are drawn as their straight tails from the corner they wrap; a second piece at
+        the same position (the other hook of a loop, a cap tie) sits one tie diameter along.
+        """
+        place = lambda pts, shift=0.0: [(at + shift, q, z) if across_x else (q, at + shift, z) for q, z in pts]
+        kind = int(v["corner_tie_type"])
+        if kind == 1:                                              # closed, both ends hooked at one top corner
             loop = [(lo, zlo), (hi, zlo), (hi, zhi), (lo, zhi), (lo, zlo)]
-            return [[(at, q, z) if across_x else (q, at, z) for q, z in loop]]
+            tail = [(lo, zhi), (lo + d135, zhi - d135)]
+            return [place(loop), place(tail), place(tail, dt)]
+        if kind == 3:                                              # open U round the bottom, closed by a cap tie
+            u = [(lo, zhi), (lo, zlo), (hi, zlo), (hi, zhi)]
+            cap = [(lo, zhi), (hi, zhi)]
+            return [place(u), place([(lo, zhi), (lo + d135, zhi - d135)]), place([(hi, zhi), (hi - d135, zhi - d135)]),
+                    place(cap, dt), place([(lo, zhi), (lo + d135, zhi - d135)], dt),     # 135 degrees at one end
+                    place([(hi, zhi), (hi, zhi - e90)], dt)]                             # 90 degrees at the other
         out = []                                                   # a bar resting on (or under) each level
         for _, z, dd in levels:
             zt = (z if across_x else z + dd) + on_top * (dd / 2 + dt / 2)   # touching the bars it crosses

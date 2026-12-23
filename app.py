@@ -9,7 +9,7 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
-from rules import load_rebar_catalog, set_bar
+from rules import bar_list_csv, load_rebar_catalog, set_bar
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
@@ -108,5 +108,8 @@ with tempfile.TemporaryDirectory() as tmp:
     report_text = path.read_text(encoding="utf-8")
 
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-st.download_button("Download calculation package", report_text,
-                   file_name=f"calc_report_{stamp}.md", mime="text/markdown")
+left, right = st.columns(2)
+left.download_button("Download calculation package", report_text,
+                     file_name=f"calc_report_{stamp}.md", mime="text/markdown")
+right.download_button("Download bar list (CSV)", bar_list_csv(g),        # for the rebar fabricator
+                      file_name=f"bar_list_{stamp}.csv", mime="text/csv")

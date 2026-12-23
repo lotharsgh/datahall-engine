@@ -20,6 +20,7 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 corner_ties_x_start_m=0.1524, corner_ties_x_spacing_m=0.254, corner_ties_x_count=5,
                 corner_ties_y_start_used_m=0.6604, corner_ties_y_spacing_used_m=0.254, corner_ties_y_count_used=3,
                 corner_tie_type=1, corner_tie_levels_used=2, corner_tie_on_top_flag=1,
+                tie_hook_135_ext_m=0.0762, tie_hook_90_ext_m=0.05715,
                 slab_bar_run_x_m=L - 2 * c, slab_bar_run_y_m=W - 2 * c,
                 slab_bars_x=nx, slab_bars_y=ny, slab_bar_depth_m=0.1,
                 slab_bar_pitch_x_m=(W - 2 * c) / (nx - 1), slab_bar_pitch_y_m=(L - 2 * c) / (ny - 1),

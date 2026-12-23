@@ -10,7 +10,26 @@ import math
 import ast
 
 
-FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max}   	# names formulas may use
+def grid_gap(a0, da, na, b0, db, nb):
+    """Smallest distance between two rows of evenly spaced points.
+
+    The rows are a0 + i * da for i < na, and b0 + j * db for j < nb: for example
+    ties along a footing and the bars they pass. Plain arithmetic, so it works on
+    numbers and on quantities with units alike.
+
+    Args:
+        a0, da, na: First point, spacing and count of one row.
+        b0, db, nb: The same for the other row.
+
+    Returns:
+        The least |a - b| over every pair; infinity if either row is empty.
+    """
+    gaps = [abs(a0 + i * da - (b0 + j * db)) for i in range(int(na)) for j in range(int(nb))]
+    return min(gaps) if gaps else math.inf
+
+
+FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max,   # names formulas may use
+         "grid_gap": grid_gap}
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
@@ -136,6 +155,9 @@ class Graph:
             show internal units. build_graph() sets it from settings.yaml.
         bars: Catalog picks by name, such as a bar size: the rule loader fills
             it, and rules.set_bar() changes a pick. Empty for a hand-built graph.
+        bar_list: Lines of a bar list (bending schedule) the loader read; see rules.py.
+        schedules: Extra report sections, each a function of the graph giving
+            (heading, Markdown lines); report() adds them after the checks.
     """
 
     def __init__(self):
@@ -144,6 +166,8 @@ class Graph:
         self.in_progress = []
         self.show = None
         self.bars = {}
+        self.bar_list = []
+        self.schedules = []
 
     def add(self, name,formula="", value=None, **info):
         """Add an input (a value) or a calculation (a formula) to the graph.
@@ -403,6 +427,9 @@ class Graph:
             lines.append(f"| `{n.name}` | `{n.formula}` | {status} | {msg} |")
         lines.append("")
 
+        for schedule in self.schedules:              # such as a bar list, from the loader
+            heading, body = schedule(self)
+            lines += [f"## {heading}", "", *body, ""]
 
         with open(path, "w", encoding="utf-8") as f:
             f.write("\n".join(lines))

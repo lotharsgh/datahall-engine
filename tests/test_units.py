@@ -242,3 +242,54 @@ def test_a_count_may_end_in_any_word():
 def test_switches_in_formulas_become_numbers_for_the_unit_check():
     assert units._numeric_switches("(d == 1) * a_m + (d == 2) * b_m") == "int(d == 1) * a_m + int(d == 2) * b_m"
     assert units._numeric_switches("a_m >= b_m") == "a_m >= b_m"                  # a check stays a comparison
+
+
+def test_bar_list_has_a_line_per_mark_in_use_with_totals_from_the_rules():
+    g = graph_engine.build_graph()
+    rows = {r["mark"]: r for r in rules.bar_list_rows(g)}
+    assert set(rows) == {"S1", "F1", "F2", "C1", "C2", "E1", "T1"}               # loops, L clamp: no E2, T2-T4
+    assert rows["S1"]["total_m"] == pytest.approx(g.get("slab_rebar_ordered_m"))
+    corners = sum(rows[m]["total_m"] for m in ("C1", "E1"))
+    assert corners == pytest.approx(g.get("footing_bottom_corner_steel_m"))
+    assert rows["T1"]["count"] * rows["T1"]["length_m"] == pytest.approx(g.get("footing_ties") * g.get("footing_tie_length_m"))
+    assert rows["T1"]["weight_kg"] == pytest.approx(g.get("footing_tie_weight_kg"))
+    assert rows["T1"]["size"] == "#3"
+
+
+def test_bar_list_follows_the_tie_type_and_bar_picks():
+    g = graph_engine.build_graph()
+    g.set("corner_tie_type", 3)
+    rules.set_bar(g, "tie_bar", "#4")
+    rows = {r["mark"]: r for r in rules.bar_list_rows(g)}
+    assert "T1" not in rows and rows["T3"]["count"] == rows["T4"]["count"] == g.get("footing_ties")
+    assert rows["T3"]["size"] == rows["T4"]["size"] == "#4"
+    pair = rows["T3"]["length_m"] + rows["T4"]["length_m"]
+    assert pair == pytest.approx(g.get("footing_tie_length_m"))                    # one position's steel
+
+
+def test_the_report_and_the_csv_carry_the_bar_list(tmp_path):
+    g = graph_engine.build_graph()
+    g.report(str(tmp_path / "r.md"))
+    text = (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert "## Bar list" in text and "| T1 | #3 | closed stirrup, two 135° hooks |" in text
+    csv_text = rules.bar_list_csv(g)
+    assert csv_text.splitlines()[0].startswith("mark,size,shape,length,length_m,count")
+    assert len(csv_text.strip().splitlines()) == 1 + len(rules.bar_list_rows(g))
+
+
+@pytest.mark.parametrize("line, why", [
+    ("{mark: S1, bar: slab_bar, shape: straight, length: rebar_stock_length_m, count: slab_pieces}", "used twice"),
+    ("{mark: X1, bar: wall_bar, shape: straight, length: rebar_stock_length_m, count: slab_pieces}", "not in a bars: list"),
+    ("{mark: X1, bar: slab_bar, shape: straight, length: no_such_node_m, count: slab_pieces}", "is not a node"),
+    ("{mark: X1, bar: slab_bar, shape: straight, length: slab_pieces, count: slab_pieces}", "not m"),
+    ("{mark: X1, bar: slab_bar, shape: straight, length: rebar_stock_length_m, count: slab_lap_m}", "is in 'm'"),
+])
+def test_a_bad_bar_list_line_is_rejected(tmp_path, line, why):
+    import shutil
+    folder = tmp_path / "rules"
+    shutil.copytree(rules.RULES_DIR, folder)
+    path = folder / "structural.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("\nexamples:\n", f"\n  - {line}\n\nexamples:\n", 1),
+                    encoding="utf-8")
+    with pytest.raises(ValueError, match=why):
+        rules.load_rules(folder)

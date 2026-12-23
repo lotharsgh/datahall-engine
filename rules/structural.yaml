@@ -7,6 +7,12 @@ inputs:
     category: constant
     source: Gravity, standard
 
+  - name: pi
+    value: 3.141592653589793
+    category: constant
+    source: mathematics
+    assumption: for bend arcs
+
   - name: newtons_per_kilonewton
     value: 1000
     units: N/kN
@@ -182,7 +188,7 @@ inputs:
   - name: corner_tie_type
     value: 1
     category: criterion
-    assumption: "1 = closed loop round the outside of all the footing bars (a stirrup); 2 = straight cross bars tied to the main bars"
+    assumption: "1 = closed loop round the outside of all the footing bars (a stirrup, both ends hooked 135 degrees at one corner); 2 = straight cross bars tied to the main bars; 3 = two-piece: an open U stirrup round the bottom and sides, closed by a cap tie across the top (for cages where a closed loop can't be threaded on). A closed or two-piece tie is wired to the two bottom bars and the top bar: three points in its plane hold it, so its top corners need no bars"
     source: "TBD: structural engineer"
 
   - name: corner_tie_levels
@@ -203,6 +209,35 @@ inputs:
     category: criterion
     assumption: least distance from the inner face of the corner square to the first tie beyond it, on either side
     source: "TBD: structural engineer"
+
+  - name: footing_bar_layer_min_clear_m
+    value: 1 in
+    units: m
+    category: criterion
+    assumption: least clear space between the footing's bottom and top layers of steel, so concrete flows between them
+    source: "TBD: structural engineer, per the governing concrete code (1 in is the usual least clear spacing between layers)"
+
+  # Tie bends and hooks
+  - name: tie_bend_diameters
+    value: 4
+    units: bar diameters
+    category: criterion
+    assumption: inside diameter of tie and stirrup bends and hooks, as a multiple of the tie bar diameter
+    source: "TBD: structural engineer, per the governing concrete code (4 is typical for #3 to #5 ties)"
+
+  - name: tie_hook_diameters
+    value: 6
+    units: bar diameters
+    category: criterion
+    assumption: straight extension past the bend of a tie hook (90 or 135 degrees), as a multiple of the tie bar diameter
+    source: "TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #5 ties)"
+
+  - name: tie_hook_min_m
+    value: 3 in
+    units: m
+    category: criterion
+    assumption: least straight extension of a 135 degree tie hook
+    source: "TBD: structural engineer, per the governing concrete code"
 
   # Bars come in stock lengths and are joined by lapping
   - name: rebar_stock_length_m
@@ -286,7 +321,7 @@ calculations:
   - name: slab_bar_depth_m
     formula: slab_thickness_m / 2
     units: m
-    assumption: one mat at mid-depth, below the top of the slab
+    assumption: "one mat at mid-depth, below the top of the slab: the line where its two layers meet, the upper bars (along x) resting on the lower ones (along y)"
 
   - name: slab_rebar_length_m
     formula: slab_bars_x * (hall_length_m - 2 * slab_cover_m) + slab_bars_y * (hall_width_m - 2 * slab_cover_m)
@@ -367,11 +402,6 @@ calculations:
     units: pieces
     assumption: as footing_bottom_pieces, for the top bars
 
-  - name: footing_corner_bars
-    formula: 4 * ((corner_detail == 1) * ((footing_bars_bottom >= 1) + (footing_bars_top >= 1)) + (corner_detail == 3) * (2 * (footing_bars_bottom >= 2) + (footing_bars_bottom == 1) + 2 * (footing_bars_top >= 2) + (footing_bars_top == 1)))
-    units: bars
-    assumption: "added bars at the four corners: L clamp, one L bar per layer; overlap clamp, none (the bars themselves turn); U clamp, two U bars per layer of two or more bars, an L bar for a single bar"
-
   - name: footing_bottom_corner_lap_m
     formula: corner_lap_diameters * footing_bottom_bar_dia_m
     units: m
@@ -380,15 +410,49 @@ calculations:
     formula: corner_lap_diameters * footing_top_bar_dia_m
     units: m
 
-  - name: footing_bottom_corner_steel_m
-    formula: 4 * ((corner_detail == 1) * 2 * footing_bars_bottom * footing_bottom_corner_lap_m + (corner_detail == 2) * (2 * footing_bars_bottom - 1) * footing_bottom_corner_lap_m + (corner_detail == 3) * ((footing_bars_bottom >= 2) * 2 * (2 * footing_bottom_corner_lap_m + footing_width_m - 2 * footing_side_cover_m) + (footing_bars_bottom == 1) * 2 * footing_bottom_corner_lap_m))
+  - name: footing_bottom_corner_bars
+    formula: 4 * ((corner_detail == 1) * (footing_bars_bottom >= 1) + (corner_detail == 3) * (2 * (footing_bars_bottom >= 2) + (footing_bars_bottom == 1)))
+    units: bars
+    assumption: "bars added at the four corners for the bottom layer: L clamp, one L bar; overlap clamp, none (the bars themselves turn); U clamp, two U bars, or an L bar for a single bar"
+
+  - name: footing_top_corner_bars
+    formula: 4 * ((corner_detail == 1) * (footing_bars_top >= 1) + (corner_detail == 3) * (2 * (footing_bars_top >= 2) + (footing_bars_top == 1)))
+    units: bars
+    assumption: as footing_bottom_corner_bars, for the top layer
+
+  - name: footing_corner_bars
+    formula: footing_bottom_corner_bars + footing_top_corner_bars
+    units: bars
+
+  - name: footing_bottom_corner_bar_m
+    formula: 2 * footing_bottom_corner_lap_m + (corner_detail == 3) * (footing_bars_bottom >= 2) * (footing_width_m - 2 * footing_side_cover_m)
     units: m
-    assumption: "steel added at the corners for the bottom bars, one corner lap per leg: L clamp, the L bar's two legs plus a turned end for each inner bar on both sides (2n per corner); overlap clamp, one turned outer bar plus the inner bars' turned ends (2n - 1); U clamp, two U bars each two legs plus a closed end across the footing; straight runs are counted on the centreline elsewhere"
+    assumption: "one added corner bar: an L bar's two legs, one corner lap each; a U bar's two legs plus its closed end across the footing between the side covers"
+
+  - name: footing_top_corner_bar_m
+    formula: 2 * footing_top_corner_lap_m + (corner_detail == 3) * (footing_bars_top >= 2) * (footing_width_m - 2 * footing_side_cover_m)
+    units: m
+    assumption: as footing_bottom_corner_bar_m, for the top layer
+
+  - name: footing_bottom_turned_ends
+    formula: 4 * ((corner_detail == 1) * 2 * max(0, footing_bars_bottom - 1) + (corner_detail == 2) * max(0, 2 * footing_bars_bottom - 1))
+    units: bars
+    assumption: "run ends turned round a corner to lap the other side's bars, a corner lap long: L clamp, each inner bar on both sides; overlap clamp, one outer bar plus each inner bar on both sides; U clamp, none"
+
+  - name: footing_top_turned_ends
+    formula: 4 * ((corner_detail == 1) * 2 * max(0, footing_bars_top - 1) + (corner_detail == 2) * max(0, 2 * footing_bars_top - 1))
+    units: bars
+    assumption: as footing_bottom_turned_ends, for the top layer
+
+  - name: footing_bottom_corner_steel_m
+    formula: footing_bottom_corner_bars * footing_bottom_corner_bar_m + footing_bottom_turned_ends * footing_bottom_corner_lap_m
+    units: m
+    assumption: steel added at the corners for the bottom layer; straight runs are counted on the centreline elsewhere
 
   - name: footing_top_corner_steel_m
-    formula: 4 * ((corner_detail == 1) * 2 * footing_bars_top * footing_top_corner_lap_m + (corner_detail == 2) * (2 * footing_bars_top - 1) * footing_top_corner_lap_m + (corner_detail == 3) * ((footing_bars_top >= 2) * 2 * (2 * footing_top_corner_lap_m + footing_width_m - 2 * footing_side_cover_m) + (footing_bars_top == 1) * 2 * footing_top_corner_lap_m))
+    formula: footing_top_corner_bars * footing_top_corner_bar_m + footing_top_turned_ends * footing_top_corner_lap_m
     units: m
-    assumption: as footing_bottom_corner_steel_m, for the top bars
+    assumption: as footing_bottom_corner_steel_m, for the top layer
 
   - name: footing_corner_steel_kg
     formula: footing_bottom_corner_steel_m * footing_bottom_bar_weight_kg_per_m + footing_top_corner_steel_m * footing_top_bar_weight_kg_per_m
@@ -417,38 +481,110 @@ calculations:
     formula: corner_ties_y_mirror_flag * (corner_ties_x_count - corner_ties_x_inside) + (1 - corner_ties_y_mirror_flag) * corner_ties_y_count
     units: ties
 
+  - name: footing_bottom_bar_first_m
+    formula: (footing_bars_bottom >= 2) * footing_side_cover_m + (footing_bars_bottom == 1) * footing_width_m / 2
+    units: m
+    assumption: from the footing's outer edge to the first bottom bar's centre; a single bar sits mid-width
+
+  - name: footing_bottom_bar_pitch_m
+    formula: (footing_width_m - 2 * footing_side_cover_m) / max(1, footing_bars_bottom - 1)
+    units: m
+    assumption: bottom bars spread evenly between the side covers
+
+  - name: footing_top_bar_pitch_m
+    formula: (footing_width_m - footing_side_cover_m - footing_top_bar_offset_m) / max(1, footing_bars_top - 1)
+    units: m
+    assumption: top bars spread evenly from the anchor bolt line to the inner side cover
+
   - name: footing_ties
     formula: 4 * (corner_ties_x_count + corner_ties_y_count_used)
     units: ties
     assumption: ties at the four corners only, for now
 
-  - name: corner_tie_near_outer_m
-    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+  - name: tie_bend_radius_m
+    formula: (tie_bend_diameters + 1) * tie_bar_dia_m / 2
     units: m
-    assumption: the x-side tie inside the corner square nearest the bottom outer bar of the y sides, which runs through the square at the side cover
+    assumption: radius of a tie bend to the bar's centreline
 
-  - name: corner_tie_near_inner_m
-    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_width_m - footing_side_cover_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+  - name: tie_hook_135_ext_m
+    formula: max(tie_hook_diameters * tie_bar_dia_m, tie_hook_min_m)
     units: m
-    assumption: the x-side tie inside the corner square nearest the bottom inner bar of the y sides, at the inner side cover
+    assumption: straight tail of a 135 degree hook, into the core
 
-  - name: corner_tie_near_top_m
-    formula: corner_ties_x_start_m + min(corner_ties_x_inside - 1, max(0, ceil((footing_top_bar_offset_m - corner_ties_x_start_m) / corner_ties_x_spacing_m - 0.5))) * corner_ties_x_spacing_m
+  - name: tie_hook_90_ext_m
+    formula: tie_hook_diameters * tie_bar_dia_m
     units: m
-    assumption: the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
+    assumption: straight tail of a 90 degree hook
+
+  - name: tie_hook_135_m
+    formula: 0.75 * pi * tie_bend_radius_m + tie_hook_135_ext_m
+    units: m
+    assumption: steel in one 135 degree hook past the corner it wraps; the bend on the centreline plus the tail
+
+  - name: tie_hook_90_m
+    formula: 0.5 * pi * tie_bend_radius_m + tie_hook_90_ext_m
+    units: m
+    assumption: steel in one 90 degree hook past the corner it wraps
+
+  - name: footing_tie_width_m
+    formula: footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m
+    units: m
+    assumption: across a loop, U stirrup or cap tie on the tie's centreline, wrapped tight round the outside of the bars (bottom bars at the side covers)
+
+  - name: footing_tie_height_m
+    formula: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m
+    units: m
+    assumption: up a loop or U stirrup on the tie's centreline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
+
+  - name: tie_loop_m
+    formula: 2 * (footing_tie_width_m + footing_tie_height_m) + 2 * tie_hook_135_m
+    units: m
+    assumption: one closed stirrup, cut length; sharp-corner centreline plus its two 135 degree hooks, the bends at the other corners not deducted
+
+  - name: tie_u_m
+    formula: footing_tie_width_m + 2 * footing_tie_height_m + 2 * tie_hook_135_m
+    units: m
+    assumption: one open U stirrup, cut length; bottom and both sides, a 135 degree hook round each top corner bar
+
+  - name: tie_cap_m
+    formula: footing_tie_width_m + tie_hook_135_m + tie_hook_90_m
+    units: m
+    assumption: one cap tie across the top of a U stirrup, cut length; a 135 degree hook at one end and a 90 degree hook at the other (alternated from tie to tie on site)
+
+  - name: tie_straight_m
+    formula: footing_width_m - 2 * footing_side_cover_m
+    units: m
+    assumption: one straight cross tie between the side covers, without hooks
+
+  - name: tie_loops
+    formula: (corner_tie_type == 1) * footing_ties
+    units: ties
+
+  - name: tie_straights
+    formula: (corner_tie_type == 2) * corner_tie_levels_used * footing_ties
+    units: ties
+    assumption: one straight bar per level used at each tie position
+
+  - name: tie_us
+    formula: (corner_tie_type == 3) * footing_ties
+    units: ties
+
+  - name: tie_caps
+    formula: (corner_tie_type == 3) * footing_ties
+    units: ties
 
   - name: footing_tie_length_m
-    formula: (corner_tie_type == 1) * 2 * ((footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m) + (footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m)) + (corner_tie_type == 2) * corner_tie_levels_used * (footing_width_m - 2 * footing_side_cover_m)
+    formula: (corner_tie_type == 1) * tie_loop_m + (corner_tie_type == 2) * corner_tie_levels_used * tie_straight_m + (corner_tie_type == 3) * (tie_u_m + tie_cap_m)
     units: m
-    assumption: "steel at one tie position, without hooks or bend allowance, along the bar's centreline: a closed loop wrapped tight round the outside of the bars (bottom bars at the side covers, the top bars at the depth used, the y-side ones a diameter higher), or a straight bar across the footing between the side covers at each level used"
+    assumption: "cut length of the steel at one tie position: a closed stirrup, a straight bar at each level used, or a U stirrup plus its cap tie"
 
   - name: corner_tie_levels_used
     formula: 1 + (corner_tie_levels == 2) * (footing_bars_top >= 2)
     assumption: "straight cross bars at the top level only when there are two or more top bars to hold them; across a single top bar a straight tie would pivot on its wire tie and could stick up into the slab"
 
   - name: corner_tie_over_top_flag
-    formula: (corner_tie_type == 1) + (corner_tie_type == 2) * (corner_tie_levels_used == 2) * corner_tie_on_top_flag
-    assumption: "1 when a corner tie passes over the footing top bars: a loop, or straight ties on top of both levels; 0 otherwise"
+    formula: (corner_tie_type == 1) + (corner_tie_type == 3) + (corner_tie_type == 2) * (corner_tie_levels_used == 2) * corner_tie_on_top_flag
+    assumption: "1 when a corner tie passes over the footing top bars: a loop, a cap tie, or straight ties on top of both levels; 0 otherwise"
 
   - name: footing_top_bar_depth_used_m
     formula: max(footing_top_bar_depth_m, slab_bar_depth_m + slab_bar_dia_m + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m * corner_tie_over_top_flag)
@@ -459,6 +595,15 @@ calculations:
     formula: footing_top_bar_depth_used_m - 1.5 * footing_top_bar_dia_m - tie_bar_dia_m * corner_tie_over_top_flag
     units: m
     assumption: depth below the top of the slab to the highest footing steel
+
+  - name: footing_bar_layers_clear_m
+    formula: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m - 1.5 * footing_bottom_bar_dia_m - footing_top_bar_dia_m / 2 - tie_bar_dia_m * (corner_tie_type == 2) * (corner_tie_on_top_flag + (corner_tie_levels_used == 2) * (1 - corner_tie_on_top_flag))
+    units: m
+    assumption: "clear space between the footing's bottom steel (the y-side bottom bars, a diameter over the x-side ones, plus straight ties on top of them) and its top steel (the x-side top bars, plus straight ties under them)"
+
+  - name: slab_pieces
+    formula: slab_pieces_x + slab_pieces_y
+    units: pieces
 
   - name: footing_tie_weight_kg
     formula: footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m
@@ -494,7 +639,8 @@ checks:
     message: Slab bars are further apart than the maximum spacing
 
   - name: slab_bar_cover_ok
-    rule: slab_bar_depth_m - slab_bar_dia_m / 2 >= slab_cover_m
+    rule: slab_bar_depth_m - slab_bar_dia_m >= slab_cover_m
+    # the upper (x) bars' tops sit a whole diameter above the line where the layers meet
     message: Slab bars have less concrete cover than required
 
   - name: footing_frost_ok
@@ -506,17 +652,17 @@ checks:
     message: corner_detail must be 1 (L clamp), 2 (overlap clamp) or 3 (U clamp)
 
   - name: corner_tie_type_ok
-    rule: (corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)
-    message: corner_tie_type must be 1 (loop) or 2 (straight), corner_tie_levels 1 or 2, and corner_tie_on_top_flag 0 or 1
+    rule: (corner_tie_type == 1 or corner_tie_type == 2 or corner_tie_type == 3) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)
+    message: corner_tie_type must be 1 (loop), 2 (straight) or 3 (U stirrup and cap tie), corner_tie_levels 1 or 2, and corner_tie_on_top_flag 0 or 1
 
   - name: corner_tie_straight_ok
     rule: corner_tie_type == 1 or footing_bars_bottom >= 2
     message: A straight corner tie needs two or more bottom bars to rest on; use loops (stirrups) or add a bottom bar
 
   - name: corner_ties_clear_of_bars_ok        # ties inside the corner square must not run through the other side's bars
-    rule: corner_ties_x_inside < 1 or (max(footing_side_cover_m - corner_tie_near_outer_m, corner_tie_near_outer_m - footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_width_m - footing_side_cover_m - corner_tie_near_inner_m, corner_tie_near_inner_m - footing_width_m + footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_top_bar_offset_m - corner_tie_near_top_m, corner_tie_near_top_m - footing_top_bar_offset_m) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)
+    rule: corner_ties_x_inside < 1 or (grid_gap(corner_ties_x_start_m, corner_ties_x_spacing_m, corner_ties_x_inside, footing_bottom_bar_first_m, footing_bottom_bar_pitch_m, footing_bars_bottom) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and grid_gap(corner_ties_x_start_m, corner_ties_x_spacing_m, corner_ties_x_inside, footing_top_bar_offset_m, footing_top_bar_pitch_m, footing_bars_top) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)
     message: A corner tie inside the corner square runs through a footing bar of the other side; move the ties' start or spacing
-    # checks the bottom outer and inner bars and the top bar; middle bottom bars (three or more) are not checked yet
+    # every bottom and top bar of the other side, middle bars included
 
   - name: corner_ties_x_clear_ok
     rule: corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m
@@ -539,12 +685,27 @@ checks:
     message: Top footing bar is outside the footing, or closer to its edge than the cover allows
 
   - name: footing_top_bar_clear_ok
-    rule: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m
-    message: Top footing bar is too close to the bottom bars
+    rule: footing_bar_layers_clear_m >= footing_bar_layer_min_clear_m
+    message: The footing's top and bottom layers of steel are closer than the least clear spacing
 
   - name: stock_covers_lap_ok
     rule: rebar_stock_length_m >= 2 * max(slab_lap_m, footing_bottom_lap_m, footing_top_lap_m)
     message: Stock bars are too short for the lap length
+
+# Bar list (bending schedule): one line per bar mark, for the fabricator. Lengths and counts
+# come from the calculations above; a mark with no pieces in this design is left out.
+bar_list:
+  - {mark: S1, bar: slab_bar, shape: straight, length: rebar_stock_length_m, count: slab_pieces, note: "slab mat, stock lengths; the staggered bars' first pieces are cut short on site"}
+  - {mark: F1, bar: footing_bottom_bar, shape: straight, length: rebar_stock_length_m, count: footing_bottom_pieces, note: "footing bottom runs, stock lengths cut to fit"}
+  - {mark: F2, bar: footing_top_bar, shape: straight, length: rebar_stock_length_m, count: footing_top_pieces, note: "footing top runs, stock lengths cut to fit"}
+  - {mark: C1, bar: footing_bottom_bar, shape: "corner bar: L, or U for the U clamp", length: footing_bottom_corner_bar_m, count: footing_bottom_corner_bars, note: "bottom layer, per corner_detail"}
+  - {mark: C2, bar: footing_top_bar, shape: "corner bar: L, or U for the U clamp", length: footing_top_corner_bar_m, count: footing_top_corner_bars, note: "top layer, per corner_detail"}
+  - {mark: E1, bar: footing_bottom_bar, shape: turned end, length: footing_bottom_corner_lap_m, count: footing_bottom_turned_ends, note: "the extra leg bent on a bottom run's end piece at a corner; the piece itself is in F1"}
+  - {mark: E2, bar: footing_top_bar, shape: turned end, length: footing_top_corner_lap_m, count: footing_top_turned_ends, note: "the extra leg bent on a top run's end piece at a corner; the piece itself is in F2"}
+  - {mark: T1, bar: tie_bar, shape: "closed stirrup, two 135° hooks", length: tie_loop_m, count: tie_loops, note: corner ties}
+  - {mark: T2, bar: tie_bar, shape: straight cross tie, length: tie_straight_m, count: tie_straights, note: "corner ties, one per level used"}
+  - {mark: T3, bar: tie_bar, shape: "open U stirrup, two 135° hooks", length: tie_u_m, count: tie_us, note: "corner ties, two-piece: closed by T4"}
+  - {mark: T4, bar: tie_bar, shape: "cap tie, 135° and 90° hooks", length: tie_cap_m, count: tie_caps, note: "closes T3; alternate the 135° end from tie to tie"}
 
 examples:
   - node: floor_load_kpa
@@ -689,21 +850,6 @@ examples:
     expect: 20
     note: "2 x 3 short-side pieces + 2 x 7 long-side pieces = 20"
 
-  - node: footing_corner_bars
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 1}
-    expect: 8
-    note: "L clamp: one L bar per layer, bottom and top, at 4 corners: 4 x 2 = 8"
-
-  - node: footing_corner_bars
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 2}
-    expect: 0
-    note: "overlap clamp: the bars themselves turn, nothing is added"
-
-  - node: footing_corner_bars
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, corner_detail: 3}
-    expect: 12
-    note: "U clamp: 2 U bars for the 2 bottom bars plus an L bar for the single top bar, 3 per corner; 4 x 3 = 12"
-
   - node: footing_bottom_corner_lap_m
     given: {corner_lap_diameters: 50, footing_bottom_bar_dia_m: 0.015875}
     expect: 0.79375
@@ -713,36 +859,6 @@ examples:
     given: {corner_lap_diameters: 50, footing_top_bar_dia_m: 0.0127}
     expect: 0.635
     note: a #4 top bar would lap 50 x 12.7 mm = 635 mm
-
-  - node: footing_bottom_corner_steel_m
-    given: {corner_detail: 1, footing_bars_bottom: 2, footing_bottom_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 12.7
-    note: "L clamp, 2 bars: 2 x 2 = 4 laps per corner (L bar's 2 legs + 1 inner bar turned on each side); 4 corners x 4 x 0.79375 = 12.7 m"
-
-  - node: footing_bottom_corner_steel_m
-    given: {corner_detail: 2, footing_bars_bottom: 2, footing_bottom_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 9.525
-    note: "overlap clamp, 2 bars: 2 x 2 - 1 = 3 laps per corner (one outer bar turned + the inner bar turned on each side); 4 x 3 x 0.79375 = 9.525 m"
-
-  - node: footing_bottom_corner_steel_m
-    given: {corner_detail: 3, footing_bars_bottom: 2, footing_bottom_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 16.3576
-    note: "U clamp: each U is 2 legs x 0.79375 + a closed end 0.6096 - 2 x 0.0762 = 0.4572, so 2.0447 m; 2 U per corner x 4 corners = 8 x 2.0447 = 16.3576 m"
-
-  - node: footing_bottom_corner_steel_m
-    given: {corner_detail: 3, footing_bars_bottom: 1, footing_bottom_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 6.35
-    note: "U clamp with a single bar takes an L bar instead: 2 legs x 0.79375 x 4 corners = 6.35 m"
-
-  - node: footing_top_corner_steel_m
-    given: {corner_detail: 1, footing_bars_top: 1, footing_top_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 6.35
-    note: "L clamp, single bar: the L bar's 2 legs, no inner bars: 4 corners x 2 x 0.79375 = 6.35 m"
-
-  - node: footing_top_corner_steel_m
-    given: {corner_detail: 2, footing_bars_top: 1, footing_top_corner_lap_m: 0.79375, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
-    expect: 3.175
-    note: "overlap clamp, single bar: one turned bar per corner, 4 x 0.79375 = 3.175 m"
 
   - node: footing_corner_steel_kg
     given: {footing_bottom_corner_steel_m: 12.7, footing_bottom_bar_weight_kg_per_m: 1.5522, footing_top_corner_steel_m: 6.35, footing_top_bar_weight_kg_per_m: 1.5522}
@@ -794,26 +910,6 @@ examples:
     given: {corner_ties_x_count: 5, corner_ties_y_count_used: 3}
     expect: 32
     note: 4 corners x (5 + 3) = 32 ties
-
-  - node: footing_tie_length_m
-    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
-    expect: 2.11455
-    note: "#3 loop round #5 bars: across 24 - 2 x 3 + 5/8 + 3/8 = 19 in; down 30 - 3 - 6 + 5/16 + 1.5 x 5/8 + 3/8 = 21 + 0.3125 + 0.9375 + 0.375 = 22.625 in; 2 x (19 + 22.625) = 83.25 in (2.11455 m)"
-
-  - node: footing_tie_length_m
-    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1635125, tie_bar_dia_m: 0.0254}
-    expect: 2.155825
-    note: "#8 loop, top steel dropped to 6.4375 in: across 18 + 0.625 + 1 = 19.625 in; down 30 - 3 - 6.4375 + 0.3125 + 0.9375 + 1 = 22.8125 in; 2 x (19.625 + 22.8125) = 84.875 in (2.155825 m)"
-
-  - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
-    expect: 0.9144
-    note: "straight bars at 2 levels: 2 x (24 - 2 x 3) = 36 in (0.9144 m)"
-
-  - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels_used: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
-    expect: 0.4572
-    note: "one straight bar at the bottom: 24 - 2 x 3 = 18 in (0.4572 m)"
 
   - node: corner_tie_levels_used
     given: {corner_tie_levels: 2, footing_bars_top: 1}
@@ -929,16 +1025,6 @@ examples:
     expect: false
     note: 0.5 m is over 0.45 m; the check uses the wider of the two directions
 
-  - node: slab_bar_cover_ok
-    given: {slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
-    expect: true
-    note: 4 in - 1/4 in = 3.75 in (0.09525 m) of cover, at least 2 in (0.0508 m)
-
-  - node: slab_bar_cover_ok
-    given: {slab_bar_depth_m: 0.05, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
-    expect: false
-    note: a 0.1 m slab puts the bar 0.05 - 0.00635 = 0.04365 m from the top, under 0.0508 m
-
   - node: footing_frost_ok
     given: {footing_depth_m: 0.762, frost_depth_m: 0.6096}
     expect: true
@@ -965,44 +1051,14 @@ examples:
     note: straight bars at the bottom only, under the main bars
 
   - node: corner_tie_type_ok
-    given: {corner_tie_type: 3, corner_tie_levels: 2, corner_tie_on_top_flag: 1}
+    given: {corner_tie_type: 4, corner_tie_levels: 2, corner_tie_on_top_flag: 1}
     expect: false
-    note: 3 is not a tie type
+    note: 4 is not a tie type
 
   - node: corner_tie_type_ok
     given: {corner_tie_type: 2, corner_tie_levels: 3, corner_tie_on_top_flag: 1}
     expect: false
     note: there are only two levels of bars to tie
-
-  - node: corner_tie_near_outer_m
-    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_ties_x_spacing_m: 0.2794}
-    expect: 0.1016
-    note: "ties at 4 and 15 in inside the square; the bar at 3 in is nearest the first: (3 - 4) / 11 - 0.5 = -0.59, ceil 0, so the tie at 4 in (0.1016 m)"
-
-  - node: corner_tie_near_inner_m
-    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, corner_ties_x_spacing_m: 0.2794}
-    expect: 0.381
-    note: "the inner bar at 24 - 3 = 21 in: (21 - 4) / 11 - 0.5 = 1.05, ceil 2, but only 2 ties inside so the second, at 4 + 11 = 15 in (0.381 m)"
-
-  - node: corner_tie_near_top_m
-    given: {corner_ties_x_start_m: 0.1016, corner_ties_x_inside: 2, footing_top_bar_offset_m: 0.1524, corner_ties_x_spacing_m: 0.2794}
-    expect: 0.1016
-    note: "the top bar at 6 in: (6 - 4) / 11 - 0.5 = -0.32, ceil 0, so the tie at 4 in"
-
-  - node: corner_ties_clear_of_bars_ok
-    given: {corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1016, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.381, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1016, footing_top_bar_dia_m: 0.015875}
-    expect: true
-    note: "centres apart: outer bar 1 in, inner bar 6 in, top bar 2 in; each at least (5/8 + 3/8) / 2 = 1/2 in"
-
-  - node: corner_ties_clear_of_bars_ok
-    given: {corner_ties_x_inside: 2, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.4064, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1524, footing_top_bar_dia_m: 0.015875}
-    expect: false
-    note: "ties starting at 6 in: one sits exactly on the top bar on the anchor bolt line, 0 in apart"
-
-  - node: corner_ties_clear_of_bars_ok
-    given: {corner_ties_x_inside: 0, footing_side_cover_m: 0.0762, corner_tie_near_outer_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_width_m: 0.6096, corner_tie_near_inner_m: 0.4064, footing_top_bar_offset_m: 0.1524, corner_tie_near_top_m: 0.1524, footing_top_bar_dia_m: 0.015875}
-    expect: true
-    note: no ties inside the corner square, nothing to clash with
 
   - node: corner_ties_x_clear_ok
     given: {corner_ties_x_count: 5, corner_ties_x_inside: 2, corner_ties_x_first_out_m: 0.6604, footing_width_m: 0.6096, corner_tie_min_clear_m: 0.0381}
@@ -1069,16 +1125,6 @@ examples:
     expect: false
     note: 0.55 + 0.0079 = 0.5579 m, past 0.6096 - 0.0762 = 0.5334 m; too close to the inner face
 
-  - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
-    expect: true
-    note: centres 30 - 3 - 6 = 21 in (0.5334 m) apart, well over 2 x 5/8 in = 1.25 in (0.03175 m)
-
-  - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.68, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
-    expect: false
-    note: centres 0.762 - 0.0762 - 0.68 = 0.0058 m apart; the bars would clash
-
   - node: stock_covers_lap_ok
     given: {rebar_stock_length_m: 6.096, slab_lap_m: 0.508, footing_bottom_lap_m: 0.635, footing_top_lap_m: 0.635}
     expect: true
@@ -1088,3 +1134,334 @@ examples:
     given: {rebar_stock_length_m: 1.0, slab_lap_m: 0.508, footing_bottom_lap_m: 0.635, footing_top_lap_m: 0.635}
     expect: false
     note: a 1 m piece can't lap 0.635 m at both ends
+
+  - node: footing_bottom_corner_bars
+    given: {corner_detail: 1, footing_bars_bottom: 2}
+    expect: 4
+    note: "L clamp: one L bar per corner for the bottom layer, 4 x 1 = 4"
+
+  - node: footing_bottom_corner_bars
+    given: {corner_detail: 2, footing_bars_bottom: 2}
+    expect: 0
+    note: "overlap clamp: the bars themselves turn, nothing is added"
+
+  - node: footing_bottom_corner_bars
+    given: {corner_detail: 3, footing_bars_bottom: 2}
+    expect: 8
+    note: "U clamp, two bottom bars: 2 U bars per corner, 4 x 2 = 8"
+
+  - node: footing_bottom_corner_bars
+    given: {corner_detail: 3, footing_bars_bottom: 1}
+    expect: 4
+    note: "U clamp with a single bar takes an L bar: 4 x 1 = 4"
+
+  - node: footing_top_corner_bars
+    given: {corner_detail: 1, footing_bars_top: 1}
+    expect: 4
+    note: "L clamp: one L bar per corner for the single top bar, 4 x 1 = 4"
+
+  - node: footing_top_corner_bars
+    given: {corner_detail: 2, footing_bars_top: 1}
+    expect: 0
+    note: overlap clamp adds nothing
+
+  - node: footing_corner_bars
+    given: {footing_bottom_corner_bars: 4, footing_top_corner_bars: 4}
+    expect: 8
+    note: "L clamp, both layers: 4 + 4 = 8"
+
+  - node: footing_bottom_corner_bar_m
+    given: {footing_bottom_corner_lap_m: 0.79375, corner_detail: 1, footing_bars_bottom: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
+    expect: 1.5875
+    note: "L bar: 2 legs x 31.25 in = 62.5 in (1.5875 m)"
+
+  - node: footing_bottom_corner_bar_m
+    given: {footing_bottom_corner_lap_m: 0.79375, corner_detail: 3, footing_bars_bottom: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
+    expect: 2.0447
+    note: "U bar: 2 legs x 31.25 in + closed end 24 - 2 x 3 = 18 in; 62.5 + 18 = 80.5 in (2.0447 m)"
+
+  - node: footing_bottom_corner_bar_m
+    given: {footing_bottom_corner_lap_m: 0.79375, corner_detail: 3, footing_bars_bottom: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
+    expect: 1.5875
+    note: "U clamp with a single bar: an L bar, 2 x 31.25 = 62.5 in (1.5875 m)"
+
+  - node: footing_top_corner_bar_m
+    given: {footing_top_corner_lap_m: 0.79375, corner_detail: 1, footing_bars_top: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
+    expect: 1.5875
+    note: "L bar: 2 x 31.25 = 62.5 in (1.5875 m)"
+
+  - node: footing_bottom_turned_ends
+    given: {corner_detail: 1, footing_bars_bottom: 2}
+    expect: 8
+    note: "L clamp, 2 bars: the inner bar turns on both sides, 2 x (2 - 1) = 2 per corner; 4 x 2 = 8"
+
+  - node: footing_bottom_turned_ends
+    given: {corner_detail: 2, footing_bars_bottom: 2}
+    expect: 12
+    note: "overlap clamp, 2 bars: one outer bar plus the inner bar on both sides, 2 x 2 - 1 = 3 per corner; 4 x 3 = 12"
+
+  - node: footing_bottom_turned_ends
+    given: {corner_detail: 3, footing_bars_bottom: 2}
+    expect: 0
+    note: U clamp runs every bar to cover; nothing turns
+
+  - node: footing_top_turned_ends
+    given: {corner_detail: 1, footing_bars_top: 1}
+    expect: 0
+    note: "L clamp, single bar: no inner bars, 2 x max(0, 1 - 1) = 0"
+
+  - node: footing_top_turned_ends
+    given: {corner_detail: 2, footing_bars_top: 1}
+    expect: 4
+    note: "overlap clamp, single bar: the outer bar turns, 2 x 1 - 1 = 1 per corner; 4 x 1 = 4"
+
+  - node: footing_bottom_corner_steel_m
+    given: {footing_bottom_corner_bars: 4, footing_bottom_corner_bar_m: 1.5875, footing_bottom_turned_ends: 8, footing_bottom_corner_lap_m: 0.79375}
+    expect: 12.7
+    note: "L clamp, 2 bars: 4 L bars x 1.5875 = 6.35 m, plus 8 turned ends x 0.79375 = 6.35 m; 12.7 m"
+
+  - node: footing_bottom_corner_steel_m
+    given: {footing_bottom_corner_bars: 0, footing_bottom_corner_bar_m: 1.5875, footing_bottom_turned_ends: 12, footing_bottom_corner_lap_m: 0.79375}
+    expect: 9.525
+    note: "overlap clamp, 2 bars: 12 turned ends x 0.79375 = 9.525 m"
+
+  - node: footing_bottom_corner_steel_m
+    given: {footing_bottom_corner_bars: 8, footing_bottom_corner_bar_m: 2.0447, footing_bottom_turned_ends: 0, footing_bottom_corner_lap_m: 0.79375}
+    expect: 16.3576
+    note: "U clamp, 2 bars: 8 U bars x 2.0447 = 16.3576 m"
+
+  - node: footing_top_corner_steel_m
+    given: {footing_top_corner_bars: 4, footing_top_corner_bar_m: 1.5875, footing_top_turned_ends: 0, footing_top_corner_lap_m: 0.79375}
+    expect: 6.35
+    note: "L clamp, single bar: 4 L bars x 1.5875 = 6.35 m"
+
+  - node: footing_top_corner_steel_m
+    given: {footing_top_corner_bars: 0, footing_top_corner_bar_m: 1.5875, footing_top_turned_ends: 4, footing_top_corner_lap_m: 0.79375}
+    expect: 3.175
+    note: "overlap clamp, single bar: 4 turned ends x 0.79375 = 3.175 m"
+
+  - node: footing_bottom_bar_first_m
+    given: {footing_bars_bottom: 2, footing_side_cover_m: 0.0762, footing_width_m: 0.6096}
+    expect: 0.0762
+    note: two or more bars start at the side cover, 3 in
+
+  - node: footing_bottom_bar_first_m
+    given: {footing_bars_bottom: 1, footing_side_cover_m: 0.0762, footing_width_m: 0.6096}
+    expect: 0.3048
+    note: a single bar sits mid-width, 24 / 2 = 12 in
+
+  - node: footing_bottom_bar_pitch_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bars_bottom: 2}
+    expect: 0.4572
+    note: "two bars: (24 - 2 x 3) / 1 = 18 in"
+
+  - node: footing_bottom_bar_pitch_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bars_bottom: 3}
+    expect: 0.2286
+    note: "three bars: 18 / 2 = 9 in, so bars at 3, 12 and 21 in"
+
+  - node: footing_top_bar_pitch_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_top_bar_offset_m: 0.1524, footing_bars_top: 3}
+    expect: 0.1905
+    note: "three top bars from 6 in to 24 - 3 = 21 in: 15 / 2 = 7.5 in"
+
+  - node: footing_top_bar_pitch_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_top_bar_offset_m: 0.1524, footing_bars_top: 1}
+    expect: 0.381
+    note: "a single top bar has no pitch; the formula gives 21 - 6 = 15 in, unused"
+
+  - node: tie_bend_radius_m
+    given: {tie_bend_diameters: 4, tie_bar_dia_m: 0.009525}
+    expect: 0.0238125
+    note: "#3: inside diameter 4 x 3/8 = 1.5 in, plus one bar to the centreline: (4 + 1) x 3/8 / 2 = 15/16 in (0.0238125 m)"
+
+  - node: tie_hook_135_ext_m
+    given: {tie_hook_diameters: 6, tie_bar_dia_m: 0.009525, tie_hook_min_m: 0.0762}
+    expect: 0.0762
+    note: "#3: 6 x 3/8 = 2.25 in, under the 3 in least, so 3 in (0.0762 m)"
+
+  - node: tie_hook_135_ext_m
+    given: {tie_hook_diameters: 6, tie_bar_dia_m: 0.015875, tie_hook_min_m: 0.0762}
+    expect: 0.09525
+    note: "#5: 6 x 5/8 = 3.75 in (0.09525 m), over the 3 in least"
+
+  - node: tie_hook_90_ext_m
+    given: {tie_hook_diameters: 6, tie_bar_dia_m: 0.009525}
+    expect: 0.05715
+    note: "#3: 6 x 3/8 = 2.25 in (0.05715 m)"
+
+  - node: tie_hook_135_m
+    given: {pi: 3.141592653589793, tie_bend_radius_m: 0.0238125, tie_hook_135_ext_m: 0.0762}
+    expect: 0.1323069
+    rel: 1.0e-6
+    note: "#3: bend 3/4 x pi x 15/16 in = 2.2089 in, plus the 3 in tail = 5.2089 in (0.1323069 m)"
+
+  - node: tie_hook_90_m
+    given: {pi: 3.141592653589793, tie_bend_radius_m: 0.0238125, tie_hook_90_ext_m: 0.05715}
+    expect: 0.0945546
+    rel: 1.0e-6
+    note: "#3: bend 1/2 x pi x 15/16 in = 1.4726 in, plus the 2.25 in tail = 3.7226 in (0.0945546 m)"
+
+  - node: footing_tie_width_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525}
+    expect: 0.4826
+    note: "24 - 2 x 3 + 5/8 + 3/8 = 19 in (0.4826 m): bar centres 18 in apart, plus half a bar and half a tie each side"
+
+  - node: footing_tie_height_m
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525}
+    expect: 0.574675
+    note: "30 - 3 - 6 = 21 in between bar centres, + 5/16 + 1.5 x 5/8 + 3/8 = 21 + 0.3125 + 0.9375 + 0.375 = 22.625 in (0.574675 m)"
+
+  - node: tie_loop_m
+    given: {footing_tie_width_m: 0.4826, footing_tie_height_m: 0.574675, tie_hook_135_m: 0.1323069}
+    expect: 2.3791638
+    rel: 1.0e-6
+    note: "2 x (19 + 22.625) = 83.25 in, + 2 hooks x 5.2089 = 10.4178 in; 93.668 in (2.3791638 m)"
+
+  - node: tie_u_m
+    given: {footing_tie_width_m: 0.4826, footing_tie_height_m: 0.574675, tie_hook_135_m: 0.1323069}
+    expect: 1.8965638
+    rel: 1.0e-6
+    note: "19 + 2 x 22.625 = 64.25 in, + 2 hooks x 5.2089 = 10.4178 in; 74.668 in (1.8965638 m)"
+
+  - node: tie_cap_m
+    given: {footing_tie_width_m: 0.4826, tie_hook_135_m: 0.1323069, tie_hook_90_m: 0.0945546}
+    expect: 0.7094615
+    rel: 1.0e-6
+    note: "19 + 5.2089 + 3.7226 = 27.9315 in (0.7094615 m)"
+
+  - node: tie_straight_m
+    given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762}
+    expect: 0.4572
+    note: "24 - 2 x 3 = 18 in (0.4572 m)"
+
+  - node: tie_loops
+    given: {corner_tie_type: 1, footing_ties: 32}
+    expect: 32
+    note: loops at every tie position
+
+  - node: tie_loops
+    given: {corner_tie_type: 3, footing_ties: 32}
+    expect: 0
+    note: two-piece ties use no closed loops
+
+  - node: tie_straights
+    given: {corner_tie_type: 2, corner_tie_levels_used: 1, footing_ties: 32}
+    expect: 32
+    note: one straight bar per position at one level
+
+  - node: tie_straights
+    given: {corner_tie_type: 2, corner_tie_levels_used: 2, footing_ties: 32}
+    expect: 64
+    note: two levels, 2 x 32 = 64
+
+  - node: tie_us
+    given: {corner_tie_type: 3, footing_ties: 32}
+    expect: 32
+    note: one U stirrup per position
+
+  - node: tie_caps
+    given: {corner_tie_type: 3, footing_ties: 32}
+    expect: 32
+    note: one cap tie per U stirrup
+
+  - node: tie_caps
+    given: {corner_tie_type: 1, footing_ties: 32}
+    expect: 0
+    note: closed loops need no cap
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 1, tie_loop_m: 2.3791638, corner_tie_levels_used: 2, tie_straight_m: 0.4572, tie_u_m: 1.8965638, tie_cap_m: 0.7094615}
+    expect: 2.3791638
+    note: one closed stirrup per position
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 2, tie_loop_m: 2.3791638, corner_tie_levels_used: 2, tie_straight_m: 0.4572, tie_u_m: 1.8965638, tie_cap_m: 0.7094615}
+    expect: 0.9144
+    note: "straight bars at 2 levels: 2 x 18 = 36 in (0.9144 m)"
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 2, tie_loop_m: 2.3791638, corner_tie_levels_used: 1, tie_straight_m: 0.4572, tie_u_m: 1.8965638, tie_cap_m: 0.7094615}
+    expect: 0.4572
+    note: "one straight bar at the bottom: 18 in (0.4572 m)"
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 3, tie_loop_m: 2.3791638, corner_tie_levels_used: 2, tie_straight_m: 0.4572, tie_u_m: 1.8965638, tie_cap_m: 0.7094615}
+    expect: 2.6060253
+    rel: 1.0e-6
+    note: "U stirrup plus cap tie: 74.668 + 27.9315 = 102.5995 in (2.6060253 m)"
+
+  - node: corner_tie_over_top_flag
+    given: {corner_tie_type: 3, corner_tie_levels_used: 1, corner_tie_on_top_flag: 0}
+    expect: 1
+    note: "a cap tie always passes over the top bars: 0 + 1 + 0 = 1"
+
+  - node: footing_bar_layers_clear_m
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 1, corner_tie_on_top_flag: 1, corner_tie_levels_used: 2}
+    expect: 0.50165
+    note: "loops wrap outside, nothing between the layers: 30 - 3 - 6 = 21 in between centres, - 1.5 x 5/8 - 5/8 / 2 = 21 - 0.9375 - 0.3125 = 19.75 in (0.50165 m)"
+
+  - node: footing_bar_layers_clear_m
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 2, corner_tie_on_top_flag: 1, corner_tie_levels_used: 2}
+    expect: 0.492125
+    note: "straight ties on top: the bottom ones sit on the bottom bars, 19.75 - 3/8 = 19.375 in (0.492125 m)"
+
+  - node: footing_bar_layers_clear_m
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 2, corner_tie_on_top_flag: 0, corner_tie_levels_used: 2}
+    expect: 0.492125
+    note: "straight ties under, two levels: the top ones hang under the top bars, 19.75 - 3/8 = 19.375 in (0.492125 m)"
+
+  - node: footing_bar_layers_clear_m
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 2, corner_tie_on_top_flag: 0, corner_tie_levels_used: 1}
+    expect: 0.50165
+    note: "straight ties under, bottom level only: under the bottom bars, nothing between the layers; 19.75 in (0.50165 m)"
+
+  - node: slab_pieces
+    given: {slab_pieces_x: 416, slab_pieces_y: 357}
+    expect: 773
+    note: 416 + 357 = 773 stock pieces
+
+  - node: slab_bar_cover_ok
+    given: {slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
+    expect: true
+    note: "the upper bars' tops are a whole bar above the 4 in line: 4 - 1/2 = 3.5 in (0.0889 m) of cover, at least 2 in"
+
+  - node: slab_bar_cover_ok
+    given: {slab_bar_depth_m: 0.060325, slab_bar_dia_m: 0.0127, slab_cover_m: 0.0508}
+    expect: false
+    note: "a 4.75 in slab: 2.375 - 1/2 = 1.875 in (0.047625 m), under 2 in; the old single-layer check (2.375 - 1/4 = 2.125 in) passed it"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 2, corner_ties_x_start_m: 0.1016, corner_ties_x_spacing_m: 0.2794, footing_bottom_bar_first_m: 0.0762, footing_bottom_bar_pitch_m: 0.4572, footing_bars_bottom: 2, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_top_bar_offset_m: 0.1524, footing_top_bar_pitch_m: 0.381, footing_bars_top: 1, footing_top_bar_dia_m: 0.015875}
+    expect: true
+    note: "ties at 4 and 15 in, bottom bars at 3 and 21 in: closest 1 in apart; top bar at 6 in: closest 2 in; each at least (5/8 + 3/8) / 2 = 1/2 in"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 3, corner_ties_x_start_m: 0.1016, corner_ties_x_spacing_m: 0.2032, footing_bottom_bar_first_m: 0.0762, footing_bottom_bar_pitch_m: 0.2286, footing_bars_bottom: 3, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_top_bar_offset_m: 0.1524, footing_top_bar_pitch_m: 0.381, footing_bars_top: 1, footing_top_bar_dia_m: 0.015875}
+    expect: false
+    note: "three bottom bars at 3, 12 and 21 in, ties at 4, 12 and 20 in: one sits on the middle bar, 0 in apart (the outer and inner bars alone would pass)"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 2, corner_ties_x_start_m: 0.1524, corner_ties_x_spacing_m: 0.2794, footing_bottom_bar_first_m: 0.0762, footing_bottom_bar_pitch_m: 0.4572, footing_bars_bottom: 2, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_top_bar_offset_m: 0.1524, footing_top_bar_pitch_m: 0.381, footing_bars_top: 1, footing_top_bar_dia_m: 0.015875}
+    expect: false
+    note: "ties at 6 and 17 in: the first sits on the top bar on the anchor bolt line, 0 in apart"
+
+  - node: corner_ties_clear_of_bars_ok
+    given: {corner_ties_x_inside: 0, corner_ties_x_start_m: 0.1524, corner_ties_x_spacing_m: 0.2794, footing_bottom_bar_first_m: 0.0762, footing_bottom_bar_pitch_m: 0.4572, footing_bars_bottom: 2, footing_bottom_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, footing_top_bar_offset_m: 0.1524, footing_top_bar_pitch_m: 0.381, footing_bars_top: 1, footing_top_bar_dia_m: 0.015875}
+    expect: true
+    note: no ties inside the corner square, nothing to clash with
+
+  - node: footing_top_bar_clear_ok
+    given: {footing_bar_layers_clear_m: 0.50165, footing_bar_layer_min_clear_m: 0.0254}
+    expect: true
+    note: 19.75 in clear, at least 1 in
+
+  - node: footing_top_bar_clear_ok
+    given: {footing_bar_layers_clear_m: 0.01, footing_bar_layer_min_clear_m: 0.0254}
+    expect: false
+    note: 0.01 m (0.39 in) clear is under 1 in
+
+  - node: corner_tie_type_ok
+    given: {corner_tie_type: 3, corner_tie_levels: 2, corner_tie_on_top_flag: 1}
+    expect: true
+    note: 3 is the two-piece tie, U stirrup and cap

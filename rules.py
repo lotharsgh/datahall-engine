@@ -11,7 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from graph_engine import Graph
-from units import check_declared, load_settings, shower, to_internal
+from units import COUNTS, check_declared, load_settings, shower, to_internal
 
 RULES_DIR = Path(__file__).parent / "rules"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
@@ -62,6 +62,16 @@ class Bar(Strict):
     assumption: str = ""
 
 
+class BarListItem(Strict):
+    """One line of the bar list (bending schedule): a bar mark, its shape and where its numbers come from."""
+    mark: str = Field(min_length=1)                  # the fabricator's tag, such as "T1"
+    bar: str = NAME                                  # a bar from a bars: list; its size and weight
+    shape: str = Field(min_length=1)                 # in words, such as "closed stirrup, two 135° hooks"
+    length: str = NAME                               # node: cut length of one piece, m
+    count: str = NAME                                # node: how many pieces
+    note: str = ""
+
+
 class Check(Strict):
     name: str = NAME
     rule: str                                        # a comparison, e.g. a <= b
@@ -83,6 +93,7 @@ class RuleFile(Strict):
     bars: list[Bar] = []
     calculations: list[Calculation] = []
     checks: list[Check] = []
+    bar_list: list[BarListItem] = []
     examples: list[Example] = []
 
 
@@ -151,7 +162,8 @@ def load_rules(folder=RULES_DIR):
     g = Graph()
     catalog = load_rebar_catalog()
     defined = {}                                     # node name -> file that defined it
-    for path, rf in load_rule_files(folder):
+    files = load_rule_files(folder)
+    for path, rf in files:
         inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         for item in [*inputs, *rf.calculations, *rf.checks]:
@@ -172,5 +184,78 @@ def load_rules(folder=RULES_DIR):
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
+    g.bar_list = _checked_bar_list(g, [(path.name, item) for path, rf in files for item in rf.bar_list])
+    if g.bar_list:
+        g.schedules.append(bar_list_section)
     g.show = shower(load_settings().display)         # display units, from settings.yaml
     return g
+
+
+def _checked_bar_list(g, items):
+    """The bar list's lines, each checked against the graph: known bar, nodes and units, unique marks."""
+    marks = set()
+    for file, item in items:
+        where = f"{file}: bar list {item.mark}"
+        if item.mark in marks:
+            raise ValueError(f"{where}: the mark is used twice")
+        marks.add(item.mark)
+        if item.bar not in g.bars:
+            raise ValueError(f"{where}: '{item.bar}' is not in a bars: list")
+        for field, units in (("length", {"m"}), ("count", COUNTS)):
+            name = getattr(item, field)
+            if name not in g.nodes:
+                raise ValueError(f"{where}: {field} '{name}' is not a node")
+            if g.nodes[name].units not in units:
+                raise ValueError(f"{where}: {field} '{name}' is in '{g.nodes[name].units}', not {' or '.join(sorted(units))}")
+    return [item for _, item in items]
+
+
+def bar_list_rows(g):
+    """The bar list as it stands: one row per mark that has pieces in this design.
+
+    Args:
+        g: The design graph, from load_rules().
+
+    Returns:
+        Dicts with mark, size, shape, length_m (one piece), count, total_m,
+        weight_kg and note; marks with no pieces (another tie type, say) are left out.
+    """
+    rows = []
+    for item in g.bar_list:
+        count = round(g.get(item.count))
+        if count <= 0:
+            continue
+        length = g.get(item.length)
+        total = count * length
+        rows.append({"mark": item.mark, "size": g.bars[item.bar]["size"], "shape": item.shape,
+                     "length_m": length, "count": count, "total_m": total,
+                     "weight_kg": total * g.get(f"{item.bar}_weight_kg_per_m"), "note": item.note})
+    return rows
+
+
+def bar_list_section(g):
+    """The bar list for the calculation package: ("Bar list", Markdown lines), in display units."""
+    rows = bar_list_rows(g)
+    lines = ["Pieces to order and bend, by mark. Straight bars are ordered in stock lengths and cut "
+             "to fit, so this is more steel than the bars in place (`rebar_total_kg`).", "",
+             "| Mark | Size | Shape | Length | Count | Total length | Weight | Note |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+    for r in rows:
+        lines.append(f"| {r['mark']} | {r['size']} | {r['shape']} | {g.shown(r['length_m'], 'm')} | {r['count']} "
+                     f"| {g.shown(r['total_m'], 'm')} | {g.shown(r['weight_kg'], 'kg')} | {r['note']} |")
+    total = sum(r["weight_kg"] for r in rows)
+    lines.append(f"| **Total** | | | | {sum(r['count'] for r in rows)} | | **{g.shown(total, 'kg')}** | |")
+    return "Bar list", lines
+
+
+def bar_list_csv(g):
+    """The bar list as CSV text for a fabricator: lengths in display units and in metres."""
+    import csv
+    import io
+    out = io.StringIO()
+    w = csv.writer(out)
+    w.writerow(["mark", "size", "shape", "length", "length_m", "count", "total_m", "weight_kg", "note"])
+    for r in bar_list_rows(g):
+        w.writerow([r["mark"], r["size"], r["shape"], g.shown(r["length_m"], "m"), round(r["length_m"], 4),
+                    r["count"], round(r["total_m"], 3), round(r["weight_kg"], 2), r["note"]])
+    return out.getvalue()
