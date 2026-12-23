@@ -159,6 +159,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [ ] Grounding: a ground grid in the soil under the slab or past the footings (spacing, conductor size, depth, rods), bonding busbars and their risers, the footing rebar checked as a concrete-encased (Ufer) electrode, and checks that the grid clears the footings; sources NEC 250, TIA-607 and IEEE 80/142, values confirmed by an electrical engineer
 - [ ] Footings that follow any building outline (bump-outs, angled or curved walls), with corner details and ties per corner rather than per x and y side
 - [ ] Click a part in the viewer to see its formula, inputs and sources
+- [ ] Branching scheme (to be worked out): `develop` for software work, with `master` as the base the live studio deploys from; discipline branches for design changes (a studio "Save scenario" that commits an engineer's changed inputs to their branch); merges checked by the full test suite, since two disciplines can merge cleanly and still fail each other's checks; the baseline report built after a merge or by CI instead of committed on every branch; pull requests once there's a team
 - [ ] Saved layer setups: each person saves the layers and sections they work with (the electrical engineer's, the mechanical engineer's) and loads them later; viewer settings only, not design inputs
 - [ ] Controls: BMS points list generated from the design, served by a BACnet/IP controller simulator; later, compare the design points list with a scan of what is installed (a commissioning check)
 
