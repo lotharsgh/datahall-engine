@@ -438,9 +438,9 @@ calculations:
     assumption: the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
 
   - name: footing_tie_length_m
-    formula: (corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels_used * (footing_width_m - 2 * footing_side_cover_m)
+    formula: (corner_tie_type == 1) * 2 * ((footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m) + (footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m)) + (corner_tie_type == 2) * corner_tie_levels_used * (footing_width_m - 2 * footing_side_cover_m)
     units: m
-    assumption: "steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level"
+    assumption: "steel at one tie position, without hooks or bend allowance, along the bar's centreline: a closed loop wrapped tight round the outside of the bars (bottom bars at the side covers, the top bars at the depth used, the y-side ones a diameter higher), or a straight bar across the footing between the side covers at each level used"
 
   - name: corner_tie_levels_used
     formula: 1 + (corner_tie_levels == 2) * (footing_bars_top >= 2)
@@ -796,17 +796,22 @@ examples:
     note: 4 corners x (5 + 3) = 32 ties
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
-    expect: 2.1844
-    note: "loop: across 24 - 2 x 3 = 18 in (0.4572 m); down 30 - 3 - 2 = 25 in (0.635 m); 2 x 0.4572 + 2 x 0.635 = 2.1844 m (86 in)"
+    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
+    expect: 2.11455
+    note: "#3 loop round #5 bars: across 24 - 2 x 3 + 5/8 + 3/8 = 19 in; down 30 - 3 - 6 + 5/16 + 1.5 x 5/8 + 3/8 = 21 + 0.3125 + 0.9375 + 0.375 = 22.625 in; 2 x (19 + 22.625) = 83.25 in (2.11455 m)"
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1635125, tie_bar_dia_m: 0.0254}
+    expect: 2.155825
+    note: "#8 loop, top steel dropped to 6.4375 in: across 18 + 0.625 + 1 = 19.625 in; down 30 - 3 - 6.4375 + 0.3125 + 0.9375 + 1 = 22.8125 in; 2 x (19.625 + 22.8125) = 84.875 in (2.155825 m)"
+
+  - node: footing_tie_length_m
+    given: {corner_tie_type: 2, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
     expect: 0.9144
     note: "straight bars at 2 levels: 2 x (24 - 2 x 3) = 36 in (0.9144 m)"
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels_used: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 2, corner_tie_levels_used: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, tie_bar_dia_m: 0.009525}
     expect: 0.4572
     note: "one straight bar at the bottom: 24 - 2 x 3 = 18 in (0.4572 m)"
 
@@ -886,10 +891,10 @@ examples:
     note: "#8 loop with the top steel dropped to 6.4375 in: 6.4375 - 0.9375 - 1 = 4.5 in (0.1143 m), the bottom of the #4 slab mat"
 
   - node: footing_tie_weight_kg
-    given: {footing_ties: 32, footing_tie_length_m: 2.1844, tie_bar_weight_kg_per_m: 0.5595}
-    expect: 39.1095
+    given: {footing_ties: 32, footing_tie_length_m: 2.11455, tie_bar_weight_kg_per_m: 0.5595}
+    expect: 37.8589
     rel: 1.0e-5
-    note: "#3 weighs 0.376 lb/ft = 0.5595 kg/m; 32 x 2.1844 m = 69.9008 m; x 0.5595 = 39.11 kg"
+    note: "#3 weighs 0.376 lb/ft = 0.5595 kg/m; 32 x 2.11455 m = 67.6656 m; x 0.5595 = 37.8589 kg"
 
   - node: slab_rebar_weight_kg
     given: {slab_rebar_ordered_m: 4715.3, slab_bar_weight_kg_per_m: 0.9941}

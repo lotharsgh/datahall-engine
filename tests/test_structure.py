@@ -242,6 +242,16 @@ def test_straight_ties_cross_the_footing_at_each_level_as_the_rules_say(levels):
     assert drawn == pytest.approx(g.get("footing_tie_length_m"))        # the rule's length at one position
 
 
+@pytest.mark.parametrize("tie", ["#3", "#8"])
+def test_drawn_loop_is_the_rules_tie_length(tie):
+    from rules import set_bar
+    g = build_graph()
+    set_bar(g, "tie_bar", tie)                                          # #8 also drops the top steel
+    loop = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"][0][0]
+    drawn = sum(math.dist(p, q) for p, q in zip(loop, loop[1:]))        # centreline, before the bends round off
+    assert drawn == pytest.approx(g.get("footing_tie_length_m"))
+
+
 def test_no_straight_tie_across_a_single_top_bar():
     g = build_graph()
     g.set("corner_tie_type", 2)
