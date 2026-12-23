@@ -34,6 +34,16 @@ calculations:
     formula: row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m
     units: m
 
+  - name: slab_length_m
+    formula: hall_length_m
+    units: m
+    assumption: slab edge to slab edge along the rows; the same as the hall until walls and other rooms are added
+
+  - name: slab_width_m
+    formula: hall_width_m
+    units: m
+    assumption: slab edge to slab edge across the rows; the same as the hall until walls and other rooms are added
+
   - name: hall_area_m2
     formula: hall_length_m * hall_width_m
     units: m²
@@ -79,6 +89,16 @@ examples:
     given: {row_pairs: 1, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}
     expect: 6.6
     note: one pair has no hot aisle; 3.6 + 0 + 3.0 = 6.6 m
+
+  - node: slab_length_m
+    given: {hall_length_m: 15.0}
+    expect: 15.0
+    note: one room and no walls yet, so the slab is as long as the hall
+
+  - node: slab_width_m
+    given: {hall_width_m: 35.4}
+    expect: 35.4
+    note: one room and no walls yet, so the slab is as wide as the hall
 
   - node: hall_area_m2
     given: {hall_length_m: 15.0, hall_width_m: 35.4}

@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-22 by graph_engine.py.
+Generated 2026-12-23 by graph_engine.py.
 
 ## Inputs
 
@@ -105,420 +105,432 @@ Generated 2026-12-22 by graph_engine.py.
 - **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
 - **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 3'-11 1/4" (1.2 m), `hot_aisle_m` = 3'-11 1/4" (1.2 m), `side_clearance_m` = 4'-11" (1.5 m)
 
-### 8. `hall_area_m2` = 5,715.636 ft² (531 m²)
+### 8. `slab_length_m` = 49'-2 1/2" (15 m)
+
+- **Formula:** `hall_length_m`
+- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m)
+- **Assumption:** slab edge to slab edge along the rows; the same as the hall until walls and other rooms are added
+
+### 9. `slab_width_m` = 116'-1 3/4" (35.4 m)
+
+- **Formula:** `hall_width_m`
+- **Inputs:** `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Assumption:** slab edge to slab edge across the rows; the same as the hall until walls and other rooms are added
+
+### 10. `hall_area_m2` = 5,715.636 ft² (531 m²)
 
 - **Formula:** `hall_length_m * hall_width_m`
 - **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
 
-### 9. `facility_kw` = 13,000 kW
+### 11. `facility_kw` = 13,000 kW
 
 - **Formula:** `it_load_kw * pue`
 - **Inputs:** `it_load_kw` = 10,000 kW, `pue` = 1.3
 
-### 10. `floor_load_kpa` = 115.755 psf (5.542 kPa)
+### 12. `floor_load_kpa` = 115.755 psf (5.542 kPa)
 
 - **Formula:** `racks * rack_weight_kg * g_accel / newtons_per_kilonewton / hall_area_m2`
 - **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 2,645.547 lb (1,200 kg), `g_accel` = 32.185 ft/s² (9.81 m/s²), `newtons_per_kilonewton` = 1,000 N/kN, `hall_area_m2` = 5,715.636 ft² (531 m²)
 - **Assumption:** weight spread evenly over the hall floor
 
-### 11. `slab_bars_x` = 117 bars
+### 13. `slab_bars_x` = 117 bars
 
-- **Formula:** `ceil((hall_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
-- **Inputs:** `hall_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
-- **Assumption:** bars running along the hall, spread across its width; rounding up keeps spacing at or under the target
+- **Formula:** `ceil((slab_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
+- **Inputs:** `slab_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
+- **Assumption:** bars running along the slab, spread across its width; rounding up keeps spacing at or under the target
 
-### 12. `slab_bars_y` = 50 bars
+### 14. `slab_bars_y` = 50 bars
 
-- **Formula:** `ceil((hall_length_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
-- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
-- **Assumption:** bars running across the hall, spread along its length
+- **Formula:** `ceil((slab_length_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
+- **Inputs:** `slab_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
+- **Assumption:** bars running across the slab, spread along its length
 
-### 13. `slab_bar_pitch_x_m` = 1'-0" (0.304 m)
+### 15. `slab_bar_pitch_x_m` = 1'-0" (0.304 m)
 
-- **Formula:** `(hall_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)`
-- **Inputs:** `hall_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 117 bars
-- **Assumption:** actual spacing of the bars that run along the hall
+- **Formula:** `(slab_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)`
+- **Inputs:** `slab_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 117 bars
+- **Assumption:** actual spacing of the bars that run along the slab
 
-### 14. `slab_bar_pitch_y_m` = 1'-0" (0.304 m)
+### 16. `slab_bar_pitch_y_m` = 1'-0" (0.304 m)
 
-- **Formula:** `(hall_length_m - 2 * slab_cover_m) / (slab_bars_y - 1)`
-- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 50 bars
-- **Assumption:** actual spacing of the bars that run across the hall
+- **Formula:** `(slab_length_m - 2 * slab_cover_m) / (slab_bars_y - 1)`
+- **Inputs:** `slab_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 50 bars
+- **Assumption:** actual spacing of the bars that run across the slab
 
-### 15. `slab_bar_depth_m` = 4" (0.102 m)
+### 17. `slab_bar_depth_m` = 4" (0.102 m)
 
 - **Formula:** `slab_thickness_m / 2`
 - **Inputs:** `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** one mat at mid-depth, below the top of the slab: the line where its two layers meet, the upper bars (along x) resting on the lower ones (along y)
 
-### 16. `slab_rebar_length_m` = 11509'-3 1/2" (3,508.033 m)
+### 18. `slab_rebar_length_m` = 11509'-3 1/2" (3,508.033 m)
 
-- **Formula:** `slab_bars_x * (hall_length_m - 2 * slab_cover_m) + slab_bars_y * (hall_width_m - 2 * slab_cover_m)`
-- **Inputs:** `slab_bars_x` = 117 bars, `hall_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 50 bars, `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Formula:** `slab_bars_x * (slab_length_m - 2 * slab_cover_m) + slab_bars_y * (slab_width_m - 2 * slab_cover_m)`
+- **Inputs:** `slab_bars_x` = 117 bars, `slab_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 50 bars, `slab_width_m` = 116'-1 3/4" (35.4 m)
 - **Assumption:** straight bars, no laps or hooks
 
-### 17. `footing_concrete_m3` = 43.825 yd³ (33.506 m³)
+### 19. `footing_concrete_m3` = 43.825 yd³ (33.506 m³)
 
-- **Formula:** `(hall_length_m * hall_width_m - (hall_length_m - 2 * footing_width_m) * (hall_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)`
-- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
+- **Formula:** `(slab_length_m * slab_width_m - (slab_length_m - 2 * footing_width_m) * (slab_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)`
+- **Inputs:** `slab_length_m` = 49'-2 1/2" (15 m), `slab_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** the ring below the slab only; the slab itself is counted separately
 
-### 18. `footing_rebar_length_m` = 968'-1 1/2" (295.085 m)
+### 20. `footing_rebar_length_m` = 968'-1 1/2" (295.085 m)
 
-- **Formula:** `(footing_bars_bottom + footing_bars_top) * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m)`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m)
+- **Formula:** `(footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)`
+- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 49'-2 1/2" (15 m), `slab_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m)
 - **Assumption:** bars on the footing centreline, no laps or hooks
 
-### 19. `slab_lap_m` = 1'-8" (0.508 m)
+### 21. `slab_lap_m` = 1'-8" (0.508 m)
 
 - **Formula:** `lap_diameters * slab_bar_dia_m`
 - **Inputs:** `lap_diameters` = 40 bar diameters, `slab_bar_dia_m` = 1/2" (0.013 m)
 
-### 20. `footing_bottom_lap_m` = 2'-1" (0.635 m)
+### 22. `footing_bottom_lap_m` = 2'-1" (0.635 m)
 
 - **Formula:** `lap_diameters * footing_bottom_bar_dia_m`
 - **Inputs:** `lap_diameters` = 40 bar diameters, `footing_bottom_bar_dia_m` = 5/8" (0.016 m)
 
-### 21. `footing_top_lap_m` = 2'-1" (0.635 m)
+### 23. `footing_top_lap_m` = 2'-1" (0.635 m)
 
 - **Formula:** `lap_diameters * footing_top_bar_dia_m`
 - **Inputs:** `lap_diameters` = 40 bar diameters, `footing_top_bar_dia_m` = 5/8" (0.016 m)
 
-### 22. `slab_piece_reach_m` = 18'-4" (5.588 m)
+### 24. `slab_piece_reach_m` = 18'-4" (5.588 m)
 
 - **Formula:** `rebar_stock_length_m - slab_lap_m`
 - **Inputs:** `rebar_stock_length_m` = 20'-0" (6.096 m), `slab_lap_m` = 1'-8" (0.508 m)
 - **Assumption:** how far each added stock piece extends a bar, after its lap
 
-### 23. `footing_bottom_piece_reach_m` = 17'-11" (5.461 m)
+### 25. `footing_bottom_piece_reach_m` = 17'-11" (5.461 m)
 
 - **Formula:** `rebar_stock_length_m - footing_bottom_lap_m`
 - **Inputs:** `rebar_stock_length_m` = 20'-0" (6.096 m), `footing_bottom_lap_m` = 2'-1" (0.635 m)
 
-### 24. `footing_top_piece_reach_m` = 17'-11" (5.461 m)
+### 26. `footing_top_piece_reach_m` = 17'-11" (5.461 m)
 
 - **Formula:** `rebar_stock_length_m - footing_top_lap_m`
 - **Inputs:** `rebar_stock_length_m` = 20'-0" (6.096 m), `footing_top_lap_m` = 2'-1" (0.635 m)
 
-### 25. `slab_bar_run_x_m` = 48'-10 1/2" (14.898 m)
+### 27. `slab_bar_run_x_m` = 48'-10 1/2" (14.898 m)
 
-- **Formula:** `hall_length_m - 2 * slab_cover_m`
-- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m)
-- **Assumption:** length of each bar running along the hall
+- **Formula:** `slab_length_m - 2 * slab_cover_m`
+- **Inputs:** `slab_length_m` = 49'-2 1/2" (15 m), `slab_cover_m` = 2" (0.051 m)
+- **Assumption:** length of each bar running along the slab
 
-### 26. `slab_bar_run_y_m` = 115'-9 3/4" (35.298 m)
+### 28. `slab_bar_run_y_m` = 115'-9 3/4" (35.298 m)
 
-- **Formula:** `hall_width_m - 2 * slab_cover_m`
-- **Inputs:** `hall_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m)
-- **Assumption:** length of each bar running across the hall
+- **Formula:** `slab_width_m - 2 * slab_cover_m`
+- **Inputs:** `slab_width_m` = 116'-1 3/4" (35.4 m), `slab_cover_m` = 2" (0.051 m)
+- **Assumption:** length of each bar running across the slab
 
-### 27. `slab_pieces_x` = 409 pieces
+### 29. `slab_pieces_x` = 409 pieces
 
 - **Formula:** `ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
 - **Inputs:** `slab_bars_x` = 117 bars, `slab_bar_run_x_m` = 48'-10 1/2" (14.898 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** every other bar starts half a piece earlier, so neighbouring laps don't line up; its first piece is cut short
 
-### 28. `slab_pieces_y` = 350 pieces
+### 30. `slab_pieces_y` = 350 pieces
 
 - **Formula:** `ceil(slab_bars_y / 2) * max(1, ceil((slab_bar_run_y_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_y - ceil(slab_bars_y / 2)) * max(1, ceil((slab_bar_run_y_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
 - **Inputs:** `slab_bars_y` = 50 bars, `slab_bar_run_y_m` = 115'-9 3/4" (35.298 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** staggered the same way as slab_pieces_x
 
-### 29. `slab_rebar_ordered_m` = 15180'-0" (4,626.864 m)
+### 31. `slab_rebar_ordered_m` = 15180'-0" (4,626.864 m)
 
 - **Formula:** `(slab_pieces_x + slab_pieces_y) * rebar_stock_length_m`
 - **Inputs:** `slab_pieces_x` = 409 pieces, `slab_pieces_y` = 350 pieces, `rebar_stock_length_m` = 20'-0" (6.096 m)
 - **Assumption:** whole stock pieces; offcuts from shortened pieces are not reused
 
-### 30. `slab_ties` = 2,925 ties
+### 32. `slab_ties` = 2,925 ties
 
 - **Formula:** `ceil(slab_bars_x * slab_bars_y * slab_tie_fraction)`
 - **Inputs:** `slab_bars_x` = 117 bars, `slab_bars_y` = 50 bars, `slab_tie_fraction` = 0.5
 
-### 31. `footing_bottom_pieces` = 40 pieces
+### 33. `footing_bottom_pieces` = 40 pieces
 
-- **Formula:** `footing_bars_bottom * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `hall_length_m` = 49'-2 1/2" (15 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Formula:** `footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))`
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 49'-2 1/2" (15 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 116'-1 3/4" (35.4 m)
 - **Assumption:** bars on the footing centreline; each side's bar is lapped separately along its run, the corners being made by the corner detail
 
-### 32. `footing_top_pieces` = 20 pieces
+### 34. `footing_top_pieces` = 20 pieces
 
-- **Formula:** `footing_bars_top * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))`
-- **Inputs:** `footing_bars_top` = 1 bars, `hall_length_m` = 49'-2 1/2" (15 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Formula:** `footing_bars_top * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))`
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 49'-2 1/2" (15 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 116'-1 3/4" (35.4 m)
 - **Assumption:** as footing_bottom_pieces, for the top bars
 
-### 33. `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
+### 35. `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
 
 - **Formula:** `corner_lap_diameters * footing_bottom_bar_dia_m`
 - **Inputs:** `corner_lap_diameters` = 50 bar diameters, `footing_bottom_bar_dia_m` = 5/8" (0.016 m)
 
-### 34. `footing_top_corner_lap_m` = 2'-7 1/4" (0.794 m)
+### 36. `footing_top_corner_lap_m` = 2'-7 1/4" (0.794 m)
 
 - **Formula:** `corner_lap_diameters * footing_top_bar_dia_m`
 - **Inputs:** `corner_lap_diameters` = 50 bar diameters, `footing_top_bar_dia_m` = 5/8" (0.016 m)
 
-### 35. `footing_bottom_corner_bars` = 4 bars
+### 37. `footing_bottom_corner_bars` = 4 bars
 
 - **Formula:** `4 * ((corner_detail == 1) * (footing_bars_bottom >= 1) + (corner_detail == 3) * (2 * (footing_bars_bottom >= 2) + (footing_bars_bottom == 1)))`
 - **Inputs:** `corner_detail` = 1, `footing_bars_bottom` = 2 bars
 - **Assumption:** bars added at the four corners for the bottom layer: L clamp, one L bar; overlap clamp, none (the bars themselves turn); U clamp, two U bars, or an L bar for a single bar
 
-### 36. `footing_top_corner_bars` = 4 bars
+### 38. `footing_top_corner_bars` = 4 bars
 
 - **Formula:** `4 * ((corner_detail == 1) * (footing_bars_top >= 1) + (corner_detail == 3) * (2 * (footing_bars_top >= 2) + (footing_bars_top == 1)))`
 - **Inputs:** `corner_detail` = 1, `footing_bars_top` = 1 bars
 - **Assumption:** as footing_bottom_corner_bars, for the top layer
 
-### 37. `footing_corner_bars` = 8 bars
+### 39. `footing_corner_bars` = 8 bars
 
 - **Formula:** `footing_bottom_corner_bars + footing_top_corner_bars`
 - **Inputs:** `footing_bottom_corner_bars` = 4 bars, `footing_top_corner_bars` = 4 bars
 
-### 38. `footing_bottom_corner_bar_m` = 5'-2 1/2" (1.587 m)
+### 40. `footing_bottom_corner_bar_m` = 5'-2 1/2" (1.587 m)
 
 - **Formula:** `2 * footing_bottom_corner_lap_m + (corner_detail == 3) * (footing_bars_bottom >= 2) * (footing_width_m - 2 * footing_side_cover_m)`
 - **Inputs:** `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m), `corner_detail` = 1, `footing_bars_bottom` = 2 bars, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m)
 - **Assumption:** one added corner bar: an L bar's two legs, one corner lap each; a U bar's two legs plus its closed end across the footing between the side covers
 
-### 39. `footing_top_corner_bar_m` = 5'-2 1/2" (1.587 m)
+### 41. `footing_top_corner_bar_m` = 5'-2 1/2" (1.587 m)
 
 - **Formula:** `2 * footing_top_corner_lap_m + (corner_detail == 3) * (footing_bars_top >= 2) * (footing_width_m - 2 * footing_side_cover_m)`
 - **Inputs:** `footing_top_corner_lap_m` = 2'-7 1/4" (0.794 m), `corner_detail` = 1, `footing_bars_top` = 1 bars, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m)
 - **Assumption:** as footing_bottom_corner_bar_m, for the top layer
 
-### 40. `footing_bottom_turned_ends` = 8 bars
+### 42. `footing_bottom_turned_ends` = 8 bars
 
 - **Formula:** `4 * ((corner_detail == 1) * 2 * max(0, footing_bars_bottom - 1) + (corner_detail == 2) * max(0, 2 * footing_bars_bottom - 1))`
 - **Inputs:** `corner_detail` = 1, `footing_bars_bottom` = 2 bars
 - **Assumption:** run ends turned round a corner to lap the other side's bars, a corner lap long: L clamp, each inner bar on both sides; overlap clamp, one outer bar plus each inner bar on both sides; U clamp, none
 
-### 41. `footing_top_turned_ends` = 0 bars
+### 43. `footing_top_turned_ends` = 0 bars
 
 - **Formula:** `4 * ((corner_detail == 1) * 2 * max(0, footing_bars_top - 1) + (corner_detail == 2) * max(0, 2 * footing_bars_top - 1))`
 - **Inputs:** `corner_detail` = 1, `footing_bars_top` = 1 bars
 - **Assumption:** as footing_bottom_turned_ends, for the top layer
 
-### 42. `footing_bottom_corner_steel_m` = 41'-8" (12.7 m)
+### 44. `footing_bottom_corner_steel_m` = 41'-8" (12.7 m)
 
 - **Formula:** `footing_bottom_corner_bars * footing_bottom_corner_bar_m + footing_bottom_turned_ends * footing_bottom_corner_lap_m`
 - **Inputs:** `footing_bottom_corner_bars` = 4 bars, `footing_bottom_corner_bar_m` = 5'-2 1/2" (1.587 m), `footing_bottom_turned_ends` = 8 bars, `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
 - **Assumption:** steel added at the corners for the bottom layer; straight runs are counted on the centreline elsewhere
 
-### 43. `footing_top_corner_steel_m` = 20'-10" (6.35 m)
+### 45. `footing_top_corner_steel_m` = 20'-10" (6.35 m)
 
 - **Formula:** `footing_top_corner_bars * footing_top_corner_bar_m + footing_top_turned_ends * footing_top_corner_lap_m`
 - **Inputs:** `footing_top_corner_bars` = 4 bars, `footing_top_corner_bar_m` = 5'-2 1/2" (1.587 m), `footing_top_turned_ends` = 0 bars, `footing_top_corner_lap_m` = 2'-7 1/4" (0.794 m)
 - **Assumption:** as footing_bottom_corner_steel_m, for the top layer
 
-### 44. `footing_corner_steel_kg` = 65.188 lb (29.569 kg)
+### 46. `footing_corner_steel_kg` = 65.188 lb (29.569 kg)
 
 - **Formula:** `footing_bottom_corner_steel_m * footing_bottom_bar_weight_kg_per_m + footing_top_corner_steel_m * footing_top_bar_weight_kg_per_m`
 - **Inputs:** `footing_bottom_corner_steel_m` = 41'-8" (12.7 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m), `footing_top_corner_steel_m` = 20'-10" (6.35 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 
-### 45. `corner_ties_x_inside` = 2 ties
+### 47. `corner_ties_x_inside` = 2 ties
 
 - **Formula:** `min(corner_ties_x_count, max(0, ceil((footing_width_m - corner_ties_x_start_m) / corner_ties_x_spacing_m)))`
 - **Inputs:** `corner_ties_x_count` = 5 ties, `footing_width_m` = 2'-0" (0.61 m), `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
 - **Assumption:** x-side ties that fall inside the corner square (nearer the outer edge than the footing width)
 
-### 46. `corner_ties_x_first_out_m` = 2'-2" (0.66 m)
+### 48. `corner_ties_x_first_out_m` = 2'-2" (0.66 m)
 
 - **Formula:** `corner_ties_x_start_m + corner_ties_x_inside * corner_ties_x_spacing_m`
 - **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `corner_ties_x_spacing_m` = 11" (0.279 m)
 - **Assumption:** from the outer edge to the first x-side tie beyond the corner square
 
-### 47. `corner_ties_y_start_used_m` = 2'-2" (0.66 m)
+### 49. `corner_ties_y_start_used_m` = 2'-2" (0.66 m)
 
 - **Formula:** `corner_ties_y_mirror_flag * corner_ties_x_first_out_m + (1 - corner_ties_y_mirror_flag) * corner_ties_y_start_m`
 - **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_first_out_m` = 2'-2" (0.66 m), `corner_ties_y_start_m` = 2'-2" (0.66 m)
 - **Assumption:** the y sides' first tie; mirrors the x sides' first tie past the corner square unless the y sides have their own
 
-### 48. `corner_ties_y_spacing_used_m` = 11" (0.279 m)
+### 50. `corner_ties_y_spacing_used_m` = 11" (0.279 m)
 
 - **Formula:** `corner_ties_y_mirror_flag * corner_ties_x_spacing_m + (1 - corner_ties_y_mirror_flag) * corner_ties_y_spacing_m`
 - **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_spacing_m` = 11" (0.279 m), `corner_ties_y_spacing_m` = 10" (0.254 m)
 
-### 49. `corner_ties_y_count_used` = 3 ties
+### 51. `corner_ties_y_count_used` = 3 ties
 
 - **Formula:** `corner_ties_y_mirror_flag * (corner_ties_x_count - corner_ties_x_inside) + (1 - corner_ties_y_mirror_flag) * corner_ties_y_count`
 - **Inputs:** `corner_ties_y_mirror_flag` = 1, `corner_ties_x_count` = 5 ties, `corner_ties_x_inside` = 2 ties, `corner_ties_y_count` = 3 ties
 
-### 50. `footing_bottom_bar_first_m` = 3" (0.076 m)
+### 52. `footing_bottom_bar_first_m` = 3" (0.076 m)
 
 - **Formula:** `(footing_bars_bottom >= 2) * footing_side_cover_m + (footing_bars_bottom == 1) * footing_width_m / 2`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `footing_side_cover_m` = 3" (0.076 m), `footing_width_m` = 2'-0" (0.61 m)
 - **Assumption:** from the footing's outer edge to the first bottom bar's centre; a single bar sits mid-width
 
-### 51. `footing_bottom_bar_pitch_m` = 1'-6" (0.457 m)
+### 53. `footing_bottom_bar_pitch_m` = 1'-6" (0.457 m)
 
 - **Formula:** `(footing_width_m - 2 * footing_side_cover_m) / max(1, footing_bars_bottom - 1)`
 - **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_bars_bottom` = 2 bars
 - **Assumption:** bottom bars spread evenly between the side covers
 
-### 52. `footing_top_bar_pitch_m` = 1'-3" (0.381 m)
+### 54. `footing_top_bar_pitch_m` = 1'-3" (0.381 m)
 
 - **Formula:** `(footing_width_m - footing_side_cover_m - footing_top_bar_offset_m) / max(1, footing_bars_top - 1)`
 - **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_top_bar_offset_m` = 6" (0.152 m), `footing_bars_top` = 1 bars
 - **Assumption:** top bars spread evenly from the anchor bolt line to the inner side cover
 
-### 53. `footing_ties` = 32 ties
+### 55. `footing_ties` = 32 ties
 
 - **Formula:** `4 * (corner_ties_x_count + corner_ties_y_count_used)`
 - **Inputs:** `corner_ties_x_count` = 5 ties, `corner_ties_y_count_used` = 3 ties
 - **Assumption:** ties at the four corners only, for now
 
-### 54. `tie_bend_radius_m` = 7/8" (0.024 m)
+### 56. `tie_bend_radius_m` = 7/8" (0.024 m)
 
 - **Formula:** `(tie_bend_diameters + 1) * tie_bar_dia_m / 2`
 - **Inputs:** `tie_bend_diameters` = 4 bar diameters, `tie_bar_dia_m` = 3/8" (0.01 m)
 - **Assumption:** radius of a tie bend to the bar's centreline
 
-### 55. `tie_hook_135_ext_m` = 3" (0.076 m)
+### 57. `tie_hook_135_ext_m` = 3" (0.076 m)
 
 - **Formula:** `max(tie_hook_diameters * tie_bar_dia_m, tie_hook_min_m)`
 - **Inputs:** `tie_hook_diameters` = 6 bar diameters, `tie_bar_dia_m` = 3/8" (0.01 m), `tie_hook_min_m` = 3" (0.076 m)
 - **Assumption:** straight tail of a 135 degree hook, into the core
 
-### 56. `tie_hook_90_ext_m` = 2 1/4" (0.057 m)
+### 58. `tie_hook_90_ext_m` = 2 1/4" (0.057 m)
 
 - **Formula:** `tie_hook_diameters * tie_bar_dia_m`
 - **Inputs:** `tie_hook_diameters` = 6 bar diameters, `tie_bar_dia_m` = 3/8" (0.01 m)
 - **Assumption:** straight tail of a 90 degree hook
 
-### 57. `tie_hook_135_m` = 5 1/4" (0.132 m)
+### 59. `tie_hook_135_m` = 5 1/4" (0.132 m)
 
 - **Formula:** `0.75 * pi * tie_bend_radius_m + tie_hook_135_ext_m`
 - **Inputs:** `pi` = 3.142, `tie_bend_radius_m` = 7/8" (0.024 m), `tie_hook_135_ext_m` = 3" (0.076 m)
 - **Assumption:** steel in one 135 degree hook past the corner it wraps; the bend on the centreline plus the tail
 
-### 58. `tie_hook_90_m` = 3 3/4" (0.095 m)
+### 60. `tie_hook_90_m` = 3 3/4" (0.095 m)
 
 - **Formula:** `0.5 * pi * tie_bend_radius_m + tie_hook_90_ext_m`
 - **Inputs:** `pi` = 3.142, `tie_bend_radius_m` = 7/8" (0.024 m), `tie_hook_90_ext_m` = 2 1/4" (0.057 m)
 - **Assumption:** steel in one 90 degree hook past the corner it wraps
 
-### 59. `footing_tie_width_m` = 1'-7" (0.483 m)
+### 61. `footing_tie_width_m` = 1'-7" (0.483 m)
 
 - **Formula:** `footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m`
 - **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m)
 - **Assumption:** across a loop, U stirrup or cap tie on the tie's centreline, wrapped tight round the outside of the bars (bottom bars at the side covers)
 
-### 60. `corner_tie_levels_used` = 1
+### 62. `corner_tie_levels_used` = 1
 
 - **Formula:** `1 + (corner_tie_levels == 2) * (footing_bars_top >= 2)`
 - **Inputs:** `corner_tie_levels` = 2, `footing_bars_top` = 1 bars
 - **Assumption:** straight cross bars at the top level only when there are two or more top bars to hold them; across a single top bar a straight tie would pivot on its wire tie and could stick up into the slab
 
-### 61. `corner_tie_over_top_flag` = 1
+### 63. `corner_tie_over_top_flag` = 1
 
 - **Formula:** `(corner_tie_type == 1) + (corner_tie_type == 3) + (corner_tie_type == 2) * (corner_tie_levels_used == 2) * corner_tie_on_top_flag`
 - **Inputs:** `corner_tie_type` = 1, `corner_tie_levels_used` = 1, `corner_tie_on_top_flag` = 1
 - **Assumption:** 1 when a corner tie passes over the footing top bars: a loop, a cap tie, or straight ties on top of both levels; 0 otherwise
 
-### 62. `footing_top_bar_depth_used_m` = 6" (0.152 m)
+### 64. `footing_top_bar_depth_used_m` = 6" (0.152 m)
 
 - **Formula:** `max(footing_top_bar_depth_m, slab_bar_depth_m + slab_bar_dia_m + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m * corner_tie_over_top_flag)`
 - **Inputs:** `footing_top_bar_depth_m` = 6" (0.152 m), `slab_bar_depth_m` = 4" (0.102 m), `slab_bar_dia_m` = 1/2" (0.013 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_over_top_flag` = 1
 - **Assumption:** the set depth, or deeper when that is what it takes for the highest footing steel (the y-side top bars, a diameter over the x-side ones, or a tie over them) to sit under the slab mat, touching it as crossing bars do; any bar size then fits without footing steel running through the mat
 
-### 63. `footing_tie_height_m` = 1'-10 5/8" (0.575 m)
+### 65. `footing_tie_height_m` = 1'-10 5/8" (0.575 m)
 
 - **Formula:** `footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m`
 - **Inputs:** `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m)
 - **Assumption:** up a loop or U stirrup on the tie's centreline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
 
-### 64. `tie_loop_m` = 7'-9 5/8" (2.379 m)
+### 66. `tie_loop_m` = 7'-9 5/8" (2.379 m)
 
 - **Formula:** `2 * (footing_tie_width_m + footing_tie_height_m) + 2 * tie_hook_135_m`
 - **Inputs:** `footing_tie_width_m` = 1'-7" (0.483 m), `footing_tie_height_m` = 1'-10 5/8" (0.575 m), `tie_hook_135_m` = 5 1/4" (0.132 m)
 - **Assumption:** one closed stirrup, cut length; sharp-corner centreline plus its two 135 degree hooks, the bends at the other corners not deducted
 
-### 65. `tie_u_m` = 6'-2 5/8" (1.897 m)
+### 67. `tie_u_m` = 6'-2 5/8" (1.897 m)
 
 - **Formula:** `footing_tie_width_m + 2 * footing_tie_height_m + 2 * tie_hook_135_m`
 - **Inputs:** `footing_tie_width_m` = 1'-7" (0.483 m), `footing_tie_height_m` = 1'-10 5/8" (0.575 m), `tie_hook_135_m` = 5 1/4" (0.132 m)
 - **Assumption:** one open U stirrup, cut length; bottom and both sides, a 135 degree hook round each top corner bar
 
-### 66. `tie_cap_m` = 2'-3 7/8" (0.709 m)
+### 68. `tie_cap_m` = 2'-3 7/8" (0.709 m)
 
 - **Formula:** `footing_tie_width_m + tie_hook_135_m + tie_hook_90_m`
 - **Inputs:** `footing_tie_width_m` = 1'-7" (0.483 m), `tie_hook_135_m` = 5 1/4" (0.132 m), `tie_hook_90_m` = 3 3/4" (0.095 m)
 - **Assumption:** one cap tie across the top of a U stirrup, cut length; a 135 degree hook at one end and a 90 degree hook at the other (alternated from tie to tie on site)
 
-### 67. `tie_straight_m` = 1'-6" (0.457 m)
+### 69. `tie_straight_m` = 1'-6" (0.457 m)
 
 - **Formula:** `footing_width_m - 2 * footing_side_cover_m`
 - **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m)
 - **Assumption:** one straight cross tie between the side covers, without hooks
 
-### 68. `tie_loops` = 32 ties
+### 70. `tie_loops` = 32 ties
 
 - **Formula:** `(corner_tie_type == 1) * footing_ties`
 - **Inputs:** `corner_tie_type` = 1, `footing_ties` = 32 ties
 
-### 69. `tie_straights` = 0 ties
+### 71. `tie_straights` = 0 ties
 
 - **Formula:** `(corner_tie_type == 2) * corner_tie_levels_used * footing_ties`
 - **Inputs:** `corner_tie_type` = 1, `corner_tie_levels_used` = 1, `footing_ties` = 32 ties
 - **Assumption:** one straight bar per level used at each tie position
 
-### 70. `tie_us` = 0 ties
+### 72. `tie_us` = 0 ties
 
 - **Formula:** `(corner_tie_type == 3) * footing_ties`
 - **Inputs:** `corner_tie_type` = 1, `footing_ties` = 32 ties
 
-### 71. `tie_caps` = 0 ties
+### 73. `tie_caps` = 0 ties
 
 - **Formula:** `(corner_tie_type == 3) * footing_ties`
 - **Inputs:** `corner_tie_type` = 1, `footing_ties` = 32 ties
 
-### 72. `footing_tie_length_m` = 7'-9 5/8" (2.379 m)
+### 74. `footing_tie_length_m` = 7'-9 5/8" (2.379 m)
 
 - **Formula:** `(corner_tie_type == 1) * tie_loop_m + (corner_tie_type == 2) * corner_tie_levels_used * tie_straight_m + (corner_tie_type == 3) * (tie_u_m + tie_cap_m)`
 - **Inputs:** `corner_tie_type` = 1, `tie_loop_m` = 7'-9 5/8" (2.379 m), `corner_tie_levels_used` = 1, `tie_straight_m` = 1'-6" (0.457 m), `tie_u_m` = 6'-2 5/8" (1.897 m), `tie_cap_m` = 2'-3 7/8" (0.709 m)
 - **Assumption:** cut length of the steel at one tie position: a closed stirrup, a straight bar at each level used, or a U stirrup plus its cap tie
 
-### 73. `footing_steel_top_depth_m` = 4 5/8" (0.119 m)
+### 75. `footing_steel_top_depth_m` = 4 5/8" (0.119 m)
 
 - **Formula:** `footing_top_bar_depth_used_m - 1.5 * footing_top_bar_dia_m - tie_bar_dia_m * corner_tie_over_top_flag`
 - **Inputs:** `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_over_top_flag` = 1
 - **Assumption:** depth below the top of the slab to the highest footing steel
 
-### 74. `footing_bar_layers_clear_m` = 1'-7 3/4" (0.502 m)
+### 76. `footing_bar_layers_clear_m` = 1'-7 3/4" (0.502 m)
 
 - **Formula:** `footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m - 1.5 * footing_bottom_bar_dia_m - footing_top_bar_dia_m / 2 - tie_bar_dia_m * (corner_tie_type == 2) * (corner_tie_on_top_flag + (corner_tie_levels_used == 2) * (1 - corner_tie_on_top_flag))`
 - **Inputs:** `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_type` = 1, `corner_tie_on_top_flag` = 1, `corner_tie_levels_used` = 1
 - **Assumption:** clear space between the footing's bottom steel (the y-side bottom bars, a diameter over the x-side ones, plus straight ties on top of them) and its top steel (the x-side top bars, plus straight ties under them)
 
-### 75. `slab_pieces` = 759 pieces
+### 77. `slab_pieces` = 759 pieces
 
 - **Formula:** `slab_pieces_x + slab_pieces_y`
 - **Inputs:** `slab_pieces_x` = 409 pieces, `slab_pieces_y` = 350 pieces
 
-### 76. `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
+### 78. `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 
 - **Formula:** `footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m`
 - **Inputs:** `footing_ties` = 32 ties, `footing_tie_length_m` = 7'-9 5/8" (2.379 m), `tie_bar_weight_kg_per_m` = 0.376 lb/ft (0.56 kg/m)
 
-### 77. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
+### 79. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
 
 - **Formula:** `slab_rebar_ordered_m * slab_bar_weight_kg_per_m`
 - **Inputs:** `slab_rebar_ordered_m` = 15180'-0" (4,626.864 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
 - **Assumption:** whole stock pieces as ordered
 
-### 78. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
+### 80. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
 
-- **Formula:** `footing_bars_bottom * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Formula:** `footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 49'-2 1/2" (15 m), `slab_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 79. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
+### 81. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
 
-- **Formula:** `footing_bars_top * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_top` = 1 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Formula:** `footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 49'-2 1/2" (15 m), `slab_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 80. `rebar_total_kg` = 11,309.101 lb (5,129.722 kg)
+### 82. `rebar_total_kg` = 11,309.101 lb (5,129.722 kg)
 
 - **Formula:** `slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg`
 - **Inputs:** `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg), `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg), `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)

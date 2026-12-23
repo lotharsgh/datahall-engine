@@ -17,7 +17,7 @@ DRAWING = load_drawing()            # colours, opacity, outlines: standards/draw
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
-              "hall_length_m", "hall_width_m", "clear_height_m", "slab_thickness_m",
+              "hall_length_m", "hall_width_m", "slab_length_m", "slab_width_m", "clear_height_m", "slab_thickness_m",
               "floor_load_kpa", "slab_ok",
               "footing_width_m", "footing_depth_m",
               "slab_cover_m", "footing_bottom_cover_m", "footing_side_cover_m",
@@ -65,7 +65,7 @@ def layout_boxes(v):
     hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, hot_t)
                   for p in range(pairs - 1)]
 
-    L, W = v["hall_length_m"], v["hall_width_m"]
+    L, W = v["slab_length_m"], v["slab_width_m"]
     slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]
     fw, fd = v["footing_width_m"], v["footing_depth_m"]
     ring = fd - slab_t                                # the footing below the slab
@@ -173,7 +173,7 @@ def _footing_paths(v):
         tails, then the cap tie and its two tails; straight ties are one path per level,
         touching the bars they cross.
     """
-    L, W = v["hall_length_m"], v["hall_width_m"]
+    L, W = v["slab_length_m"], v["slab_width_m"]
     fw, side = v["footing_width_m"], v["footing_side_cover_m"]
     detail = int(v["corner_detail"])
     frames = _corner_frames(L, W)
@@ -273,7 +273,7 @@ def layout_lines(v):
         corner_bars: the footing's added corner bars (L bars or U bars).
         footing_ties: closed loops round the footing bars at each corner.
     """
-    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
+    L, W, c = v["slab_length_m"], v["slab_width_m"], v["slab_cover_m"]
     lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
     z = -v["slab_bar_depth_m"]
     bars, laps = [], []
@@ -344,7 +344,7 @@ def layout_tubes(v, bend_segments=6, lap_sleeve=1.06):
         A dict of rebar layer name to {"tubes": [(x0, y0, z0, x1, y1, z1, diameter), ...],
         "joints": [(x, y, z, diameter), ...]}; joints round off where pieces of a bend meet.
     """
-    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
+    L, W, c = v["slab_length_m"], v["slab_width_m"], v["slab_cover_m"]
     lap, reach, d = v["slab_lap_m"], v["slab_piece_reach_m"], v["slab_bar_dia_m"]
     z = -v["slab_bar_depth_m"]
     slab, laps, joints, lap_joints = [], [], [], []

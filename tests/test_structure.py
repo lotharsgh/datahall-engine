@@ -21,10 +21,10 @@ def test_footings_ring_the_slab_from_its_underside_to_the_footing_depth():
     for x, y, z, dx, dy, dz in footings:
         assert z == pytest.approx(-v["footing_depth_m"])                 # bottom of footing
         assert z + dz == pytest.approx(-v["slab_thickness_m"])           # meets the slab's underside
-        assert 0 <= x and x + dx <= v["hall_length_m"] + 1e-9
-        assert 0 <= y and y + dy <= v["hall_width_m"] + 1e-9
+        assert 0 <= x and x + dx <= v["slab_length_m"] + 1e-9
+        assert 0 <= y and y + dy <= v["slab_width_m"] + 1e-9
     ring_area = sum(dx * dy for _, _, _, dx, dy, _ in footings)
-    L, W, fw = v["hall_length_m"], v["hall_width_m"], v["footing_width_m"]
+    L, W, fw = v["slab_length_m"], v["slab_width_m"], v["footing_width_m"]
     assert ring_area == pytest.approx(L * W - (L - 2 * fw) * (W - 2 * fw))   # no overlap at corners
 
 
@@ -294,7 +294,7 @@ def test_straight_ties_rest_on_top_of_or_under_the_bars(flag, side):
 
 def test_solid_slab_bars_and_laps_stay_inside_the_cover_on_every_edge():
     v = values()
-    L, W, c = v["hall_length_m"], v["hall_width_m"], v["slab_cover_m"]
+    L, W, c = v["slab_length_m"], v["slab_width_m"], v["slab_cover_m"]
     t = layout_tubes(v)
     for x0, y0, _, x1, y1, _, _ in t["slab_rebar"]["tubes"] + t["rebar_laps"]["tubes"]:
         for x, y in ((x0, y0), (x1, y1)):
@@ -325,3 +325,32 @@ def test_bigger_bars_drop_the_footing_top_steel_to_sit_on_the_slab_mat(bar, size
                       for _, _, z0, _, _, z1, dia in t[layer]["tubes"])
     assert footing_top == pytest.approx(mat_bottom)                     # touching the mat, not running through it
     assert -mat_bottom == pytest.approx(g.get("slab_bar_depth_m") + g.get("slab_bar_dia_m"))
+
+
+def test_a_slab_bigger_than_the_hall_moves_the_concrete_and_steel_but_not_the_racks():
+    v = values()
+    before = layout_boxes(v)
+    v.update(slab_length_m=v["hall_length_m"] + 6.0, slab_width_m=v["hall_width_m"] + 2.0)
+    after = layout_boxes(v)
+    for layer in ("slab", "shell"):
+        _, _, _, dx, dy, _ = after[layer][0]
+        assert (dx, dy) == pytest.approx((v["slab_length_m"], v["slab_width_m"]))
+    assert max(x + dx for x, _, _, dx, _, _ in after["footings"]) == pytest.approx(v["slab_length_m"])
+    assert max(y + dy for _, y, _, _, dy, _ in after["footings"]) == pytest.approx(v["slab_width_m"])
+    for layer in ("racks", "cold_aisles", "hot_aisles"):
+        assert after[layer] == before[layer]
+
+
+def test_a_slab_bigger_than_the_hall_adds_concrete_and_steel_but_not_floor_area_for_the_racks():
+    base, big = build_graph(), build_graph()
+    big.nodes["slab_length_m"].formula = "hall_length_m + 6"
+    big.nodes["slab_width_m"].formula = "hall_width_m + 2"
+    for name in ("slab_bars_x", "slab_bars_y", "slab_pieces_x", "slab_pieces_y", "footing_concrete_m3",
+                 "footing_bottom_pieces", "footing_top_pieces", "rebar_total_kg"):
+        assert big.get(name) > base.get(name), name
+    for name in ("hall_length_m", "hall_width_m", "hall_area_m2", "floor_load_kpa"):
+        assert big.get(name) == base.get(name), name    # rack weight stays spread over the hall alone
+    layers = {l["name"]: l for l in scene(big)["layers"]}
+    assert len(layers["slab_rebar"]["lines"]) == big.get("slab_pieces_x") + big.get("slab_pieces_y")
+    ends = [x for l in layers["footing_rebar"]["lines"] for x in (l[0], l[3])]
+    assert max(ends) > big.get("hall_length_m")         # footing bars reach the slab's far edge

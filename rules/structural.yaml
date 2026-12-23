@@ -299,24 +299,24 @@ calculations:
     assumption: weight spread evenly over the hall floor
 
   - name: slab_bars_x
-    formula: ceil((hall_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
+    formula: ceil((slab_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
     units: bars
-    assumption: bars running along the hall, spread across its width; rounding up keeps spacing at or under the target
+    assumption: bars running along the slab, spread across its width; rounding up keeps spacing at or under the target
 
   - name: slab_bars_y
-    formula: ceil((hall_length_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
+    formula: ceil((slab_length_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1
     units: bars
-    assumption: bars running across the hall, spread along its length
+    assumption: bars running across the slab, spread along its length
 
   - name: slab_bar_pitch_x_m
-    formula: (hall_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)
+    formula: (slab_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)
     units: m
-    assumption: actual spacing of the bars that run along the hall
+    assumption: actual spacing of the bars that run along the slab
 
   - name: slab_bar_pitch_y_m
-    formula: (hall_length_m - 2 * slab_cover_m) / (slab_bars_y - 1)
+    formula: (slab_length_m - 2 * slab_cover_m) / (slab_bars_y - 1)
     units: m
-    assumption: actual spacing of the bars that run across the hall
+    assumption: actual spacing of the bars that run across the slab
 
   - name: slab_bar_depth_m
     formula: slab_thickness_m / 2
@@ -324,17 +324,17 @@ calculations:
     assumption: "one mat at mid-depth, below the top of the slab: the line where its two layers meet, the upper bars (along x) resting on the lower ones (along y)"
 
   - name: slab_rebar_length_m
-    formula: slab_bars_x * (hall_length_m - 2 * slab_cover_m) + slab_bars_y * (hall_width_m - 2 * slab_cover_m)
+    formula: slab_bars_x * (slab_length_m - 2 * slab_cover_m) + slab_bars_y * (slab_width_m - 2 * slab_cover_m)
     units: m
     assumption: straight bars, no laps or hooks
 
   - name: footing_concrete_m3
-    formula: (hall_length_m * hall_width_m - (hall_length_m - 2 * footing_width_m) * (hall_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)
+    formula: (slab_length_m * slab_width_m - (slab_length_m - 2 * footing_width_m) * (slab_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)
     units: m³
     assumption: the ring below the slab only; the slab itself is counted separately
 
   - name: footing_rebar_length_m
-    formula: (footing_bars_bottom + footing_bars_top) * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m)
+    formula: (footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)
     units: m
     assumption: bars on the footing centreline, no laps or hooks
 
@@ -364,14 +364,14 @@ calculations:
     units: m
 
   - name: slab_bar_run_x_m
-    formula: hall_length_m - 2 * slab_cover_m
+    formula: slab_length_m - 2 * slab_cover_m
     units: m
-    assumption: length of each bar running along the hall
+    assumption: length of each bar running along the slab
 
   - name: slab_bar_run_y_m
-    formula: hall_width_m - 2 * slab_cover_m
+    formula: slab_width_m - 2 * slab_cover_m
     units: m
-    assumption: length of each bar running across the hall
+    assumption: length of each bar running across the slab
 
   - name: slab_pieces_x
     formula: ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))
@@ -393,12 +393,12 @@ calculations:
     units: ties
 
   - name: footing_bottom_pieces
-    formula: footing_bars_bottom * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))
+    formula: footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))
     units: pieces
     assumption: "bars on the footing centreline; each side's bar is lapped separately along its run, the corners being made by the corner detail"
 
   - name: footing_top_pieces
-    formula: footing_bars_top * (2 * max(1, ceil((hall_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((hall_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))
+    formula: footing_bars_top * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))
     units: pieces
     assumption: as footing_bottom_pieces, for the top bars
 
@@ -615,12 +615,12 @@ calculations:
     assumption: whole stock pieces as ordered
 
   - name: footing_bottom_rebar_weight_kg
-    formula: footing_bars_bottom * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m
+    formula: footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m
     units: kg
     assumption: bars on the footing centreline, without laps
 
   - name: footing_top_rebar_weight_kg
-    formula: footing_bars_top * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m
+    formula: footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m
     units: kg
     assumption: bars on the footing centreline, without laps
 
@@ -725,28 +725,28 @@ examples:
     note: 3000 kg racks give 13.86 kPa, above the 12 kPa rating
 
   - node: slab_bars_x
-    given: {hall_width_m: 35.4, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {slab_width_m: 35.4, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 119
     note: (35.4 - 0.1) / 0.3 = 117.67, rounded up to 118 spaces, so 119 bars
 
   - node: slab_bars_x
-    given: {hall_width_m: 3.1, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {slab_width_m: 3.1, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 11
     note: (3.1 - 0.1) / 0.3 = 10 spaces exactly, so 11 bars; no extra bar when it divides evenly
 
   - node: slab_bars_y
-    given: {hall_length_m: 15.0, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
+    given: {slab_length_m: 15.0, slab_cover_m: 0.05, slab_bar_spacing_m: 0.3}
     expect: 51
     note: (15.0 - 0.1) / 0.3 = 49.67, rounded up to 50 spaces, so 51 bars
 
   - node: slab_bar_pitch_x_m
-    given: {hall_width_m: 35.4, slab_cover_m: 0.05, slab_bars_x: 119}
+    given: {slab_width_m: 35.4, slab_cover_m: 0.05, slab_bars_x: 119}
     expect: 0.29915
     rel: 1.0e-4
     note: 35.3 m / 118 spaces = 0.29915 m, under the 0.3 m target
 
   - node: slab_bar_pitch_y_m
-    given: {hall_length_m: 15.0, slab_cover_m: 0.05, slab_bars_y: 51}
+    given: {slab_length_m: 15.0, slab_cover_m: 0.05, slab_bars_y: 51}
     expect: 0.298
     note: 14.9 m / 50 spaces = 0.298 m
 
@@ -756,17 +756,17 @@ examples:
     note: 8 in = 0.2032 m; half is 0.1016 m (4 in) below the top of the slab
 
   - node: slab_rebar_length_m
-    given: {slab_bars_x: 119, slab_bars_y: 51, hall_length_m: 15.0, hall_width_m: 35.4, slab_cover_m: 0.05}
+    given: {slab_bars_x: 119, slab_bars_y: 51, slab_length_m: 15.0, slab_width_m: 35.4, slab_cover_m: 0.05}
     expect: 3573.4
     note: 119 x 14.9 = 1773.1 m; 51 x 35.3 = 1800.3 m; total 3573.4 m
 
   - node: footing_concrete_m3
-    given: {hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_depth_m: 0.75, slab_thickness_m: 0.2}
+    given: {slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6, footing_depth_m: 0.75, slab_thickness_m: 0.2}
     expect: 32.472
     note: ring area 531 - 13.8 x 34.2 = 531 - 471.96 = 59.04 m²; depth below slab 0.75 - 0.2 = 0.55 m; 59.04 x 0.55 = 32.472 m³
 
   - node: footing_rebar_length_m
-    given: {footing_bars_bottom: 2, footing_bars_top: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6}
+    given: {footing_bars_bottom: 2, footing_bars_top: 1, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6}
     expect: 295.2
     note: centreline perimeter 2 x (15.0 + 35.4 - 1.2) = 98.4 m; (2 + 1) bars x 98.4 = 295.2 m
 
@@ -801,12 +801,12 @@ examples:
     note: 6.096 - 0.635 = 5.461 m
 
   - node: slab_bar_run_x_m
-    given: {hall_length_m: 15.0, slab_cover_m: 0.05}
+    given: {slab_length_m: 15.0, slab_cover_m: 0.05}
     expect: 14.9
     note: 15.0 - 2 x 0.05 = 14.9 m
 
   - node: slab_bar_run_y_m
-    given: {hall_width_m: 35.4, slab_cover_m: 0.05}
+    given: {slab_width_m: 35.4, slab_cover_m: 0.05}
     expect: 35.3
     note: 35.4 - 2 x 0.05 = 35.3 m
 
@@ -836,17 +836,17 @@ examples:
     note: 119 x 51 = 6069 crossings; half is 3034.5, rounded up to 3035
 
   - node: footing_bottom_pieces
-    given: {footing_bars_bottom: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
+    given: {footing_bars_bottom: 2, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
     expect: 40
     note: "sides lapped separately: short sides (14.4 - 0.636) / 5.464 = 2.52, so 3 each; long sides (34.8 - 0.636) / 5.464 = 6.25, so 7 each; 2 x 3 + 2 x 7 = 20 per bar; 2 bars x 20 = 40"
 
   - node: footing_bottom_pieces
-    given: {footing_bars_bottom: 1, hall_length_m: 5.0, hall_width_m: 5.0, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
+    given: {footing_bars_bottom: 1, slab_length_m: 5.0, slab_width_m: 5.0, footing_width_m: 0.6, footing_bottom_lap_m: 0.636, footing_bottom_piece_reach_m: 5.464}
     expect: 4
     note: "a small hall: (4.4 - 0.636) / 5.464 = 0.69, so one piece per side, never less; 4 sides x 1 = 4"
 
   - node: footing_top_pieces
-    given: {footing_bars_top: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_top_lap_m: 0.636, footing_top_piece_reach_m: 5.464}
+    given: {footing_bars_top: 1, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6, footing_top_lap_m: 0.636, footing_top_piece_reach_m: 5.464}
     expect: 20
     note: "2 x 3 short-side pieces + 2 x 7 long-side pieces = 20"
 
@@ -999,13 +999,13 @@ examples:
     note: "#4 weighs 0.668 lb/ft = 0.9941 kg/m; 4715.3 m x 0.9941 = 4687.48 kg"
 
   - node: footing_bottom_rebar_weight_kg
-    given: {footing_bars_bottom: 2, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_bottom_bar_weight_kg_per_m: 1.5522}
+    given: {footing_bars_bottom: 2, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6, footing_bottom_bar_weight_kg_per_m: 1.5522}
     expect: 305.473
     rel: 1.0e-5
     note: "2 bars x 98.4 m = 196.8 m; #5 weighs 1.043 lb/ft = 1.5522 kg/m; 196.8 x 1.5522 = 305.473 kg"
 
   - node: footing_top_rebar_weight_kg
-    given: {footing_bars_top: 1, hall_length_m: 15.0, hall_width_m: 35.4, footing_width_m: 0.6, footing_top_bar_weight_kg_per_m: 1.5522}
+    given: {footing_bars_top: 1, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6, footing_top_bar_weight_kg_per_m: 1.5522}
     expect: 152.736
     rel: 1.0e-5
     note: 1 bar x 98.4 m x 1.5522 kg/m = 152.736 kg
