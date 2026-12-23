@@ -11,7 +11,7 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
     nx, ny = math.ceil((W - 2 * c) / s) + 1, math.ceil((L - 2 * c) / s) + 1
     return dict(footing_width_m=0.6, footing_depth_m=0.75, slab_cover_m=c,
                 footing_bottom_cover_m=0.075, footing_side_cover_m=0.075,
-                footing_bars_bottom=2, footing_bars_top=1, footing_top_bar_depth_m=0.15, footing_top_bar_offset_m=0.15,
+                footing_bars_bottom=2, footing_bars_top=1, footing_top_bar_depth_used_m=0.15, footing_top_bar_offset_m=0.15,
                 corner_detail=1, slab_lap_m=0.508, slab_piece_reach_m=5.592,
                 footing_bottom_lap_m=0.636, footing_top_lap_m=0.636,
                 slab_bar_dia_m=0.0127, footing_bottom_bar_dia_m=0.015875, footing_top_bar_dia_m=0.015875,
@@ -19,7 +19,7 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 footing_bottom_corner_lap_m=0.79375, footing_top_corner_lap_m=0.79375, tie_bar_dia_m=0.009525,
                 corner_ties_x_start_m=0.1524, corner_ties_x_spacing_m=0.254, corner_ties_x_count=5,
                 corner_ties_y_start_used_m=0.6604, corner_ties_y_spacing_used_m=0.254, corner_ties_y_count_used=3,
-                corner_tie_type=1, corner_tie_levels=2, corner_tie_on_top_flag=1,
+                corner_tie_type=1, corner_tie_levels_used=2, corner_tie_on_top_flag=1,
                 slab_bar_run_x_m=L - 2 * c, slab_bar_run_y_m=W - 2 * c,
                 slab_bars_x=nx, slab_bars_y=ny, slab_bar_depth_m=0.1,
                 slab_bar_pitch_x_m=(W - 2 * c) / (nx - 1), slab_bar_pitch_y_m=(L - 2 * c) / (ny - 1),

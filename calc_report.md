@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-21 by graph_engine.py.
+Generated 2026-12-22 by graph_engine.py.
 
 ## Inputs
 
@@ -327,36 +327,60 @@ Generated 2026-12-21 by graph_engine.py.
 - **Inputs:** `corner_ties_x_start_m` = 4" (0.102 m), `corner_ties_x_inside` = 2 ties, `footing_top_bar_offset_m` = 6" (0.152 m), `corner_ties_x_spacing_m` = 11" (0.279 m)
 - **Assumption:** the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
 
-### 48. `footing_tie_length_m` = 7'-2" (2.184 m)
+### 48. `corner_tie_levels_used` = 1
 
-- **Formula:** `(corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)`
-- **Inputs:** `corner_tie_type` = 1, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `slab_cover_m` = 2" (0.051 m), `corner_tie_levels` = 2
+- **Formula:** `1 + (corner_tie_levels == 2) * (footing_bars_top >= 2)`
+- **Inputs:** `corner_tie_levels` = 2, `footing_bars_top` = 1 bars
+- **Assumption:** straight cross bars at the top level only when there are two or more top bars to hold them; across a single top bar a straight tie would pivot on its wire tie and could stick up into the slab
+
+### 49. `footing_tie_length_m` = 7'-2" (2.184 m)
+
+- **Formula:** `(corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels_used * (footing_width_m - 2 * footing_side_cover_m)`
+- **Inputs:** `corner_tie_type` = 1, `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `slab_cover_m` = 2" (0.051 m), `corner_tie_levels_used` = 1
 - **Assumption:** steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level
 
-### 49. `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
+### 50. `corner_tie_over_top_flag` = 1
+
+- **Formula:** `(corner_tie_type == 1) + (corner_tie_type == 2) * (corner_tie_levels_used == 2) * corner_tie_on_top_flag`
+- **Inputs:** `corner_tie_type` = 1, `corner_tie_levels_used` = 1, `corner_tie_on_top_flag` = 1
+- **Assumption:** 1 when a corner tie passes over the footing top bars: a loop, or straight ties on top of both levels; 0 otherwise
+
+### 51. `footing_top_bar_depth_used_m` = 6" (0.152 m)
+
+- **Formula:** `max(footing_top_bar_depth_m, slab_bar_depth_m + slab_bar_dia_m + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m * corner_tie_over_top_flag)`
+- **Inputs:** `footing_top_bar_depth_m` = 6" (0.152 m), `slab_bar_depth_m` = 4" (0.102 m), `slab_bar_dia_m` = 1/2" (0.013 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_over_top_flag` = 1
+- **Assumption:** the set depth, or deeper when that is what it takes for the highest footing steel (the y-side top bars, a diameter over the x-side ones, or a tie over them) to sit under the slab mat, touching it as crossing bars do; any bar size then fits without footing steel running through the mat
+
+### 52. `footing_steel_top_depth_m` = 4 5/8" (0.119 m)
+
+- **Formula:** `footing_top_bar_depth_used_m - 1.5 * footing_top_bar_dia_m - tie_bar_dia_m * corner_tie_over_top_flag`
+- **Inputs:** `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_over_top_flag` = 1
+- **Assumption:** depth below the top of the slab to the highest footing steel
+
+### 53. `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
 
 - **Formula:** `footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m`
 - **Inputs:** `footing_ties` = 32 ties, `footing_tie_length_m` = 7'-2" (2.184 m), `tie_bar_weight_kg_per_m` = 0.376 lb/ft (0.56 kg/m)
 
-### 50. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
+### 54. `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg)
 
 - **Formula:** `slab_rebar_ordered_m * slab_bar_weight_kg_per_m`
 - **Inputs:** `slab_rebar_ordered_m` = 15180'-0" (4,626.864 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
 - **Assumption:** whole stock pieces as ordered
 
-### 51. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
+### 55. `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg)
 
 - **Formula:** `footing_bars_bottom * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 52. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
+### 56. `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg)
 
 - **Formula:** `footing_bars_top * 2 * (hall_length_m + hall_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_top` = 1 bars, `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centreline, without laps
 
-### 53. `rebar_total_kg` = 11,301.412 lb (5,126.234 kg)
+### 57. `rebar_total_kg` = 11,301.412 lb (5,126.234 kg)
 
 - **Formula:** `slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg`
 - **Inputs:** `slab_rebar_weight_kg` = 10,140.24 lb (4,599.535 kg), `footing_bottom_rebar_weight_kg` = 673.17 lb (305.345 kg), `footing_top_rebar_weight_kg` = 336.585 lb (152.672 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 86.229 lb (39.113 kg)
@@ -372,11 +396,12 @@ Generated 2026-12-21 by graph_engine.py.
 | `footing_frost_ok` | `footing_depth_m >= frost_depth_m` | PASS |  |
 | `corner_detail_ok` | `corner_detail == 1 or corner_detail == 2 or corner_detail == 3` | PASS |  |
 | `corner_tie_type_ok` | `(corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)` | PASS |  |
+| `corner_tie_straight_ok` | `corner_tie_type == 1 or footing_bars_bottom >= 2` | PASS |  |
 | `corner_ties_clear_of_bars_ok` | `corner_ties_x_inside < 1 or (max(footing_side_cover_m - corner_tie_near_outer_m, corner_tie_near_outer_m - footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_width_m - footing_side_cover_m - corner_tie_near_inner_m, corner_tie_near_inner_m - footing_width_m + footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_top_bar_offset_m - corner_tie_near_top_m, corner_tie_near_top_m - footing_top_bar_offset_m) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)` | PASS |  |
 | `corner_ties_x_clear_ok` | `corner_ties_x_count <= corner_ties_x_inside or corner_ties_x_first_out_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_y_clear_ok` | `corner_ties_y_count_used < 1 or corner_ties_y_start_used_m - footing_width_m >= corner_tie_min_clear_m` | PASS |  |
 | `corner_ties_start_ok` | `min(corner_ties_x_start_m, corner_ties_y_start_used_m) - tie_bar_dia_m / 2 >= footing_side_cover_m` | PASS |  |
-| `footing_top_bar_cover_ok` | `footing_top_bar_depth_m - footing_top_bar_dia_m / 2 >= slab_cover_m` | PASS |  |
+| `footing_top_bar_cover_ok` | `footing_top_bar_depth_used_m - footing_top_bar_dia_m / 2 >= slab_cover_m` | PASS |  |
 | `footing_top_bar_offset_ok` | `footing_top_bar_offset_m - footing_top_bar_dia_m / 2 >= footing_side_cover_m and footing_top_bar_offset_m + footing_top_bar_dia_m / 2 <= footing_width_m - footing_side_cover_m` | PASS |  |
-| `footing_top_bar_clear_ok` | `footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m` | PASS |  |
+| `footing_top_bar_clear_ok` | `footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m` | PASS |  |
 | `stock_covers_lap_ok` | `rebar_stock_length_m >= 2 * max(slab_lap_m, footing_bottom_lap_m, footing_top_lap_m)` | PASS |  |

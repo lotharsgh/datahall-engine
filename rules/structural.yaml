@@ -438,9 +438,27 @@ calculations:
     assumption: the x-side tie inside the corner square nearest the top bar of the y sides, on the anchor bolt line
 
   - name: footing_tie_length_m
-    formula: (corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels * (footing_width_m - 2 * footing_side_cover_m)
+    formula: (corner_tie_type == 1) * (2 * (footing_width_m - 2 * footing_side_cover_m) + 2 * (footing_depth_m - footing_bottom_cover_m - slab_cover_m)) + (corner_tie_type == 2) * corner_tie_levels_used * (footing_width_m - 2 * footing_side_cover_m)
     units: m
     assumption: "steel at one tie position, without hooks: a closed loop at cover round the footing section, or a straight bar across the footing between the side covers at each level"
+
+  - name: corner_tie_levels_used
+    formula: 1 + (corner_tie_levels == 2) * (footing_bars_top >= 2)
+    assumption: "straight cross bars at the top level only when there are two or more top bars to hold them; across a single top bar a straight tie would pivot on its wire tie and could stick up into the slab"
+
+  - name: corner_tie_over_top_flag
+    formula: (corner_tie_type == 1) + (corner_tie_type == 2) * (corner_tie_levels_used == 2) * corner_tie_on_top_flag
+    assumption: "1 when a corner tie passes over the footing top bars: a loop, or straight ties on top of both levels; 0 otherwise"
+
+  - name: footing_top_bar_depth_used_m
+    formula: max(footing_top_bar_depth_m, slab_bar_depth_m + slab_bar_dia_m + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m * corner_tie_over_top_flag)
+    units: m
+    assumption: "the set depth, or deeper when that is what it takes for the highest footing steel (the y-side top bars, a diameter over the x-side ones, or a tie over them) to sit under the slab mat, touching it as crossing bars do; any bar size then fits without footing steel running through the mat"
+
+  - name: footing_steel_top_depth_m
+    formula: footing_top_bar_depth_used_m - 1.5 * footing_top_bar_dia_m - tie_bar_dia_m * corner_tie_over_top_flag
+    units: m
+    assumption: depth below the top of the slab to the highest footing steel
 
   - name: footing_tie_weight_kg
     formula: footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m
@@ -491,6 +509,10 @@ checks:
     rule: (corner_tie_type == 1 or corner_tie_type == 2) and (corner_tie_levels == 1 or corner_tie_levels == 2) and (corner_tie_on_top_flag == 0 or corner_tie_on_top_flag == 1)
     message: corner_tie_type must be 1 (loop) or 2 (straight), corner_tie_levels 1 or 2, and corner_tie_on_top_flag 0 or 1
 
+  - name: corner_tie_straight_ok
+    rule: corner_tie_type == 1 or footing_bars_bottom >= 2
+    message: A straight corner tie needs two or more bottom bars to rest on; use loops (stirrups) or add a bottom bar
+
   - name: corner_ties_clear_of_bars_ok        # ties inside the corner square must not run through the other side's bars
     rule: corner_ties_x_inside < 1 or (max(footing_side_cover_m - corner_tie_near_outer_m, corner_tie_near_outer_m - footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_width_m - footing_side_cover_m - corner_tie_near_inner_m, corner_tie_near_inner_m - footing_width_m + footing_side_cover_m) >= (footing_bottom_bar_dia_m + tie_bar_dia_m) / 2 and max(footing_top_bar_offset_m - corner_tie_near_top_m, corner_tie_near_top_m - footing_top_bar_offset_m) >= (footing_top_bar_dia_m + tie_bar_dia_m) / 2)
     message: A corner tie inside the corner square runs through a footing bar of the other side; move the ties' start or spacing
@@ -509,7 +531,7 @@ checks:
     message: The first corner tie is closer to the footing's outer face than the cover allows
 
   - name: footing_top_bar_cover_ok
-    rule: footing_top_bar_depth_m - footing_top_bar_dia_m / 2 >= slab_cover_m
+    rule: footing_top_bar_depth_used_m - footing_top_bar_dia_m / 2 >= slab_cover_m
     message: Top footing bar has less concrete cover than required
 
   - name: footing_top_bar_offset_ok
@@ -517,7 +539,7 @@ checks:
     message: Top footing bar is outside the footing, or closer to its edge than the cover allows
 
   - name: footing_top_bar_clear_ok
-    rule: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m
+    rule: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m >= footing_bottom_bar_dia_m + footing_top_bar_dia_m
     message: Top footing bar is too close to the bottom bars
 
   - name: stock_covers_lap_ok
@@ -774,19 +796,94 @@ examples:
     note: 4 corners x (5 + 3) = 32 ties
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 1, corner_tie_levels: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 1, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
     expect: 2.1844
     note: "loop: across 24 - 2 x 3 = 18 in (0.4572 m); down 30 - 3 - 2 = 25 in (0.635 m); 2 x 0.4572 + 2 x 0.635 = 2.1844 m (86 in)"
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 2, corner_tie_levels_used: 2, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
     expect: 0.9144
     note: "straight bars at 2 levels: 2 x (24 - 2 x 3) = 36 in (0.9144 m)"
 
   - node: footing_tie_length_m
-    given: {corner_tie_type: 2, corner_tie_levels: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
+    given: {corner_tie_type: 2, corner_tie_levels_used: 1, footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, slab_cover_m: 0.0508}
     expect: 0.4572
     note: "one straight bar at the bottom: 24 - 2 x 3 = 18 in (0.4572 m)"
+
+  - node: corner_tie_levels_used
+    given: {corner_tie_levels: 2, footing_bars_top: 1}
+    expect: 1
+    note: "one top bar: nothing to hold a straight tie at the top, so 1 + 1 x 0 = 1 level (the bottom)"
+
+  - node: corner_tie_levels_used
+    given: {corner_tie_levels: 2, footing_bars_top: 2}
+    expect: 2
+    note: "two top bars: 1 + 1 x 1 = 2 levels"
+
+  - node: corner_tie_levels_used
+    given: {corner_tie_levels: 1, footing_bars_top: 3}
+    expect: 1
+    note: "bottom level asked for: 1 + 0 x 1 = 1"
+
+  - node: corner_tie_straight_ok
+    given: {corner_tie_type: 2, footing_bars_bottom: 1}
+    expect: false
+    note: straight ties across a single bottom bar have nothing to rest on
+
+  - node: corner_tie_straight_ok
+    given: {corner_tie_type: 2, footing_bars_bottom: 2}
+    expect: true
+    note: two bottom bars hold a straight tie
+
+  - node: corner_tie_straight_ok
+    given: {corner_tie_type: 1, footing_bars_bottom: 1}
+    expect: true
+    note: a loop wraps the bars, however many
+
+  - node: corner_tie_over_top_flag
+    given: {corner_tie_type: 1, corner_tie_levels_used: 2, corner_tie_on_top_flag: 1}
+    expect: 1
+    note: "a loop always passes over the top bars: 1 + 0 = 1"
+
+  - node: corner_tie_over_top_flag
+    given: {corner_tie_type: 2, corner_tie_levels_used: 2, corner_tie_on_top_flag: 1}
+    expect: 1
+    note: "straight ties on top of both levels: 0 + 1 x 1 x 1 = 1"
+
+  - node: corner_tie_over_top_flag
+    given: {corner_tie_type: 2, corner_tie_levels_used: 2, corner_tie_on_top_flag: 0}
+    expect: 0
+    note: "straight ties under the bars: 0 + 1 x 1 x 0 = 0"
+
+  - node: corner_tie_over_top_flag
+    given: {corner_tie_type: 2, corner_tie_levels_used: 1, corner_tie_on_top_flag: 1}
+    expect: 0
+    note: "straight ties at the bottom bars only: 0 + 1 x 0 x 1 = 0"
+
+  - node: footing_top_bar_depth_used_m
+    given: {footing_top_bar_depth_m: 0.1524, slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_over_top_flag: 1}
+    expect: 0.1524
+    note: "#3 loop: needs 4 + 1/2 + 1.5 x 5/8 + 3/8 = 4 + 0.5 + 0.9375 + 0.375 = 5.8125 in; the set 6 in is deeper, so 6 in (0.1524 m)"
+
+  - node: footing_top_bar_depth_used_m
+    given: {footing_top_bar_depth_m: 0.1524, slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.0254, corner_tie_over_top_flag: 1}
+    expect: 0.1635125
+    note: "#8 loop: needs 4 + 0.5 + 0.9375 + 1 = 6.4375 in (0.1635125 m), deeper than the set 6 in, so the top steel drops 7/16 in"
+
+  - node: footing_top_bar_depth_used_m
+    given: {footing_top_bar_depth_m: 0.1524, slab_bar_depth_m: 0.1016, slab_bar_dia_m: 0.0127, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.0254, corner_tie_over_top_flag: 0}
+    expect: 0.1524
+    note: "#8 straight ties under the bars: the tie isn't on top, so 4 + 0.5 + 0.9375 = 5.4375 in; the set 6 in stands"
+
+  - node: footing_steel_top_depth_m
+    given: {footing_top_bar_depth_used_m: 0.1524, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_over_top_flag: 1}
+    expect: 0.1190625
+    note: "#3 loop over the top bars: 6 - 1.5 x 5/8 - 3/8 = 6 - 0.9375 - 0.375 = 4.6875 in (0.1190625 m)"
+
+  - node: footing_steel_top_depth_m
+    given: {footing_top_bar_depth_used_m: 0.1635125, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.0254, corner_tie_over_top_flag: 1}
+    expect: 0.1143
+    note: "#8 loop with the top steel dropped to 6.4375 in: 6.4375 - 0.9375 - 1 = 4.5 in (0.1143 m), the bottom of the #4 slab mat"
 
   - node: footing_tie_weight_kg
     given: {footing_ties: 32, footing_tie_length_m: 2.1844, tie_bar_weight_kg_per_m: 0.5595}
@@ -943,12 +1040,12 @@ examples:
     note: 0.05 - 0.0048 = 0.045 m (1.8 in) from the outer face, under the 3 in cover
 
   - node: footing_top_bar_cover_ok
-    given: {footing_top_bar_depth_m: 0.1524, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
+    given: {footing_top_bar_depth_used_m: 0.1524, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
     expect: true
     note: 6 in - 5/16 in = 5.69 in (0.1445 m) of cover, at least 2 in
 
   - node: footing_top_bar_cover_ok
-    given: {footing_top_bar_depth_m: 0.05, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
+    given: {footing_top_bar_depth_used_m: 0.05, footing_top_bar_dia_m: 0.015875, slab_cover_m: 0.0508}
     expect: false
     note: 0.05 - 0.0079 = 0.042 m, under 0.0508 m
 
@@ -968,12 +1065,12 @@ examples:
     note: 0.55 + 0.0079 = 0.5579 m, past 0.6096 - 0.0762 = 0.5334 m; too close to the inner face
 
   - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
     expect: true
     note: centres 30 - 3 - 6 = 21 in (0.5334 m) apart, well over 2 x 5/8 in = 1.25 in (0.03175 m)
 
   - node: footing_top_bar_clear_ok
-    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_m: 0.68, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
+    given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.68, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875}
     expect: false
     note: centres 0.762 - 0.0762 - 0.68 = 0.0058 m apart; the bars would clash
 

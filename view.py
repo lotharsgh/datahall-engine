@@ -21,7 +21,7 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "floor_load_kpa", "slab_ok",
               "footing_width_m", "footing_depth_m",
               "slab_cover_m", "footing_bottom_cover_m", "footing_side_cover_m",
-              "footing_bars_bottom", "footing_bars_top", "footing_top_bar_depth_m",
+              "footing_bars_bottom", "footing_bars_top", "footing_top_bar_depth_used_m",
               "footing_top_bar_offset_m", "corner_detail",
               "slab_bars_x", "slab_bars_y", "slab_bar_pitch_x_m", "slab_bar_pitch_y_m",
               "slab_bar_depth_m", "slab_bar_run_x_m", "slab_bar_run_y_m",
@@ -30,7 +30,7 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "footing_bottom_corner_lap_m", "footing_top_corner_lap_m", "tie_bar_dia_m",
               "corner_ties_x_start_m", "corner_ties_x_spacing_m", "corner_ties_x_count",
               "corner_ties_y_start_used_m", "corner_ties_y_spacing_used_m", "corner_ties_y_count_used",
-              "corner_tie_type", "corner_tie_levels", "corner_tie_on_top_flag"]
+              "corner_tie_type", "corner_tie_levels_used", "corner_tie_on_top_flag"]
 
 
 def layout_boxes(v):
@@ -180,7 +180,7 @@ def _footing_paths(v):
     for count, z, first, alone, lap, d in [
             (int(v["footing_bars_bottom"]), -v["footing_depth_m"] + v["footing_bottom_cover_m"], side, fw / 2,
              v["footing_bottom_corner_lap_m"], v["footing_bottom_bar_dia_m"]),
-            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_m"], v["footing_top_bar_offset_m"],
+            (int(v["footing_bars_top"]), -v["footing_top_bar_depth_used_m"], v["footing_top_bar_offset_m"],
              v["footing_top_bar_offset_m"], v["footing_top_corner_lap_m"], v["footing_top_bar_dia_m"])]:
         if count < 1:
             continue
@@ -207,7 +207,7 @@ def _footing_paths(v):
     zlo = min(z - dd / 2 for _, z, dd in layers) - dt / 2
     zhi = max(z + dd + dd / 2 for _, z, dd in layers) + dt / 2       # over the y bars, a diameter up
     on_top = 1 if int(v["corner_tie_on_top_flag"]) == 1 else -1
-    levels = layers[:int(v["corner_tie_levels"])]                    # bottom, then top
+    levels = layers[:int(v["corner_tie_levels_used"])]                    # bottom, then top
 
     def tie(across_x, at):
         """The steel at one tie position: a loop round all the bars, or straight bars across."""
@@ -247,7 +247,7 @@ def layout_lines(v):
         slab_rebar: one mat each way at slab_bar_depth_m, each bar cut into stock
             pieces; every other bar staggered by half a piece.
         footing_rebar: bottom bars near the footing bottom, spread across its
-            width; top bars at footing_top_bar_depth_m, the first on the anchor
+            width; top bars at footing_top_bar_depth_used_m, the first on the anchor
             bolt line footing_top_bar_offset_m in from the outer edge. One run per
             side, with the turned ends of the corner detail (see _corner_paths).
         rebar_laps: where slab pieces overlap.

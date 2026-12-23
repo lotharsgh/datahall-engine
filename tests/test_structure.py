@@ -121,13 +121,13 @@ def bottom_z(v):
 
 def test_top_bar_sits_on_the_anchor_bolt_line():
     v = values(footing_top_bar_offset_m=0.12)
-    (bar,) = south_bars(v, -v["footing_top_bar_depth_m"])
+    (bar,) = south_bars(v, -v["footing_top_bar_depth_used_m"])
     assert [p[1] for p in bar] == pytest.approx([0.12, 0.12])           # a single bar: straight, no turned legs
 
 
 def test_two_top_bars_start_on_the_bolt_line_and_spread_inward():
     v = values(footing_bars_top=2, footing_top_bar_offset_m=0.12)
-    bars = south_bars(v, -v["footing_top_bar_depth_m"])
+    bars = south_bars(v, -v["footing_top_bar_depth_used_m"])
     assert [b[1][1] for b in bars] == pytest.approx([0.12, v["footing_width_m"] - v["footing_side_cover_m"]])
 
 
@@ -235,15 +235,26 @@ def test_straight_ties_cross_the_footing_at_each_level_as_the_rules_say(levels):
     g = build_graph()
     g.set("corner_tie_type", 2)
     g.set("corner_tie_levels", levels)
+    g.set("footing_bars_top", 2)                                       # two top bars to hold a top tie
     paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
     assert len(paths) == levels * g.get("footing_ties")                 # one straight bar per level
     drawn = sum(math.dist(pts[0], pts[1]) for pts, _ in paths[:levels])
     assert drawn == pytest.approx(g.get("footing_tie_length_m"))        # the rule's length at one position
 
 
+def test_no_straight_tie_across_a_single_top_bar():
+    g = build_graph()
+    g.set("corner_tie_type", 2)
+    g.set("corner_tie_levels", 2)
+    assert g.get("footing_bars_top") == 1
+    paths = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
+    assert len(paths) == g.get("footing_ties")                          # the bottom level only
+    assert not g.get("corner_tie_over_top_flag")
+
+
 @pytest.mark.parametrize("flag, side", [(1, 1), (0, -1)])
 def test_straight_ties_rest_on_top_of_or_under_the_bars(flag, side):
-    v = values(corner_tie_type=2, corner_tie_levels=1, corner_tie_on_top_flag=flag)
+    v = values(corner_tie_type=2, corner_tie_levels_used=1, corner_tie_on_top_flag=flag)
     d, dt = v["footing_bottom_bar_dia_m"], v["tie_bar_dia_m"]
     tie = _footing_paths(v)["footing_ties"][0][0]                       # the first, across an x side
     assert tie[0][2] == pytest.approx(bottom_z(v) + side * (d / 2 + dt / 2))   # touching the bars it crosses
@@ -257,3 +268,28 @@ def test_solid_slab_bars_and_laps_stay_inside_the_cover_on_every_edge():
         for x, y in ((x0, y0), (x1, y1)):
             assert c - 1e-9 <= x <= L - c + 1e-9 and c - 1e-9 <= y <= W - c + 1e-9   # lapped pieces move inward
 
+
+
+@pytest.mark.parametrize("tie_type, levels, on_top", [(1, 2, 1), (2, 2, 1), (2, 2, 0), (2, 1, 1)])
+def test_highest_drawn_footing_steel_is_where_the_rule_says(tie_type, levels, on_top):
+    g = build_graph()
+    for name, value in (("corner_tie_type", tie_type), ("corner_tie_levels", levels), ("corner_tie_on_top_flag", on_top)):
+        g.set(name, value)
+    t = layout_tubes({n: g.get(n) for n in VIEW_NODES})
+    tops = [max(z0, z1) + dia / 2 for layer in ("footing_rebar", "corner_bars", "footing_ties")
+            for _, _, z0, _, _, z1, dia in t[layer]["tubes"]]
+    assert -max(tops) == pytest.approx(g.get("footing_steel_top_depth_m"))
+
+
+@pytest.mark.parametrize("bar, size", [("tie_bar", "#8"), ("slab_bar", "#6"), ("footing_top_bar", "#8")])
+def test_bigger_bars_drop_the_footing_top_steel_to_sit_on_the_slab_mat(bar, size):
+    from rules import set_bar
+    g = build_graph()
+    set_bar(g, bar, size)
+    assert g.get("footing_top_bar_depth_used_m") > g.get("footing_top_bar_depth_m")        # dropped below the set depth
+    t = layout_tubes({n: g.get(n) for n in VIEW_NODES})
+    mat_bottom = min(min(z0, z1) - dia / 2 for _, _, z0, _, _, z1, dia in t["slab_rebar"]["tubes"])
+    footing_top = max(max(z0, z1) + dia / 2 for layer in ("footing_rebar", "corner_bars", "footing_ties")
+                      for _, _, z0, _, _, z1, dia in t[layer]["tubes"])
+    assert footing_top == pytest.approx(mat_bottom)                     # touching the mat, not running through it
+    assert -mat_bottom == pytest.approx(g.get("slab_bar_depth_m") + g.get("slab_bar_dia_m"))
