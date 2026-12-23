@@ -190,3 +190,22 @@ def test_3d_zoom_box_narrows_the_view_to_the_box():
     assert narrowed_fov(45, 0.25, 0.5) == pytest.approx(expected)             # about 11.8 degrees
     assert narrowed_fov(45, 1.0, 0.5) == pytest.approx(45)                    # the whole view: no change
     assert narrowed_fov(1, 0.01, 0.5) == pytest.approx(0.5)                   # never narrower than the floor
+
+
+def group_state(flags):
+    """Run groupState() from the viewer page: what a layer panel section's checkbox shows."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    page = PAGE.read_text(encoding="utf-8")
+    js = re.search(r"^function groupState\(flags\) \{.*?^\}", page, re.S | re.M).group(0)
+    script = f"{js}\nconsole.log(JSON.stringify(groupState({json.dumps(flags)})));"
+    out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout
+    return json.loads(out)
+
+
+def test_a_sections_checkbox_shows_all_none_or_some_of_its_layers():
+    assert group_state([True, True, True]) == "all"
+    assert group_state([False, False]) == "none"
+    assert group_state([True, False, True]) == "some"         # shown as a dash
+    assert group_state([True]) == "all"

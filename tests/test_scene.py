@@ -13,6 +13,12 @@ def test_scene_lists_layers_in_standard_order_with_their_styles():
     assert racks["outline"]["width"] == DRAWING.layers["racks"].outline.width
 
 
+def test_scene_carries_each_layers_panel_group():
+    s = scene(build_graph())
+    assert s["groups"] == DRAWING.groups
+    assert all(l["group"] == DRAWING.layers[l["name"]].group for l in s["layers"])
+
+
 def test_scene_carries_the_hall_size_and_axes():
     s = scene(build_graph())
     assert s["up"] == "z" and s["units"] == "m"

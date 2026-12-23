@@ -10,6 +10,13 @@
   #legend { position: fixed; top: 52px; right: 16px; background: #ffffffcc;   /* right: dimensions sit top and left */
             padding: 8px 10px; border-radius: 6px; }
   #legend label { display: flex; gap: 6px; align-items: center; margin: 3px 0; cursor: pointer; }
+  #legend .lhead { display: flex; gap: 6px; align-items: center; margin: 4px 0; cursor: pointer;
+                   font-weight: 600; user-select: none; }
+  #legend .chev { width: 1em; text-align: center; }
+  #legend .count { font-weight: normal; opacity: 0.6; margin-left: auto; padding-left: 8px; }
+  #legend .lbody { margin-left: 1.6em; }
+  #legend .lbody[hidden], #legend #lgroups[hidden] { display: none; }
+  #legend #lpanel { font-weight: 600; }
   .swatch { width: 12px; height: 12px; border-radius: 2px; }
   #modes { position: fixed; top: 12px; right: 16px; display: flex; gap: 6px; align-items: center;
            background: #ffffffcc; padding: 6px 8px; border-radius: 6px; }
@@ -45,7 +52,7 @@
   <button id="mode3d" class="on">3D</button>
   <button id="modeplan">Plan</button>
   <button id="modewire">Wireframe</button>
-  <button id="modereset" title="Back to the starting view of 3D or plan">Reset view</button>
+  <button id="modereset" title="Back to the starting view of 3D or plan, with the layer sections closed; layers stay on or off">Reset view</button>
   <label><input id="showdims" type="checkbox" checked>Dimensions</label>
 </div>
 <div id="dimlabels"></div>
@@ -253,20 +260,95 @@ function makeLayer(layer) {
 }
 
 const groups = {}, boxes = {};                     // layer name -> its group and checkbox
-const legend = document.getElementById("legend");
 for (const layer of data.layers) {
   const group = makeLayer(layer);
   world.add(group);
   groups[layer.name] = group;
-
-  // Legend row: a checkbox that shows or hides the layer.
-  const row = document.createElement("label");
-  row.innerHTML = `<input type="checkbox" checked>` +
-                  `<span class="swatch" style="background:${layer.color}"></span>${layer.label}`;
-  boxes[layer.name] = row.querySelector("input");
-  boxes[layer.name].addEventListener("change", applyVisibility);
-  legend.appendChild(row);
 }
+
+// ---------------------------------------------------------------- layer panel
+// One collapsible section per discipline (data.groups, from the drawing standard), all
+// closed at the start so nobody's discipline comes first. A section's checkbox turns all
+// its layers on or off; it shows a dash when only some are on, and the count says how
+// many. "All layers" does the same for everything: off, then tick the one or two wanted.
+
+function groupState(flags) {
+  // "all", "none" or "some" of these layers on: what a section's checkbox shows.
+  const on = flags.filter(Boolean).length;
+  return on === 0 ? "none" : on === flags.length ? "all" : "some";
+}
+
+const legend = document.getElementById("legend");
+const openGroups = new Set();                      // sections opened by the user
+let panelOpen = true;                              // the panel itself, or just its title
+const sections = {};                               // group name -> its checkbox, count, body and layer names
+legend.innerHTML = `<div class="lhead" id="lpanel"><span class="chev">▾</span>Layers</div>` +
+                   `<div id="lgroups"><label><input type="checkbox" id="alllayers">All layers` +
+                   `<span class="count"></span></label></div>`;
+const allBox = document.getElementById("alllayers");
+const groupList = document.getElementById("lgroups");
+for (const name of data.groups ?? []) {
+  const members = data.layers.filter((layer) => layer.group === name);
+  if (!members.length) continue;                   // nothing of this discipline in the model yet
+  const head = document.createElement("div");
+  head.className = "lhead";
+  head.innerHTML = `<span class="chev">▸</span><input type="checkbox"><span>${name}</span><span class="count"></span>`;
+  const body = document.createElement("div");
+  body.className = "lbody";
+  body.hidden = true;
+  for (const layer of members) {
+    const row = document.createElement("label");
+    row.innerHTML = `<input type="checkbox" checked>` +
+                    `<span class="swatch" style="background:${layer.color}"></span>${layer.label}`;
+    boxes[layer.name] = row.querySelector("input");
+    boxes[layer.name].addEventListener("change", applyVisibility);
+    body.appendChild(row);
+  }
+  const box = head.querySelector("input");
+  box.addEventListener("click", (ev) => ev.stopPropagation());   // ticking doesn't open or close it
+  box.addEventListener("change", () => {
+    for (const layer of members) boxes[layer.name].checked = box.checked;
+    applyVisibility();
+  });
+  head.addEventListener("click", () => {
+    if (openGroups.has(name)) openGroups.delete(name); else openGroups.add(name);
+    showPanel();
+    saveView();
+  });
+  sections[name] = { box, count: head.querySelector(".count"), chev: head.querySelector(".chev"),
+                     body, names: members.map((layer) => layer.name) };
+  groupList.append(head, body);
+}
+allBox.addEventListener("change", () => {
+  for (const box of Object.values(boxes)) box.checked = allBox.checked;
+  applyVisibility();
+});
+document.getElementById("lpanel").addEventListener("click", () => {
+  panelOpen = !panelOpen;
+  showPanel();
+  saveView();
+});
+
+function showChecks(box, count, flags) {
+  // A section's (or All layers') checkbox and count, from its layers' checkboxes.
+  const state = groupState(flags);
+  box.checked = state === "all";
+  box.indeterminate = state === "some";
+  count.textContent = `${flags.filter(Boolean).length}/${flags.length}`;
+}
+
+function showPanel() {
+  // Open and closed sections, and the ticks that summarise them.
+  groupList.hidden = !panelOpen;
+  document.querySelector("#lpanel .chev").textContent = panelOpen ? "▾" : "▸";
+  for (const [name, s] of Object.entries(sections)) {
+    s.body.hidden = !openGroups.has(name);
+    s.chev.textContent = openGroups.has(name) ? "▾" : "▸";
+    showChecks(s.box, s.count, s.names.map((n) => boxes[n].checked));
+  }
+  showChecks(allBox, allBox.parentElement.querySelector(".count"), Object.values(boxes).map((b) => b.checked));
+}
+showPanel();
 
 // ---------------------------------------------------------------- dimensions
 // Python placed each dimension outside the hall, drafting style: the dimension line
@@ -395,7 +477,8 @@ showDims.addEventListener("change", applyVisibility);
 let mode = "3d";
 
 function applyVisibility() {
-  for (const name in groups) groups[name].visible = boxes[name].checked;
+  for (const name in groups) groups[name].visible = boxes[name] ? boxes[name].checked : true;
+  showPanel();
   // A plan is a cut below the ceiling: the shell's roof would cover everything.
   if (mode === "plan" && groups.shell) groups.shell.visible = false;
   dimGroup.visible = showDims.checked;
@@ -429,7 +512,7 @@ function saveView() {
   if (!viewReady) return;
   try {
     sessionStorage.setItem(STORE, JSON.stringify({
-      theme, mode, dims: showDims.checked,
+      theme, mode, dims: showDims.checked, panelOpen, open: [...openGroups],
       layers: Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, box.checked])),
       persp: { position: persp.position.toArray(), target: perspControls.target.toArray(), fov: persp.fov },
       ortho: { position: ortho.position.toArray(), target: orthoControls.target.toArray(), zoom: ortho.zoom },
@@ -443,6 +526,8 @@ function restoreView() {
   if (v) {
     try {
       for (const [name, on] of Object.entries(v.layers ?? {})) if (boxes[name]) boxes[name].checked = on;
+      if (typeof v.panelOpen === "boolean") panelOpen = v.panelOpen;
+      for (const name of v.open ?? []) if (sections[name]) openGroups.add(name);
       if (typeof v.dims === "boolean") showDims.checked = v.dims;
       applyTheme(v.theme);
       const xyz = (a) => Array.isArray(a) && a.length === 3 && a.every(Number.isFinite);
@@ -716,7 +801,12 @@ addEventListener("pointerup", (ev) => {
 
 function resetView() {
   // Back to the starting view of the mode you're in; the other mode keeps its own view.
+  // The layer panel goes back to its start too (open, every section closed), but the
+  // layers stay on or off as they are.
   zoomHistory[mode] = [];
+  openGroups.clear();
+  panelOpen = true;
+  showPanel();
   if (mode === "plan") {
     ortho.position.set(centre.x, centre.y, 100);
     orthoControls.target.copy(centre);

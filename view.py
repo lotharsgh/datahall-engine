@@ -448,7 +448,7 @@ def scene(g):
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
     layers = []
-    for name, style in DRAWING.layers.items():       # YAML order is draw and legend order
+    for name, style in DRAWING.layers.items():       # YAML order is draw order, and order within a panel group
         items = shapes[name]
         if not items:
             continue                                 # e.g. a single row pair has no hot aisle
@@ -456,7 +456,7 @@ def scene(g):
         color, label = style.color, style.label
         if failed:
             color, label = DRAWING.fail.color, label + DRAWING.fail.label_suffix
-        layers.append({"name": name, "label": label, "color": color,
+        layers.append({"name": name, "label": label, "color": color, "group": style.group,
                        "opacity": style.opacity, "failed": failed,
                        "outline": style.outline.model_dump() if style.outline else None,
                        style.kind: [[round(c, 4) for c in item] for item in items]})
@@ -485,6 +485,7 @@ def scene(g):
                      "width_m": round(v["hall_width_m"], 4),
                      "height_m": round(v["clear_height_m"], 4)},
             "layers": layers,
+            "groups": DRAWING.groups,                # the layer panel's sections, in order
             "dimension_style": DRAWING.dimensions.model_dump(),
             "rebar_style": DRAWING.rebar.model_dump() if DRAWING.rebar else None,
             "wireframe": DRAWING.wireframe.model_dump() if DRAWING.wireframe else None,

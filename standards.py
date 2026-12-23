@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 DRAWING_FILE = Path(__file__).parent / "standards" / "drawing.yaml"
 
@@ -32,6 +32,7 @@ class Layer(Strict):
     outline: Outline | None = None
     thickness_m: float | None = Field(default=None, gt=0)
     check: str | None = None                       # a check node in rules/
+    group: str = Field(min_length=1)               # its section in the viewer's layer panel
 
 
 class FailStyle(Strict):
@@ -99,12 +100,26 @@ class Rebar(Strict):
 class Drawing(Strict):
     standard: Literal["drawing"]
     source: str = Field(min_length=1)
+    groups: list[str] = Field(min_length=1)        # the layer panel's sections, in order
     layers: dict[str, Layer]                       # YAML order = draw order
     dimensions: DimensionStyle
     fail: FailStyle
     rebar: Rebar | None = None                     # none: rebar as lines only
     wireframe: Wireframe | None = None             # optional dark theme, switched in the viewer
     default_theme: Literal["drawing", "wireframe"] = "drawing"
+
+    @model_validator(mode="after")
+    def _groups(self):
+        """Every layer is in a listed group, and every group has a layer."""
+        if len(set(self.groups)) != len(self.groups):
+            raise ValueError("groups: a group is listed twice")
+        for name, layer in self.layers.items():
+            if layer.group not in self.groups:
+                raise ValueError(f"{name}: group '{layer.group}' isn't in groups ({', '.join(self.groups)})")
+        empty = [g for g in self.groups if not any(l.group == g for l in self.layers.values())]
+        if empty:
+            raise ValueError(f"groups: {', '.join(empty)} has no layers")
+        return self
 
 
 def load_drawing(path=DRAWING_FILE):

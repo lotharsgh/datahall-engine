@@ -29,7 +29,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs; hall length and width follow from the layout.
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
 - **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
-- **3D viewer (three.js).** Instanced racks, outlines, legend toggles, hover tooltips, and a true-to-scale plan view. The wheel zooms toward the pointer, a dragged box (Shift-drag in 3D) zooms to exactly what was inside it, in 3D by narrowing the angle of view like a zoom lens; a right-click steps back through box zooms, and Reset view goes back to the start. Embedded in the studio and redrawn on every slider change, keeping your view.
+- **3D viewer (three.js).** Instanced racks, outlines, a layer panel grouped by discipline like the studio's sidebar (every section starts closed; a section's checkbox, or All layers, switches all its layers, with a dash when only some are on), hover tooltips, and a true-to-scale plan view. The wheel zooms toward the pointer, a dragged box (Shift-drag in 3D) zooms to exactly what was inside it, in 3D by narrowing the angle of view like a zoom lens; a right-click steps back through box zooms, and Reset view goes back to the start and closes the layer sections, leaving the layers on or off as they were. Embedded in the studio and redrawn on every slider change, keeping your view.
 - **Dimensions from the rules.** Drafting-style dimension strings outside the hall: a chain of the parts (one typical row pair across, clearances and row along) and the overall size, with extension lines. Each dimension line's length is tested against the node it labels, and the chains are tested to add up to the overall. Labels show the value; hovering shows the node name. Dimension text is placed as a drafter would: along its line, across it in a narrow space, staggered when crowded, and hidden until you rotate or zoom when nothing fits, never overlapping another label or dimension line. The order of those choices is in the drawing standard.
 - **Rebar at true size.** Zoom in and the bars become solid round bars at their catalog diameter: the slab mat's two layers touching, lapped pieces side by side in contact, footing bars meeting at the corners by one of three details (L clamp, overlap clamp, U clamp) with their turned ends and corner bars lapped in contact, bends on the bend diameter from the rules, bars along one side resting on those along the other where they cross, and ties at every corner, either closed loops round the outside of the bars or straight cross bars on top of (or under) the bottom and top bars, as the engineer chooses. Zoomed out, where the thickest bars would be under a pixel and a half wide, all the rebar is drawn as thin lines instead; the whole cage switches together.
 - **Wireframe theme.** One button switches the viewer to a dark look: faint faces, glowing edges, an amber hall outline, a ground grid kept clear of the building and its dimensions, and dimension text on opaque tags. The design is the same; only the drawing changes, and every colour is in the drawing standard.
@@ -113,7 +113,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 322 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 329 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -136,7 +136,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (322 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (329 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -159,6 +159,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [ ] Grounding: a ground grid in the soil under the slab or past the footings (spacing, conductor size, depth, rods), bonding busbars and their risers, the footing rebar checked as a concrete-encased (Ufer) electrode, and checks that the grid clears the footings; sources NEC 250, TIA-607 and IEEE 80/142, values confirmed by an electrical engineer
 - [ ] Footings that follow any building outline (bump-outs, angled or curved walls), with corner details and ties per corner rather than per x and y side
 - [ ] Click a part in the viewer to see its formula, inputs and sources
+- [ ] Saved layer setups: each person saves the layers and sections they work with (the electrical engineer's, the mechanical engineer's) and loads them later; viewer settings only, not design inputs
 - [ ] Controls: BMS points list generated from the design, served by a BACnet/IP controller simulator; later, compare the design points list with a scan of what is installed (a commissioning check)
 
 Built with Claude as a pair programmer.

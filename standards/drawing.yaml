@@ -3,52 +3,66 @@
 standard: drawing
 source: project choice
 
+groups: [White space, Architectural, Structural]   # the viewer's layer panel: one collapsible section
+                                # each, all closed at the start; names match the studio's sections
+
 layers:
   footings:
     label: Footings
+    group: Structural
     color: "#9C9A92"
     opacity: 0.5                # see-through, so the rebar inside shows
     check: footing_frost_ok
   slab:
     label: Slab
+    group: Structural
     color: "#B4B2A9"
     opacity: 0.6
     check: slab_ok              # drawn in the fail style when this check fails
   slab_rebar:
     kind: lines
     label: Slab rebar
+    group: Structural
     color: "#8B4513"            # rust brown
     check: slab_bar_spacing_ok
   footing_rebar:
     kind: lines
     label: Footing rebar
+    group: Structural
     color: "#8B4513"
   corner_bars:
     kind: lines
     label: Footing corner bars
+    group: Structural
     color: "#B8860B"            # dark gold: added bars at the corners, apart from the straight runs
   rebar_laps:
     kind: lines
     label: Slab laps
+    group: Structural
     color: "#E8912D"            # orange, so the laps stand out against the bars
   footing_ties:
     kind: lines
     label: Footing ties
+    group: Structural
     color: "#1D9E75"            # teal, so the ties read apart from the bars they wrap
   racks:
     label: Racks
+    group: White space
     color: "#444441"
     outline: {color: "#B4B2A9", width: 2}
   cold_aisles:
     label: Cold aisles
+    group: White space
     color: "#378ADD"
     thickness_m: 0.02           # floor marking, not a physical object
   hot_aisles:
     label: Hot aisles
+    group: White space
     color: "#E24B4A"
     thickness_m: 0.02
   shell:
     label: Hall shell
+    group: Architectural
     color: "#D3D1C7"
     opacity: 0.3
     outline: {color: "#8A887F", width: 2}

@@ -8,8 +8,9 @@ from test_view import layout_values
 GOOD = """
 standard: drawing
 source: project choice
+groups: [White space]
 layers:
-  racks: {label: Racks, color: "#444441"}
+  racks: {label: Racks, group: White space, color: "#444441"}
 dimensions: {color: "#2C2C2A", text_px: 12, offset_m: 1.0, extension_gap_m: 0.15, extension_overshoot_m: 0.25, min_extension_m: 0.3, label_gap_px: 4, label_offset_px: 3, label_placement: [parallel, perpendicular]}
 fail: {color: "#E24B4A", label_suffix: " (fails check)"}
 """
@@ -33,6 +34,10 @@ def test_good_file_loads(tmp_path):
     ("[parallel, perpendicular]", "[parallel, sideways]"),           # not a placement
     ("[parallel, perpendicular]", "[parallel, parallel]"),           # listed twice
     ("[parallel, perpendicular]", "[]"),                             # nothing to try
+    ("group: White space,", ""),                                     # a layer with no group
+    ("group: White space,", "group: Electrical,"),                   # a group not in groups
+    ("groups: [White space]", "groups: [White space, Electrical]"),  # a group with no layers
+    ("groups: [White space]", "groups: [White space, White space]"), # listed twice
 ])
 def test_bad_style_is_rejected(tmp_path, bad, why):
     with pytest.raises(ValueError, match="invalid drawing standard"):
@@ -119,3 +124,10 @@ def test_empty_layer_is_not_drawn():
     g.set("it_load_kw", 400)                         # 10 racks: one row pair, no hot aisle
     names = [l["name"] for l in scene(g)["layers"]]
     assert "hot_aisles" not in names
+
+
+def test_layer_panel_groups_are_the_studios_sections():
+    from studio import load_studio
+    sections = [s.title for s in load_studio().sections]
+    assert all(g in sections for g in DRAWING.groups)                  # same disciplines on both sides
+    assert DRAWING.groups == [s for s in sections if s in DRAWING.groups]   # and in the same order
