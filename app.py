@@ -10,12 +10,22 @@ import streamlit as st
 
 import graph_engine
 from rules import load_rebar_catalog, set_bar
-from studio import load_studio, picked_value, slider_range
+from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
 from view import scene, viewer_html
 
-st.set_page_config(page_title="Data Hall 3", layout="wide")
+
+def deployment_label():
+    """The STUDIO_LABEL secret, set only on a test deployment (e.g. "Development"); "" if none."""
+    try:
+        return str(st.secrets.get("STUDIO_LABEL", ""))
+    except Exception:                              # no secrets at all, as when run locally
+        return ""
+
+
+TITLE = studio_title(deployment_label())
+st.set_page_config(page_title=TITLE, layout="wide")
 
 st.markdown("""
 <style>
@@ -25,7 +35,7 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-st.title("Data Hall 3")
+st.title(TITLE)
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
 g = graph_engine.build_graph()

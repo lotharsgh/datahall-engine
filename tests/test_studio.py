@@ -2,7 +2,7 @@
 import pytest
 
 from graph_engine import build_graph
-from studio import Control, load_studio, picked_value, problems, slider_range
+from studio import Control, load_studio, picked_value, problems, slider_range, studio_title
 
 
 @pytest.fixture(scope="module")
@@ -89,3 +89,9 @@ def test_an_untouched_slider_keeps_the_exact_baseline():
     assert picked_value(250, 250, 12.0, "psf", "kPa") == 12.0                     # not 11.97 from rounding
     assert picked_value(300, 250, 12.0, "psf", "kPa") == pytest.approx(14.364, rel=1e-3)
     assert picked_value(30, 40, 40, "kW/rack", "kW/rack") == 30                    # counts pass through
+
+
+def test_a_labelled_deployment_says_so_in_its_title():
+    assert studio_title() == "Data Hall 3"                                  # the live studio
+    assert studio_title("") == studio_title("  ") == "Data Hall 3"
+    assert studio_title("Development") == "Data Hall 3 · Development"

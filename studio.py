@@ -14,6 +14,21 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from units import COUNTS, PER_COUNT, RATIOS, UREG, pint_units
 
 STUDIO_FILE = Path(__file__).parent / "standards" / "studio.yaml"
+NAME = "Data Hall 3"
+
+
+def studio_title(label=""):
+    """The studio's heading and tab title: its name, plus a label such as "Development".
+
+    Args:
+        label: Set per deployment (the STUDIO_LABEL secret), so a test copy of the
+            studio can't be mistaken for the live one; "" for the live studio.
+
+    Returns:
+        "Data Hall 3", or "Data Hall 3 · Development" with a label.
+    """
+    label = (label or "").strip()
+    return f"{NAME} · {label}" if label else NAME
 
 
 class Strict(BaseModel):
