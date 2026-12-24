@@ -49,8 +49,63 @@ def room_gap(ax, ay, al, aw, bx, by, bl, bw):
     return max(dx, dy)
 
 
+def wall_axis(ax, ay, al, aw, bx, by, bl, bw):
+    """Which way you walk from one rectangle to the other: 0 along x, 1 along y. Arguments as room_gap()."""
+    dx = max(ax - (bx + bl), bx - (ax + al))
+    dy = max(ay - (by + bw), by - (ay + aw))
+    return 0 if dx >= dy else 1
+
+
+def shared_wall(ax, ay, al, aw, bx, by, bl, bw):
+    """Length of the wall two rectangles face each other across; negative when they don't. Arguments as room_gap()."""
+    if wall_axis(ax, ay, al, aw, bx, by, bl, bw) == 0:
+        return min(ay + aw, by + bw) - max(ay, by)
+    return min(ax + al, bx + bl) - max(ax, bx)
+
+
+def door_x(ax, ay, al, aw, bx, by, bl, bw, offset, width):
+    """The x of a door's centre: mid-wall, or `offset` along the shared wall to the opening's near side.
+
+    Args:
+        ax, ay, al, aw, bx, by, bl, bw: The two rectangles, as room_gap() takes them.
+        offset: From the near end of the shared wall to the opening.
+        width: The opening's width.
+    """
+    if wall_axis(ax, ay, al, aw, bx, by, bl, bw) == 1:
+        return max(ax, bx) + offset + width / 2
+    return (ax + al + bx) / 2 if bx - (ax + al) >= ax - (bx + bl) else (bx + bl + ax) / 2
+
+
+def door_y(ax, ay, al, aw, bx, by, bl, bw, offset, width):
+    """The y of a door's centre: door_x() with the axes swapped."""
+    if wall_axis(ax, ay, al, aw, bx, by, bl, bw) == 0:
+        return max(ay, by) + offset + width / 2
+    return (ay + aw + by) / 2 if by - (ay + aw) >= ay - (by + bw) else (by + bw + ay) / 2
+
+
+def turn_spare(axis1, x1, y1, w1, axis2, x2, y2, w2, room_l, room_w, load_w, load_l):
+    """What is left of a room as a load crosses it from one door to another; negative when it can't.
+
+    Doors in opposite walls that line up let the load go straight through, so only its
+    width counts. Otherwise the room must be wide enough both ways to spin the load.
+
+    Args:
+        axis1, x1, y1, w1: The way in: wall_axis(), its centre and its clear width.
+        axis2, x2, y2, w2: The way out.
+        room_l, room_w: The room's size along x and y.
+        load_w, load_l: The load's width and length.
+    """
+    if axis1 == axis2:
+        a1, a2, b1, b2, deep, wide = (y1, y2, x1, x2, room_l, room_w) if axis1 == 0 else (x1, x2, y1, y2, room_w, room_l)
+        lined_up = min(a1 + w1 / 2, a2 + w2 / 2) - max(a1 - w1 / 2, a2 - w2 / 2) >= load_w
+        if lined_up and abs(b1 - b2) > deep / 2:       # not two doors in the same wall
+            return wide - load_w
+    return min(room_l, room_w) - (load_w * load_w + load_l * load_l) ** 0.5
+
+
 FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max,   # names formulas may use
-         "grid_gap": grid_gap, "room_gap": room_gap}
+         "grid_gap": grid_gap, "room_gap": room_gap,
+         "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare}
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
@@ -186,6 +241,7 @@ class Graph:
             it, and rules.set_bar() changes a pick. Empty for a hand-built graph.
         bar_list: Lines of a bar list (bending schedule) the loader read; see rules.py.
         layout: The rooms the loader read (see rooms.py), or None.
+        access: Their doors, exits and delivery routes (see doors.py), or None.
         schedules: Extra report sections, each a function of the graph giving
             (heading, Markdown lines); report() adds them after the checks.
     """
@@ -198,6 +254,7 @@ class Graph:
         self.bars = {}
         self.bar_list = []
         self.layout = None
+        self.access = None
         self.schedules = []
 
     def add(self, name,formula="", value=None, **info):

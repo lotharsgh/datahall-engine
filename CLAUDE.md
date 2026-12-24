@@ -64,11 +64,30 @@ room_rules:                  # distances between inside faces
 
 Each room makes `<name>_x_m`, `_y_m`, `_length_m`, `_width_m`, `_height_m`, `_x_end_m`, `_y_end_m` and `_area_m2`, which any formula can use. Place neighbours with `after`, not a fixed distance: the data hall's size follows the racks. These generated formulas need no worked example; `tests/test_rooms.py` covers them.
 
+The same file may have doors, exits and routes (schema in `doors.py`, tests in `tests/test_doors.py`):
+
+```yaml
+doors:                       # clear openings; optional: name, offset, one_way (first to second only), egress: false
+  - {between: [corridor, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect"}
+  - {between: [lobby, outside_x1], width: 3 ft, height: 7 ft, source: "TBD: architect"}
+
+exits:                       # doors that must lead outside; apart is a fraction of the room's diagonal
+  - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code"}
+
+routes:                      # a load, and the rooms it passes through in order
+  - {name: racks, label: Racks, through: [outside_x1, high_bay, corridor, hall_entry, data_hall],
+     width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: 8 ft, source: "TBD: architect"}
+```
+
+The engine counts and measures; how many exits, how far apart and how big a load are inputs with a source. Never write a code requirement into Python.
+
+Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout.
+
 Rules:
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.
 - **Every input needs a `source`.** If the value is not confirmed yet, write `TBD: <who or what will confirm it>`. Never invent a source.
-- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`, and `grid_gap(a0, da, na, b0, db, nb)` (the smallest distance between two rows of evenly spaced points, such as ties and the bars they pass), and `room_gap(ax, ay, al, aw, bx, by, bl, bw)` (the distance between two rectangles in plan, negative when they overlap). A formula can use nodes from any rule file.
+- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`, and `grid_gap(a0, da, na, b0, db, nb)` (the smallest distance between two rows of evenly spaced points, such as ties and the bars they pass), and `room_gap(ax, ay, al, aw, bx, by, bl, bw)` (the distance between two rectangles in plan, negative when they overlap). The door functions `wall_axis`, `shared_wall`, `door_x`, `door_y` and `turn_spare` are for the formulas `doors.py` writes. A formula can use nodes from any rule file.
 - **A name is defined once** across all files. The loader rejects duplicates.
 - **Units.** Inside, the engine is SI, and a node's declared `units` must be the internal unit for its quantity: `m`, `m²`, `m³`, `kg`, `kg/m`, `kPa`, `kW`, `m/s²`, `kN`, or a count (`racks`, `bars`, `pieces`, ...). The name's suffix must agree (`_m` is `m`, `_kpa` is `kPa`). Write a value in whatever unit it was given in, with the unit in the value: `value: 20 ft`, `value: 8 in`. The loader converts it with pint. Never change `units:` to `ft`; the loader rejects it.
 - **No hidden conversions in formulas.** A conversion factor is a named constant input (`newtons_per_kilonewton`), never a bare `1000`. The tests run every formula with units attached, and a formula whose units don't fit, or whose number changes once pint does the conversion, fails.
@@ -93,7 +112,7 @@ python graph_engine.py
 
 ## Code changes
 
-- `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
+- `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `doors.py` (doors, exits and routes), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
 - Studio controls (which inputs get a slider or a pick-one control, and slider ranges) go in `standards/studio.yaml`, never in `app.py`.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.

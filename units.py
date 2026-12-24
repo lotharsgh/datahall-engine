@@ -16,7 +16,7 @@ import pint
 import yaml
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from graph_engine import grid_gap, room_gap
+from graph_engine import door_x, door_y, grid_gap, room_gap, shared_wall, turn_spare, wall_axis
 
 UREG = pint.UnitRegistry()
 UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural drawings give it
@@ -24,7 +24,7 @@ UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural d
 SETTINGS_FILE = Path(__file__).parent / "settings.yaml"
 
 # Count labels in the rules: not physical units, so they count as dimensionless.
-COUNTS = {"", "racks", "bars", "pieces", "ties", "bar diameters"}
+COUNTS = {"", "racks", "bars", "pieces", "ties", "bar diameters", "rooms", "doors"}
 
 # Per-count units: "kW/rack" behaves as kW in a formula.
 PER_COUNT = {"kW/rack": "kW"}
@@ -138,7 +138,8 @@ def _q_grid_gap(a0, da, na, b0, db, nb):
     return grid_gap(a0, da, count(na), b0, db, count(nb))
 
 
-QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max, "grid_gap": _q_grid_gap, "room_gap": room_gap}
+QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max, "grid_gap": _q_grid_gap, "room_gap": room_gap,
+          "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare}
 
 
 class _Switches(ast.NodeTransformer):

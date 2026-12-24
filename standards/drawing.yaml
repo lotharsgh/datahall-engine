@@ -67,6 +67,12 @@ layers:
     opacity: 0.12
     outline: {color: "#4A6076", width: 2}
     check: rooms_apart_ok
+  doors:                        # the clear openings, filling their walls; a double door is two leaves
+    label: Doors
+    group: Architectural
+    color: "#B5793A"
+    outline: {color: "#5E3B17", width: 2}
+    check: doors_fit_ok
   shell:
     label: Building
     group: Architectural

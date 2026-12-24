@@ -5,9 +5,10 @@ import subprocess
 
 import pytest
 
-from graph_engine import build_graph, room_gap
+from graph_engine import room_gap
 from rooms import close_pairs, rooms_section, unassigned_m2
 from rules import load_rules
+from sample_design import sample_graph
 from view import DRAWING, layout_boxes, layout_dimensions, scene
 
 HEAD = """
@@ -211,10 +212,10 @@ def test_only_one_file_places_rooms(tmp_path):
         layout(tmp_path, A)
 
 
-# ---------------------------------------------------------------- the design in rules/
+# ---------------------------------------------------------------- a whole building: the frozen layout in tests/data/
 
 def test_the_slab_fits_the_rooms_and_follows_them_both_ways():
-    g = build_graph()
+    g = sample_graph()
     assert g.violations() == []
     assert g.get("slab_length_m") == g.get("rooms_length_m")
     before = g.get("slab_length_m")
@@ -225,24 +226,27 @@ def test_the_slab_fits_the_rooms_and_follows_them_both_ways():
 
 
 def test_a_fixed_slab_stays_put_and_fails_when_the_rooms_outgrow_it():
-    g = build_graph()
+    g = sample_graph()
     g.set("slab_fixed_flag", 1)
     assert g.get("slab_length_m") == g.get("slab_fixed_length_m")
+    # The slab reaches past the lobby and the high bay, so their outside doors open onto floor in no room.
+    assert [n.name for n in g.violations()] == ["doors_join_ok"]
+    g.set("slab_fixed_length_m", g.get("rooms_length_m"))                    # exactly what the rooms need
     assert g.violations() == []
     g.set("mechanical_length_m", 10)
     assert g.get("slab_length_m") == g.get("slab_fixed_length_m")
-    assert [n.name for n in g.violations()] == ["slab_fits_rooms_ok"]
+    assert "slab_fits_rooms_ok" in failed(g)
 
 
 @pytest.mark.parametrize("density", [10, 20, 80, 150])
 def test_the_layout_holds_together_at_every_rack_density(density):
-    g = build_graph()
+    g = sample_graph()
     g.set("density_kw", density)
     assert [n for n in failed(g) if n.startswith(("rooms_", "slab_fits"))] == []
 
 
 def test_racks_and_aisles_stay_inside_the_data_hall():
-    g = build_graph()
+    g = sample_graph()
     x, y, z, dx, dy, _ = scene(g)["rooms"][0]["box"]
     assert x == pytest.approx(g.get("exterior_wall_m"))
     for layer in scene(g)["layers"]:
@@ -266,16 +270,16 @@ def test_moving_the_hall_moves_its_racks_and_dimensions_by_the_same_distance():
 
 
 def test_the_scene_names_every_room():
-    g = build_graph()
+    g = sample_graph()
     s = scene(g)
     assert [r["label"] for r in s["rooms"]] == [r.label for r in g.layout.rooms.values()]
-    assert s["rooms"][1]["size"] == "20'-0\" x 50'-0\""                       # electrical, in US display
+    assert s["rooms"][1]["size"] == "20'-0\" x 28'-0\""                       # electrical, in US display
     assert s["building"]["length_m"] == pytest.approx(g.get("slab_length_m"), abs=1e-4)
     assert s["building"]["height_m"] == pytest.approx(g.get("high_bay_height_m"), abs=1e-4)   # the tallest room
 
 
 def test_overlapping_rooms_are_drawn_in_the_fail_style():
-    g = build_graph()
+    g = sample_graph()
     g.set("partition_wall_m", 0.15)
     g.nodes["storage_y_m"].formula = "mechanical_y_m"                        # storage on top of mechanical
     g.nodes["storage_y_m"].deps = ["mechanical_y_m"]
@@ -284,7 +288,7 @@ def test_overlapping_rooms_are_drawn_in_the_fail_style():
 
 
 def test_the_report_lists_rooms_in_one_section_not_one_entry_per_number(tmp_path):
-    g = build_graph()
+    g = sample_graph()
     g.report(str(tmp_path / "r.md"))
     text = (tmp_path / "r.md").read_text(encoding="utf-8")
     heading, lines = rooms_section(g)
@@ -297,7 +301,7 @@ def test_the_report_lists_rooms_in_one_section_not_one_entry_per_number(tmp_path
 
 
 def test_a_failing_layout_check_names_the_rooms_in_the_report(tmp_path):
-    g = build_graph()
+    g = sample_graph()
     g.set("mechanical_to_data_hall_min_m", 50)
     g.report(str(tmp_path / "r.md"))
     assert "Mechanical is too close to Data hall (pump vibration and leaks)" in (tmp_path / "r.md").read_text(encoding="utf-8")
@@ -320,3 +324,15 @@ for (const [aspect, dx, dy] of [[4, 6, 15], [4, 6, 1.2], [8, 3, 3], [2, 20, 30]]
 """
     done = subprocess.run(["node", "-e", code], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+# ---------------------------------------------------------------- the architect's own layout in rules/
+
+def test_the_layout_in_rules_loads_draws_and_reports(tmp_path):
+    """Whatever the architect lists must compute, draw and report; whether it passes its checks is the design's business."""
+    from graph_engine import build_graph
+    g = build_graph()
+    assert len(scene(g)["rooms"]) == len(g.layout.rooms) > 0
+    assert all(isinstance(g.failure(n.name), str) for n in g.violations())
+    g.report(str(tmp_path / "r.md"))
+    assert "## Rooms" in (tmp_path / "r.md").read_text(encoding="utf-8")

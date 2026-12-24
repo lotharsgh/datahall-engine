@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from graph_engine import Graph
+from doors import Access, Door, Exit, Route, access_nodes, access_section
 from rooms import Layout, Room, RoomRule, Wall, layout_nodes, rooms_section
 from units import COUNTS, check_declared, load_settings, shower, to_internal
 
@@ -98,6 +99,9 @@ class RuleFile(Strict):
     rooms: list[Room] = []                           # rooms, walls and location rules: see rooms.py
     walls: list[Wall] = []
     room_rules: list[RoomRule] = []
+    doors: list[Door] = []                           # doors, ways out and delivery routes: see doors.py
+    exits: list[Exit] = []
+    routes: list[Route] = []
     examples: list[Example] = []
 
 
@@ -171,7 +175,7 @@ def load_rules(folder=RULES_DIR):
         inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         try:
-            layout, made = _layout(g, rf)
+            layout, access, made = _layout(g, rf)
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
         except ValueError as e:
@@ -193,7 +197,7 @@ def load_rules(folder=RULES_DIR):
                       discipline=rf.discipline)
             for m in made:
                 g.add(**m, discipline=rf.discipline)
-            g.layout = layout or g.layout
+            g.layout, g.access = layout or g.layout, access or g.access
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
@@ -202,20 +206,23 @@ def load_rules(folder=RULES_DIR):
         g.schedules.append(bar_list_section)
     if g.layout:
         g.schedules.append(rooms_section)
+    if g.access:
+        g.schedules.append(access_section)
     g.show = shower(load_settings().display)         # display units, from settings.yaml
     return g
 
 
 def _layout(g, rf):
-    """A rule file's rooms: (Layout, the nodes they make), or (None, []) when it has none."""
+    """A rule file's rooms: (Layout, Access or None, the nodes they make), or (None, None, []) when it has none."""
     if not rf.rooms:
-        if rf.walls or rf.room_rules:
-            raise ValueError("walls and room_rules go in the file that has the rooms")
-        return None, []
+        if rf.walls or rf.room_rules or rf.doors or rf.exits or rf.routes:
+            raise ValueError("walls, room_rules, doors, exits and routes go in the file that has the rooms")
+        return None, None, []
     if g.layout:
         raise ValueError("another rule file already has rooms; one discipline places every room")
     layout = Layout(rf.rooms, rf.walls, rf.room_rules)
-    return layout, layout_nodes(layout)
+    access = Access(layout, rf.doors, rf.exits, rf.routes) if rf.doors or rf.exits or rf.routes else None
+    return layout, access, layout_nodes(layout) + (access_nodes(access) if access else [])
 
 
 def _checked_bar_list(g, items):

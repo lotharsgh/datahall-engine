@@ -1,0 +1,71 @@
+# A fixed building layout for the tests: the same lists rules/architectural.yaml has, frozen.
+# The tests check the engine on this copy, so the architect can change the real layout
+# without breaking them. Loaded by sample_graph() in tests/sample_design.py.
+rooms:
+  - {name: data_hall, label: Data hall, x: {after: outside}, y: {after: outside}, length: hall_length_m, width: hall_width_m,
+     source: racks and clearances, assumption: sized by the rack layout}
+  - {name: electrical, label: Electrical, x: {after: data_hall}, y: {after: outside}, length: 20 ft, width: 28 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: hall_entry, label: Hall entry, x: {align: electrical}, y: {after: electrical}, length: 20 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: ups_battery, label: UPS / battery, x: {align: electrical}, y: {after: hall_entry}, length: 20 ft, width: 44 ft, floor_load: 240 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: telecom, label: Telecom, x: {align: electrical}, y: {after: ups_battery}, length: 20 ft, width: 30 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: high_bay, label: High bay, x: {align: corridor}, y: {after: outside}, length: mechanical_x_end_m - high_bay_x_m, width: 28 ft, height: 20 ft,
+     floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder; runs from the corridor to the front wall. Truck wheel loads are concentrated and need their own check"}
+  - {name: corridor, label: Corridor, x: {after: [electrical, ups_battery, hall_entry, telecom]}, y: {after: high_bay}, length: 12 ft,
+     width: "max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: placeholder; runs to the far end of the building}
+  - {name: mechanical, label: Mechanical, x: {after: corridor}, y: {after: high_bay}, length: 20 ft, width: 20 ft, source: "TBD: architect", assumption: placeholder size; includes the fire riser}
+  - {name: storage, label: Storage, x: {align: mechanical}, y: {after: mechanical}, length: 20 ft, width: 8 ft, floor_load: 125 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: janitor, label: Janitor, x: {align: mechanical}, y: {after: storage}, length: 20 ft, width: 4 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: restrooms, label: Restrooms, x: {align: mechanical}, y: {after: janitor}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: kitchen, label: Kitchen, x: {align: mechanical}, y: {after: restrooms}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_1, label: Office 1, x: {align: mechanical}, y: {after: kitchen}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_2, label: Office 2, x: {align: mechanical}, y: {after: office_1}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: control, label: Control room, x: {align: mechanical}, y: {after: office_2}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: lobby, label: Lobby, x: {align: mechanical}, y: {after: control}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+
+walls:                          # only walls that differ from the exterior and partition defaults
+  - {between: [mechanical, storage], thickness: 8 in, source: "TBD: architect", assumption: placeholder; heavier wall against pump noise}
+
+room_rules:                     # distances between inside faces, so the wall counts
+  - {room: electrical, near: data_hall, distance: 1 ft, reason: short feeders, source: "TBD: architect with electrical engineer"}
+  - {room: storage, near: corridor, distance: 1 ft, reason: pallets reach the corridor, source: "TBD: architect"}
+  - {room: mechanical, away_from: data_hall, distance: 8 ft, reason: pump vibration and leaks, source: "TBD: architect with mechanical engineer"}
+  - {room: restrooms, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: kitchen, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: janitor, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: office_1, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
+  - {room: office_2, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
+
+doors:                          # clear openings; centred on the shared wall unless offset is given
+  - {between: [outside_x1, high_bay], width: 12 ft, height: 14 ft, egress: false, source: "TBD: architect", assumption: "placeholder; roll-up truck door, not counted as a way out"}
+  - {between: [high_bay, corridor], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, hall_entry], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [hall_entry, data_hall], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [data_hall, outside_x0], width: 3 ft, height: 7 ft, one_way: true, offset: door_data_hall_outside_x0_wall_m - door_data_hall_outside_x0_width_m - side_clearance_m,
+     source: "TBD: architect", assumption: "placeholder; out only, for security, at the far end from the hall entry"}
+  - {between: [high_bay, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, ups_battery], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, janitor], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, restrooms], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, kitchen], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, office_1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, office_2], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, control], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, lobby], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [lobby, outside_x1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+
+exits:                          # doors that lead outside; the numbers and their source are the engineer's
+  - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code", assumption: placeholder; spacing as a fraction of the room's diagonal}
+  - {room: electrical, at_least: 2, source: "TBD: electrical engineer, per NEC 110.26", assumption: placeholder}
+
+routes:                         # the largest load on each way in
+  - {name: racks, label: Racks, through: [outside_x1, high_bay, corridor, hall_entry, data_hall],
+     width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: rack_height_m + crate_allowance_m,
+     source: "TBD: architect with rack vendor", assumption: one crated rack at a time}
+  - {name: electrical_gear, label: Electrical gear, through: [outside_x1, high_bay, electrical], width: 4 ft, length: 10 ft, height: 8 ft,
+     source: "TBD: electrical engineer", assumption: placeholder}
+  - {name: ups_gear, label: UPS gear, through: [outside_x1, high_bay, corridor, ups_battery], width: 4 ft, length: 10 ft, height: 8 ft,
+     source: "TBD: electrical engineer", assumption: placeholder}

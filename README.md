@@ -29,6 +29,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned.
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs; hall length and width follow from the layout.
 - **Rooms.** The architect lists each room in `rules/architectural.yaml`: its clear inside size, and where it starts (after another room and the wall between, aligned with a room, or at a distance). Sizes and positions can be formulas, so the data hall is sized by its racks and its neighbours move with it. Default exterior and partition walls, with any single wall set separately; near and away rules between rooms, each with a reason and a source; floor loads checked room by room. The slab grows and shrinks to fit, or is fixed and fails when the rooms outgrow it. Overlapping rooms, missing wall space and broken location rules fail by name; floor area in no room is reported. The layout in the repo is a placeholder that exercises the engine, not a building design.
+- **Doors, exits and delivery routes.** Each door joins two rooms, or a room and an outside edge, with its clear opening; it is centred on the shared wall unless placed, works both ways unless it is one way, and is drawn as a double door when wider than a set width. The engine checks that each door fits its wall, that every room has a way outside, that a room has the number and spacing of ways out its engineer entered, and that a delivery's load passes every door and has room to turn. The numbers and their sources are the engineer's; a PASS means those are met, not that a building meets a code.
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
 - **One scene, any viewer.** `scene()` turns the computed design into plain data: each layer's boxes and style, the dimensions, the hall size. Viewers only draw it, so they can't disagree with the engine or each other.
 - **3D viewer (three.js).** Instanced racks, outlines, a layer panel grouped by discipline like the studio's sidebar (every section starts closed; a section's checkbox, or All layers, switches all its layers, with a dash when only some are on), hover tooltips, and a true-to-scale plan view. The wheel zooms toward the pointer, a dragged box (Shift-drag in 3D) zooms to exactly what was inside it, in 3D by narrowing the angle of view like a zoom lens; a right-click steps back through box zooms, and Reset view goes back to the start and closes the layer sections, leaving the layers on or off as they were. Embedded in the studio and redrawn on every slider change, keeping your view.
@@ -105,6 +106,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `rules/*.yaml` | Engineering rules, one file per discipline: inputs with sources, formulas, checks, worked examples |
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
 | `rooms.py` | Rooms, walls and location rules: turns the room list into nodes, checks and a report section |
+| `doors.py` | Doors, ways out and delivery routes: turns their lists into nodes, checks and a report section |
 | `settings.yaml` | Display units: US or SI, and the US unit for each internal unit |
 | `units.py` | Units at the edges (pint): values written as `20 ft` convert to the engine's SI units; declared units and name suffixes checked; every formula re-run with units attached; display units and feet-and-inches |
 | `catalog/rebar_us.yaml` | US rebar sizes #3 to #8: nominal diameter and weight (ASTM A615) |
@@ -116,7 +118,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 440 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 484 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -139,7 +141,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (440 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (484 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -156,7 +158,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
 - [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent
 - [x] Rooms: a room list with positions, walls, location rules and floor loads; the slab follows the rooms or is fixed; rooms drawn and named in the viewer
-- [ ] Doors, required exits per room and delivery routes (the largest load through every door on its way)
+- [x] Doors, required exits per room and delivery routes (the largest load through every door on its way)
 - [ ] Rigid insulation outside the footings, covered by the wall finish (the slab size doesn't change)
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
 - [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls

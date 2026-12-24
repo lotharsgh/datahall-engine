@@ -154,14 +154,31 @@ def _is_formula(value):
         return False
 
 
-def _most(terms):
+def most(terms):
     """max(...) of formula terms, or the term itself when there is one."""
     return terms[0] if len(terms) == 1 else f"max({', '.join(terms)})"
 
 
-def _least(terms):
+def least(terms):
     """min(...) of formula terms, or the term itself when there is one."""
     return terms[0] if len(terms) == 1 else f"min({', '.join(terms)})"
+
+
+def item_node(name, value, units="", **info):
+    """Keyword arguments for Graph.add(): an input for a number, a calculation for a formula.
+
+    Args:
+        name: The node's name.
+        value: A number, "20 ft" or a formula of other nodes; ignored when `formula` is given.
+        units: The declared unit.
+        **info: Other Node fields.
+    """
+    check_declared(name, units)
+    if "formula" in info:
+        return {"name": name, "units": units, **info}
+    if _is_formula(value):
+        return {"name": name, "formula": value, "units": units, **info}
+    return {"name": name, "value": to_internal(value, units), "units": units, "category": "criterion", **info}
 
 
 def layout_nodes(layout):
@@ -178,14 +195,9 @@ def layout_nodes(layout):
     """
     made = []
 
-    def node(name, value, units="", source="", assumption="", **info):
+    def node(name, value, units="", source="", assumption=""):
         """Add one node: an input for a number, a calculation for a formula."""
-        check_declared(name, units)
-        info = {"units": units, "source": source, "assumption": assumption, "schedule": SECTION, **info}
-        if _is_formula(value):
-            made.append({"name": name, "formula": value, **info})
-        else:
-            made.append({"name": name, "value": to_internal(value, units), "category": "criterion", **info})
+        made.append(item_node(name, value, units, source=source, assumption=assumption, schedule=SECTION))
 
     def check(name, rule, message, detail=None):
         """Add one pass/fail check."""
@@ -200,7 +212,7 @@ def layout_nodes(layout):
         if place.align:
             return f"{place.align}_{axis}_m"
         after = [place.after] if isinstance(place.after, str) else place.after
-        return _most([layout.wall(room.name, f"outside_{axis}0") if a == OUTSIDE
+        return most([layout.wall(room.name, f"outside_{axis}0") if a == OUTSIDE
                       else f"{a}_{axis}_end_m + {layout.wall(room.name, a)}" for a in after])
 
     names = list(layout.rooms)
@@ -219,7 +231,7 @@ def layout_nodes(layout):
         node(f"{n}_area_m2", f"{n}_length_m * {n}_width_m", "m²")
         later = names[i + 1:]
         if later:                                    # what is left of each gap once the wall is in it
-            node(f"{n}_spare_m", _least([f"room_gap({rect(n)}, {rect(o)}) - {layout.wall(n, o)}" for o in later]), "m")
+            node(f"{n}_spare_m", least([f"room_gap({rect(n)}, {rect(o)}) - {layout.wall(n, o)}" for o in later]), "m")
         if r.floor_load is not None:
             node(f"{n}_floor_load_kpa", r.floor_load, "kPa", **about)
             rating = "slab_capacity_kpa"
@@ -229,16 +241,16 @@ def layout_nodes(layout):
             check(f"{n}_floor_load_ok", f"{n}_floor_load_kpa <= {rating}", f"{r.label}: floor load exceeds the slab rating")
 
     for size, axis in (("length", "x"), ("width", "y")):
-        node(f"rooms_{size}_m", _most([f"{n}_{axis}_end_m + {layout.wall(n, f'outside_{axis}1')}" for n in names]), "m",
+        node(f"rooms_{size}_m", most([f"{n}_{axis}_end_m + {layout.wall(n, f'outside_{axis}1')}" for n in names]), "m",
              assumption=f"the slab {size} the rooms and their exterior walls need")
 
     sizes = [f"{n}_{side}_m" for n in names for side in ("length", "width", "height")]
-    check("rooms_size_ok", f"{_least(sizes)} > {TOLERANCE}", "A room has no length, width or height left", _no_size)
+    check("rooms_size_ok", f"{least(sizes)} > {TOLERANCE}", "A room has no length, width or height left", _no_size)
     if len(names) > 1:
-        check("rooms_apart_ok", f"{_least([f'{n}_spare_m' for n in names[:-1]])} >= -{TOLERANCE}",
+        check("rooms_apart_ok", f"{least([f'{n}_spare_m' for n in names[:-1]])} >= -{TOLERANCE}",
               "Rooms overlap, or leave less than the wall between them", _too_close)
     starts = [f"{n}_{axis}_m - {layout.wall(n, f'outside_{axis}0')}" for n in names for axis in "xy"]
-    check("rooms_start_ok", f"{_least(starts)} >= -{TOLERANCE}", "A room starts outside the exterior wall", _outside)
+    check("rooms_start_ok", f"{least(starts)} >= -{TOLERANCE}", "A room starts outside the exterior wall", _outside)
 
     gaps = set()
     for rule in layout.rules:

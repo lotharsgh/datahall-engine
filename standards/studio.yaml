@@ -32,6 +32,7 @@ sections:
       - {node: clear_height_m, label: Clear height, si: [3.0, 6.0, 0.1, m], us: [9.0, 20.0, 0.5, ft]}
       - {node: exterior_wall_m, label: Exterior walls, si: [0.05, 0.4, 0.01, m], us: [2, 16, 1, in]}
       - {node: partition_wall_m, label: Walls between rooms, si: [0.05, 0.4, 0.01, m], us: [2, 16, 1, in]}
+      - {node: double_door_over_m, label: Doors wider than this are double, si: [0.8, 2.0, 0.05, m], us: [30, 78, 1, in]}
       - {node: slab_fixed_flag, label: Slab size, choices: {0: fits the rooms, 1: fixed at the size below}}
       - {node: slab_fixed_length_m, label: Fixed slab length, si: [10, 100, 0.5, m], us: [30, 330, 1, ft]}
       - {node: slab_fixed_width_m, label: Fixed slab width, si: [10, 100, 0.5, m], us: [30, 330, 1, ft]}
