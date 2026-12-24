@@ -11,6 +11,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from graph_engine import Graph
+from rooms import Layout, Room, RoomRule, Wall, layout_nodes, rooms_section
 from units import COUNTS, check_declared, load_settings, shower, to_internal
 
 RULES_DIR = Path(__file__).parent / "rules"
@@ -94,6 +95,9 @@ class RuleFile(Strict):
     calculations: list[Calculation] = []
     checks: list[Check] = []
     bar_list: list[BarListItem] = []
+    rooms: list[Room] = []                           # rooms, walls and location rules: see rooms.py
+    walls: list[Wall] = []
+    room_rules: list[RoomRule] = []
     examples: list[Example] = []
 
 
@@ -166,11 +170,17 @@ def load_rules(folder=RULES_DIR):
     for path, rf in files:
         inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
-        for item in [*inputs, *rf.calculations, *rf.checks]:
-            if item.name in defined:
-                raise ValueError(f"'{item.name}' is defined in both "
-                                 f"{defined[item.name]} and {path.name}")
-            defined[item.name] = path.name
+        try:
+            layout, made = _layout(g, rf)
+        except SyntaxError as e:
+            raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
+        except ValueError as e:
+            raise ValueError(f"{path.name}: {e}") from e
+        for name in [*(item.name for item in [*inputs, *rf.calculations, *rf.checks]), *(m["name"] for m in made)]:
+            if name in defined:
+                raise ValueError(f"'{name}' is defined in both "
+                                 f"{defined[name]} and {path.name}")
+            defined[name] = path.name
         try:
             for i in inputs:
                 g.add(i.name, value=i.value, units=i.units, category=i.category,
@@ -181,14 +191,31 @@ def load_rules(folder=RULES_DIR):
             for k in rf.checks:
                 g.add(k.name, k.rule, category="check", message=k.message,
                       discipline=rf.discipline)
+            for m in made:
+                g.add(**m, discipline=rf.discipline)
+            g.layout = layout or g.layout
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
     g.bar_list = _checked_bar_list(g, [(path.name, item) for path, rf in files for item in rf.bar_list])
     if g.bar_list:
         g.schedules.append(bar_list_section)
+    if g.layout:
+        g.schedules.append(rooms_section)
     g.show = shower(load_settings().display)         # display units, from settings.yaml
     return g
+
+
+def _layout(g, rf):
+    """A rule file's rooms: (Layout, the nodes they make), or (None, []) when it has none."""
+    if not rf.rooms:
+        if rf.walls or rf.room_rules:
+            raise ValueError("walls and room_rules go in the file that has the rooms")
+        return None, []
+    if g.layout:
+        raise ValueError("another rule file already has rooms; one discipline places every room")
+    layout = Layout(rf.rooms, rf.walls, rf.room_rules)
+    return layout, layout_nodes(layout)
 
 
 def _checked_bar_list(g, items):

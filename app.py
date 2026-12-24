@@ -1,6 +1,6 @@
 """Data hall design studio: change requirements and criteria, watch the design and checks update.
 
-Run with:  streamlit run app.py
+Run with:  python -m streamlit run app.py
 """
 import tempfile
 from pathlib import Path
@@ -9,6 +9,7 @@ from datetime import datetime
 import streamlit as st
 
 import graph_engine
+from rooms import unassigned_m2
 from rules import bar_list_csv, load_rebar_catalog, set_bar
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
@@ -81,20 +82,24 @@ for name, size in bars.items():                    # a bar size sets its diamete
     set_bar(g, name, size, CATALOG)
 
 # Key results, straight from the engine
-cols = st.columns(5)
+cols = st.columns([1, 1, 2, 2, 1.3, 1.3])
 cols[0].metric("Racks", g.get("racks"))
 cols[1].metric("Rows", g.get("rows"))
 cols[2].metric("Hall", f"{g.shown(g.get('hall_length_m'), 'm')} x {g.shown(g.get('hall_width_m'), 'm')}")
-cols[3].metric("Floor load", g.shown(g.get("floor_load_kpa"), "kPa"))
-cols[4].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
+cols[3].metric("Building", f"{g.shown(g.get('slab_length_m'), 'm')} x {g.shown(g.get('slab_width_m'), 'm')}")
+cols[4].metric("Hall floor load", g.shown(g.get("floor_load_kpa"), "kPa"))
+cols[5].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
 
 # Checks
 failing = g.violations()
 if failing:
     for n in failing:
-        st.markdown(f":red[**FAIL** {n.name}: {n.message} (`{n.formula}`)]")
+        rule = "" if n.schedule else f" (`{n.formula}`)"     # generated rules name every room: too long to read
+        st.markdown(f":red[**FAIL** {n.name}: {g.failure(n.name)}{rule}]")
 else:
     st.markdown(":green[**All checks pass**]")
+
+st.caption(f"Unassigned floor area, in no room and no wall: {g.shown(unassigned_m2(g), 'm²')}")
 
 # The model: the three.js viewer, redrawn from scene(g) on every slider change.
 st.iframe(viewer_html(scene(g)), height=750)          # an HTML string or a URL

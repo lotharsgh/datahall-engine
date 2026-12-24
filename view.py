@@ -1,4 +1,4 @@
-"""3D view of the data hall: rows of racks, hot and cold aisles, slab and hall shell.
+"""3D view of the building: rows of racks, hot and cold aisles, the rooms, slab and shell.
 
 The view only displays values the engine computed; it holds no engineering rules.
 """
@@ -17,7 +17,8 @@ DRAWING = load_drawing()            # colours, opacity, outlines: standards/draw
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
-              "hall_length_m", "hall_width_m", "slab_length_m", "slab_width_m", "clear_height_m", "slab_thickness_m",
+              "hall_length_m", "hall_width_m", "slab_length_m", "slab_width_m",
+              "data_hall_x_m", "data_hall_y_m", "clear_height_m", "slab_thickness_m",
               "floor_load_kpa", "slab_ok",
               "footing_width_m", "footing_depth_m",
               "slab_cover_m", "footing_bottom_cover_m", "footing_side_cover_m",
@@ -38,18 +39,19 @@ def layout_boxes(v):
     """Turn computed values into boxes (x0, y0, z0, dx, dy, dz), grouped by layer.
 
     x runs along the rows, y across them. Rows come in front-to-front pairs
-    across a cold aisle; hot aisles sit between pairs.
+    across a cold aisle; hot aisles sit between pairs. Everything is measured from
+    the slab's corner; the racks and aisles start from the data hall's.
     """
     w, d, h = v["rack_width_m"], v["rack_depth_m"], v["rack_height_m"]
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
     per_row, pairs = int(v["racks_per_row"]), int(v["row_pairs"])
-    x0 = v["end_clearance_m"]
+    x0 = v["data_hall_x_m"] + v["end_clearance_m"]
     pitch = w + v["rack_gap_m"]              # rack centre to rack centre along a row
     row_len = v["row_length_m"]
     pair_pitch = 2 * d + cold + hot
 
     def pair_y(p):
-        return v["side_clearance_m"] + p * pair_pitch
+        return v["data_hall_y_m"] + v["side_clearance_m"] + p * pair_pitch
 
     racks, remaining = [], int(v["racks"])
     for r in range(int(v["rows"])):
@@ -79,7 +81,14 @@ def layout_boxes(v):
             "cold_aisles": cold_aisles,
             "hot_aisles": hot_aisles,
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
+            "rooms": v["rooms"],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
+
+
+def room_boxes(g):
+    """Every room's clear inside space as a box (x0, y0, z0, dx, dy, dz), in the rule file's order."""
+    return [(*(g.get(f"{n}_{p}_m") for p in ("x", "y")), 0.0,
+             *(g.get(f"{n}_{p}_m") for p in ("length", "width", "height"))) for n in g.layout.rooms]
 
 
 def _pieces(run, lap, reach, staggered):
@@ -387,19 +396,22 @@ def layout_dimensions(v):
     Returns a list of dicts: node name, the dimension line (start, end) whose length
     equals that node's value, and two extension lines from the measured features out
     to just past the dimension line. Inner tier: a chain of the parts (one typical row
-    pair across the hall, clearances and row along it). Outer tier: the overall size.
-    x runs along the rows, y across them; everything sits on the floor plane.
+    pair across the hall, clearances and row along it). Middle tier: the hall, inside
+    face to inside face. Outer tier: the slab, which is the building's outside.
+    x runs along the rows, y across them; everything sits on the floor plane, and the
+    tiers are measured from the slab's edges.
     """
     w, d = v["rack_width_m"], v["rack_depth_m"]
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
     end, side = v["end_clearance_m"], v["side_clearance_m"]
     L, W, row = v["hall_length_m"], v["hall_width_m"], v["row_length_m"]
+    hx, hy = v["data_hall_x_m"], v["data_hall_y_m"]
     st = DRAWING.dimensions
     off, gap, over, z = st.offset_m, st.extension_gap_m, st.extension_overshoot_m, 0.05
 
     def across(name, y0, y1, tier, x0, x1):
         """A dimension measured across the hall (along y), drawn beyond the x = 0 edge.
-        x0 and x1 are where the two measured features begin (0 = the hall wall)."""
+        x0 and x1 are where the two measured features begin (0 = the slab's edge)."""
         xd = -tier * off
         return {"name": name, "start": (xd, y0, z), "end": (xd, y1, z),
                 "extensions": [((x0 - gap, y0, z), (xd - over, y0, z)),
@@ -413,20 +425,22 @@ def layout_dimensions(v):
                                ((x1, y1 - gap, z), (x1, yd - over, z))]}
 
     # Across the hall: the first row pair as the typical bay, then the overall width.
-    ys = [0, side, side + d, side + d + cold, side + 2 * d + cold]
+    ys = [hy + y for y in (0, side, side + d, side + d + cold, side + 2 * d + cold)]
     names = ["side_clearance_m", "rack_depth_m", "cold_aisle_m", "rack_depth_m"]
     if v["row_pairs"] > 1:                           # a single pair has no hot aisle
         ys.append(ys[-1] + hot)
         names.append("hot_aisle_m")
-    dims = [across(n, y0, y1, 1, 0 if y0 == 0 else end, end)
+    dims = [across(n, y0, y1, 1, hx if y0 == hy else hx + end, hx + end)
             for n, y0, y1 in zip(names, ys, ys[1:])]
-    dims.append(across("hall_width_m", 0, W, 2, 0, 0))
+    dims.append(across("hall_width_m", hy, hy + W, 2, hx, hx))
+    dims.append(across("slab_width_m", 0, v["slab_width_m"], 3, 0, 0))
 
     # Along the hall: clearance, row, clearance, then the overall length.
-    xs = [0, end, end + row, L]
-    dims += [along(n, x0, x1, 1, 0 if x0 == 0 else side, 0 if x1 == L else side)
+    xs = [hx, hx + end, hx + end + row, hx + L]
+    dims += [along(n, x0, x1, 1, hy if x0 == hx else hy + side, hy if x1 == hx + L else hy + side)
              for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "end_clearance_m"], xs, xs[1:])]
-    dims.append(along("hall_length_m", 0, L, 2, 0, 0))
+    dims.append(along("hall_length_m", hx, hx + L, 2, hy, hy))
+    dims.append(along("slab_length_m", 0, v["slab_length_m"], 3, 0, 0))
     return tidy_extensions(dims, st.min_extension_m)
 
 
@@ -462,7 +476,7 @@ def scene(g):
     web/index.html (three.js) draws it, embedded by viewer_html() or read from
     the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
-    v = {name: g.get(name) for name in VIEW_NODES}
+    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g)}
     shapes = {**layout_boxes(v), **layout_lines(v)}
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
@@ -485,7 +499,8 @@ def scene(g):
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
-             f"{g.shown(v['hall_length_m'], 'm')} x {g.shown(v['hall_width_m'], 'm')} | floor load "
+             f"{g.shown(v['hall_length_m'], 'm')} x {g.shown(v['hall_width_m'], 'm')} | building "
+             f"{g.shown(v['slab_length_m'], 'm')} x {g.shown(v['slab_width_m'], 'm')} | hall floor load "
              f"{g.shown(v['floor_load_kpa'], 'kPa')}, slab check {'PASS' if slab_ok else 'FAIL'}")
     def pt(p):
         return [round(c, 4) for c in p]
@@ -503,6 +518,11 @@ def scene(g):
             "hall": {"length_m": round(v["hall_length_m"], 4),
                      "width_m": round(v["hall_width_m"], 4),
                      "height_m": round(v["clear_height_m"], 4)},
+            "building": {"length_m": round(v["slab_length_m"], 4),
+                         "width_m": round(v["slab_width_m"], 4),
+                         "height_m": round(max(b[5] for b in v["rooms"]), 4)},
+            "rooms": [{"label": r.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}",
+                       "box": pt(b)} for r, b in zip(g.layout.rooms.values(), v["rooms"])],
             "layers": layers,
             "groups": DRAWING.groups,                # the layer panel's sections, in order
             "dimension_style": DRAWING.dimensions.model_dump(),

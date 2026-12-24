@@ -43,7 +43,7 @@ class FailStyle(Strict):
 class DimensionStyle(Strict):
     color: Color
     text_px: int = Field(gt=0)                     # label size on screen
-    offset_m: float = Field(gt=0)                  # spacing of the dimension tiers outside the hall
+    offset_m: float = Field(gt=0)                  # spacing of the dimension tiers outside the slab
     extension_gap_m: float = Field(ge=0)           # gap between a feature and its extension line
     extension_overshoot_m: float = Field(ge=0)     # extension line runs this far past the dimension line
     min_extension_m: float = Field(ge=0)           # shorter extension lines are left out
@@ -79,7 +79,7 @@ class Wireframe(Strict):
     text: Color                                    # titles, legend, buttons
     panel: Color                                   # legend and button backgrounds
     edges: Color                                   # box edges
-    accent: Color                                  # the hall outline
+    accent: Color                                  # the building outline
     fill_opacity: float = Field(ge=0, le=1)        # box faces; floor markings keep their colour
     dimension_color: Color
     label_background: Color                        # opaque tags, so nothing shows through text

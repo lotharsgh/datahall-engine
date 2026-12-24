@@ -93,7 +93,7 @@ def run_tool(name, args):
                  "shown": g.shown(g.get(n.name), n.units), "formula": n.formula}
                 for n in g.nodes.values() if n.formula]
     if name == "list_violations":
-        return [{"check": n.name, "message": n.message, "rule": n.formula,
+        return [{"check": n.name, "message": g.failure(n.name), "rule": n.formula,
                  "values": n.inputs}
                 for n in g.violations()]
     if name == "set_param":
@@ -116,7 +116,7 @@ def run_tool(name, args):
                    for c in calcs if before[c] != after[c]}
         for c in changed:
             if g.nodes[c].category == "check" and not after[c]:
-                changed[c]["message"] = g.nodes[c].message
+                changed[c]["message"] = g.failure(c)
 
         return {"input": args["name"], "old": g.shown(old, n.units), "new": g.shown(new, n.units),
                 "changed": changed,

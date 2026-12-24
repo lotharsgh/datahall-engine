@@ -33,7 +33,8 @@ def test_worked_example(ex):
 
 def test_every_calculation_and_check_has_an_example():
     covered = {ex.node for _, rf in load_rule_files() for ex in rf.examples}
-    rules = {n.name for n in build_graph().nodes.values() if n.formula}
+    # Nodes a loader writes from a list (such as rooms) have a schedule; test_rooms.py checks those formulas.
+    rules = {n.name for n in build_graph().nodes.values() if n.formula and not n.schedule}
     assert rules - covered == set(), f"rules without a worked example: {sorted(rules - covered)}"
 
 

@@ -16,7 +16,7 @@ import pint
 import yaml
 from pydantic import BaseModel, ConfigDict, field_validator
 
-from graph_engine import grid_gap
+from graph_engine import grid_gap, room_gap
 
 UREG = pint.UnitRegistry()
 UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural drawings give it
@@ -138,7 +138,7 @@ def _q_grid_gap(a0, da, na, b0, db, nb):
     return grid_gap(a0, da, count(na), b0, db, count(nb))
 
 
-QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max, "grid_gap": _q_grid_gap}
+QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max, "grid_gap": _q_grid_gap, "room_gap": room_gap}
 
 
 class _Switches(ast.NodeTransformer):

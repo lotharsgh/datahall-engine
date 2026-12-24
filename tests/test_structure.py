@@ -343,8 +343,8 @@ def test_a_slab_bigger_than_the_hall_moves_the_concrete_and_steel_but_not_the_ra
 
 def test_a_slab_bigger_than_the_hall_adds_concrete_and_steel_but_not_floor_area_for_the_racks():
     base, big = build_graph(), build_graph()
-    big.nodes["slab_length_m"].formula = "hall_length_m + 6"
-    big.nodes["slab_width_m"].formula = "hall_width_m + 2"
+    for name, value in (("slab_fixed_flag", 1), ("slab_fixed_length_m", 40.0), ("slab_fixed_width_m", 42.0)):
+        big.set(name, value)
     for name in ("slab_bars_x", "slab_bars_y", "slab_pieces_x", "slab_pieces_y", "footing_concrete_m3",
                  "footing_bottom_pieces", "footing_top_pieces", "rebar_total_kg"):
         assert big.get(name) > base.get(name), name

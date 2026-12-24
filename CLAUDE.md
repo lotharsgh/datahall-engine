@@ -43,11 +43,32 @@ examples:        # worked examples: one per calculation or check, at least
 
 Two optional lists for reinforcing steel (see `rules/structural.yaml`): `bars:` picks a size per area from `catalog/rebar_us.yaml` (making `<name>_dia_m` and `<name>_weight_kg_per_m`), and `bar_list:` declares the bar list's marks, each naming a bar, a shape, and the nodes for its cut length (in m) and count. The loader checks both against the graph.
 
+Three optional lists for the building's layout, in one file only (see `rules/architectural.yaml`, and `rooms.py` for the schema). The architect places every room; another discipline says what its room needs and reads the position, never sets it.
+
+```yaml
+rooms:
+  - name: electrical
+    label: Electrical
+    x: {after: data_hall}    # after a room (or a list, or outside), align with a room, or at a distance
+    y: {after: outside}
+    length: 20 ft            # clear inside, along x (the rack rows); a number, "20 ft" or a formula
+    width: 50 ft             # along y
+    source: "TBD: architect" # height, floor_load (kPa), slab_rating and assumption are optional
+
+walls:                       # only walls that differ from exterior_wall_m and partition_wall_m
+  - {between: [mechanical, storage], thickness: 8 in, source: "TBD: architect"}
+
+room_rules:                  # distances between inside faces
+  - {room: mechanical, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+```
+
+Each room makes `<name>_x_m`, `_y_m`, `_length_m`, `_width_m`, `_height_m`, `_x_end_m`, `_y_end_m` and `_area_m2`, which any formula can use. Place neighbours with `after`, not a fixed distance: the data hall's size follows the racks. These generated formulas need no worked example; `tests/test_rooms.py` covers them.
+
 Rules:
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.
 - **Every input needs a `source`.** If the value is not confirmed yet, write `TBD: <who or what will confirm it>`. Never invent a source.
-- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`, and `grid_gap(a0, da, na, b0, db, nb)` (the smallest distance between two rows of evenly spaced points, such as ties and the bars they pass). A formula can use nodes from any rule file.
+- **Formulas** may use other node names, arithmetic, comparisons, and only these functions: `ceil`, `sqrt`, `min`, `max`, and `grid_gap(a0, da, na, b0, db, nb)` (the smallest distance between two rows of evenly spaced points, such as ties and the bars they pass), and `room_gap(ax, ay, al, aw, bx, by, bl, bw)` (the distance between two rectangles in plan, negative when they overlap). A formula can use nodes from any rule file.
 - **A name is defined once** across all files. The loader rejects duplicates.
 - **Units.** Inside, the engine is SI, and a node's declared `units` must be the internal unit for its quantity: `m`, `m²`, `m³`, `kg`, `kg/m`, `kPa`, `kW`, `m/s²`, `kN`, or a count (`racks`, `bars`, `pieces`, ...). The name's suffix must agree (`_m` is `m`, `_kpa` is `kPa`). Write a value in whatever unit it was given in, with the unit in the value: `value: 20 ft`, `value: 8 in`. The loader converts it with pint. Never change `units:` to `ft`; the loader rejects it.
 - **No hidden conversions in formulas.** A conversion factor is a named constant input (`newtons_per_kilonewton`), never a bare `1000`. The tests run every formula with units attached, and a formula whose units don't fit, or whose number changes once pint does the conversion, fails.
@@ -72,7 +93,7 @@ python graph_engine.py
 
 ## Code changes
 
-- `graph_engine.py` (engine), `rules.py` (loader and schema), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
+- `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
 - Studio controls (which inputs get a slider or a pick-one control, and slider ranges) go in `standards/studio.yaml`, never in `app.py`.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.

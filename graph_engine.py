@@ -28,8 +28,29 @@ def grid_gap(a0, da, na, b0, db, nb):
     return min(gaps) if gaps else math.inf
 
 
+def room_gap(ax, ay, al, aw, bx, by, bl, bw):
+    """Shortest distance between two rectangles in plan, such as two rooms.
+
+    Plain arithmetic, so it works on numbers and on quantities with units alike.
+
+    Args:
+        ax, ay: The first rectangle's near corner.
+        al, aw: Its size along x and along y.
+        bx, by, bl, bw: The same for the other rectangle.
+
+    Returns:
+        The distance between their nearest points; negative when they overlap, by
+        the least distance that would separate them.
+    """
+    dx = max(ax - (bx + bl), bx - (ax + al))
+    dy = max(ay - (by + bw), by - (ay + aw))
+    if dx > 0 and dy > 0:                              # corner to corner
+        return (dx * dx + dy * dy) ** 0.5
+    return max(dx, dy)
+
+
 FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max,   # names formulas may use
-         "grid_gap": grid_gap}
+         "grid_gap": grid_gap, "room_gap": room_gap}
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 
@@ -112,12 +133,16 @@ class Node:
         source: Where the value or rule came from.
         message: For a check, what it means when it fails.
         discipline: Which rule file defined the node.
+        schedule: The report section that lists this node, for nodes a loader made
+            from a list (such as rooms); "" gives it an entry of its own.
+        detail: For a check, a function of the graph saying what failed (which
+            rooms overlap), or None.
         inputs: The dependency values used in the last computation.
     """
 
     def __init__(self, name, formula="", value=None,
                     units="", assumption="", category="", source="", message="",
-                    discipline=""):
+                    discipline="", schedule="", detail=None):
         """Make a node; a node with a formula starts dirty.
 
         Args:
@@ -130,6 +155,8 @@ class Node:
             source: Where it came from.
             message: For a check, the failure message.
             discipline: The rule file that defined it.
+            schedule: The report section that lists it, or "" for its own entry.
+            detail: For a check, a function of the graph saying what failed.
         """
         self.name = name
         self.formula = formula
@@ -142,6 +169,8 @@ class Node:
         self.source = source			# where the rule /number came from
         self.message = message
         self.discipline = discipline		# which rule file defined it
+        self.schedule = schedule
+        self.detail = detail
         self.inputs = {}				# dep name > the value used in the last computation
 
 
@@ -156,6 +185,7 @@ class Graph:
         bars: Catalog picks by name, such as a bar size: the rule loader fills
             it, and rules.set_bar() changes a pick. Empty for a hand-built graph.
         bar_list: Lines of a bar list (bending schedule) the loader read; see rules.py.
+        layout: The rooms the loader read (see rooms.py), or None.
         schedules: Extra report sections, each a function of the graph giving
             (heading, Markdown lines); report() adds them after the checks.
     """
@@ -167,6 +197,7 @@ class Graph:
         self.show = None
         self.bars = {}
         self.bar_list = []
+        self.layout = None
         self.schedules = []
 
     def add(self, name,formula="", value=None, **info):
@@ -177,7 +208,7 @@ class Graph:
             formula: The calculation, or "" for an input.
             value: The value of an input.
             **info: The other Node fields: units, assumption, category, source,
-                message, discipline.
+                message, discipline, schedule, detail.
 
         Raises:
             SyntaxError: If the formula isn't a valid expression.
@@ -355,6 +386,20 @@ class Graph:
         return [n for n in self.nodes.values() if n.category == "check" and not self.get(n.name)]
 
 
+    def failure(self, name):
+        """What a failing check means: its message, plus what failed when the check can say.
+
+        Args:
+            name: A check node's name.
+
+        Returns:
+            Text such as "Rooms overlap: Storage and Kitchen overlap by 6\"".
+        """
+        n = self.nodes[name]
+        detail = n.detail(self) if n.detail else ""
+        return f"{n.message}: {detail}" if detail else n.message
+
+
     def report(self, path, title="Data hall calculation report", changes=None):
         """Write every input and calculation, in dependency order, to a Markdown file.
 
@@ -375,10 +420,11 @@ class Graph:
         from datetime import date
         names = self.order()
 
-        inputs = [self.nodes[n] for n in names if not self.nodes[n].formula]
+        inputs = [self.nodes[n] for n in names if not self.nodes[n].formula and not self.nodes[n].schedule]
         inputs.sort(key=lambda n: (CATEGORY_ORDER.get(n.category, 99), n.name))
 
-        calcs  = [self.nodes[n] for n in names if self.nodes[n].formula and self.nodes[n].category != "check"]
+        calcs  = [self.nodes[n] for n in names if self.nodes[n].formula and self.nodes[n].category != "check"
+                  and not self.nodes[n].schedule]      # a schedule lists its own nodes, below the checks
         checks = [self.nodes[n] for n in names if (self.nodes[n].category=="check")]
 
         lines = [f"# {title}", "",
@@ -423,7 +469,7 @@ class Graph:
         for n in checks:
             ok = self.get(n.name)
             status = "PASS" if ok else "FAIL"
-            msg = "" if ok else n.message
+            msg = "" if ok else self.failure(n.name)
             lines.append(f"| `{n.name}` | `{n.formula}` | {status} | {msg} |")
         lines.append("")
 

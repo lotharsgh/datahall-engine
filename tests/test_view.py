@@ -30,7 +30,8 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 cold_aisle_m=1.2, hot_aisle_m=1.2,
                 end_clearance_m=1.5, side_clearance_m=1.5,
                 clear_height_m=4.2, slab_thickness_m=0.2,
-                hall_length_m=L, hall_width_m=W, slab_length_m=L, slab_width_m=W)
+                hall_length_m=L, hall_width_m=W, slab_length_m=L, slab_width_m=W,
+                data_hall_x_m=0.0, data_hall_y_m=0.0, rooms=[(0.0, 0.0, 0.0, L, W, 4.2)])
 
 
 def test_one_box_per_rack_and_aisle():

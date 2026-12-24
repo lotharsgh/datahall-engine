@@ -29,11 +29,11 @@ def test_dimensions_sit_outside_the_hall():
 
 def test_extension_lines_run_from_the_features_past_the_dimension_line():
     st = DRAWING.dimensions
-    hall_width = next(d for d in layout_dimensions(layout_values(250, 20, 13, 7))
-                      if d["name"] == "hall_width_m")
-    (fx, _, _), (tx, _, _) = hall_width["extensions"][0]
+    slab_width = next(d for d in layout_dimensions(layout_values(250, 20, 13, 7))
+                      if d["name"] == "slab_width_m")
+    (fx, _, _), (tx, _, _) = slab_width["extensions"][0]
     assert fx == pytest.approx(-st.extension_gap_m)              # starts just off the wall
-    assert tx == pytest.approx(-2 * st.offset_m - st.extension_overshoot_m)   # outer tier, plus a bit
+    assert tx == pytest.approx(-3 * st.offset_m - st.extension_overshoot_m)   # outer tier, plus a bit
 
 
 def test_scene_shows_values_and_keeps_node_names_for_hover():
@@ -60,7 +60,7 @@ def test_shared_boundary_keeps_the_longer_line():
     exts = all_extensions(layout_dimensions(layout_values(250, 20, 13, 7)))
     wall = next(b for a, b in exts if a[1] == 0 and a[0] < 0)   # from the y = 0 wall, outward
     st = DRAWING.dimensions
-    assert wall[0] == pytest.approx(-2 * st.offset_m - st.extension_overshoot_m)   # reaches the outer tier
+    assert wall[0] == pytest.approx(-3 * st.offset_m - st.extension_overshoot_m)   # reaches the outer tier
 
 
 def test_short_extensions_are_left_out():

@@ -10,6 +10,12 @@ inputs:
   - {name: end_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: clear_height_m, value: 4.2, units: m, category: criterion, assumption: finished floor to ceiling, source: "TBD: architect"}
+  - {name: exterior_wall_m, value: 4 in, units: m, category: criterion, assumption: "default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab", source: "TBD: architect"}
+  - {name: partition_wall_m, value: 6 in, units: m, category: criterion, assumption: "default wall between rooms, finished face to finished face", source: "TBD: architect"}
+  - {name: layout_tolerance_m, value: 1 mm, units: m, category: constant, assumption: rounding allowed when rooms and walls are compared, source: project choice}
+  - {name: slab_fixed_flag, value: 0, category: criterion, assumption: "0 = the slab grows and shrinks to fit the rooms; 1 = the slab is slab_fixed_length_m x slab_fixed_width_m", source: "TBD: architect"}
+  - {name: slab_fixed_length_m, value: 110 ft, units: m, category: criterion, assumption: used only when slab_fixed_flag = 1, source: "TBD: architect"}
+  - {name: slab_fixed_width_m, value: 120 ft, units: m, category: criterion, assumption: used only when slab_fixed_flag = 1, source: "TBD: architect"}
 
 calculations:
   - name: racks
@@ -35,19 +41,66 @@ calculations:
     units: m
 
   - name: slab_length_m
-    formula: hall_length_m
+    formula: slab_fixed_flag * slab_fixed_length_m + (1 - slab_fixed_flag) * rooms_length_m
     units: m
-    assumption: slab edge to slab edge along the rows; the same as the hall until walls and other rooms are added
+    assumption: final concrete size along the rows; what the rooms and exterior walls need, unless the slab is fixed
 
   - name: slab_width_m
-    formula: hall_width_m
+    formula: slab_fixed_flag * slab_fixed_width_m + (1 - slab_fixed_flag) * rooms_width_m
     units: m
-    assumption: slab edge to slab edge across the rows; the same as the hall until walls and other rooms are added
+    assumption: final concrete size across the rows; what the rooms and exterior walls need, unless the slab is fixed
 
   - name: hall_area_m2
     formula: hall_length_m * hall_width_m
     units: m²
-    
+
+checks:
+  - name: slab_fixed_flag_ok
+    rule: slab_fixed_flag == 0 or slab_fixed_flag == 1
+    message: slab_fixed_flag must be 0 (the slab fits the rooms) or 1 (the slab is fixed)
+
+  - name: slab_fits_rooms_ok
+    rule: rooms_length_m <= slab_length_m + layout_tolerance_m and rooms_width_m <= slab_width_m + layout_tolerance_m
+    message: The rooms and their exterior walls don't fit on the fixed slab
+
+# Where every room goes. Each discipline says what its rooms need; the architect places them
+# and owns the near and away rules. Placeholder layout: it shows the engine, not a design.
+# Sizes are clear inside. x runs along the rack rows, y across them, from the slab's corner.
+# x and y take one of: after (a room, a list of rooms, or outside = the exterior wall),
+# align (the same start as a room), or at (a distance from the corner).
+rooms:
+  - {name: data_hall, label: Data hall, x: {after: outside}, y: {after: outside}, length: hall_length_m, width: hall_width_m,
+     source: racks and clearances, assumption: sized by the rack layout}
+  - {name: electrical, label: Electrical, x: {after: data_hall}, y: {after: outside}, length: 20 ft, width: 50 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: ups_battery, label: UPS / battery, x: {align: electrical}, y: {after: electrical}, length: 20 ft, width: 30 ft, floor_load: 240 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: hall_entry, label: Hall entry, x: {align: electrical}, y: {after: ups_battery}, length: 20 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: telecom, label: Telecom, x: {align: electrical}, y: {after: hall_entry}, length: 20 ft, width: 22 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: high_bay, label: High bay, x: {align: corridor}, y: {after: outside}, length: mechanical_x_end_m - high_bay_x_m, width: 28 ft, height: 20 ft,
+     floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder; runs from the corridor to the front wall. Truck wheel loads are concentrated and need their own check"}
+  - {name: corridor, label: Corridor, x: {after: [electrical, ups_battery, hall_entry, telecom]}, y: {after: high_bay}, length: 10 ft,
+     width: "max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: placeholder; runs to the far end of the building}
+  - {name: mechanical, label: Mechanical, x: {after: corridor}, y: {after: high_bay}, length: 20 ft, width: 20 ft, source: "TBD: architect", assumption: placeholder size; includes the fire riser}
+  - {name: storage, label: Storage, x: {align: mechanical}, y: {after: mechanical}, length: 20 ft, width: 8 ft, floor_load: 125 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: janitor, label: Janitor, x: {align: mechanical}, y: {after: storage}, length: 20 ft, width: 4 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: restrooms, label: Restrooms, x: {align: mechanical}, y: {after: janitor}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: kitchen, label: Kitchen, x: {align: mechanical}, y: {after: restrooms}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_1, label: Office 1, x: {align: mechanical}, y: {after: kitchen}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_2, label: Office 2, x: {align: mechanical}, y: {after: office_1}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: control, label: Control room, x: {align: mechanical}, y: {after: office_2}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: lobby, label: Lobby, x: {align: mechanical}, y: {after: control}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+
+walls:                          # only walls that differ from the exterior and partition defaults
+  - {between: [mechanical, storage], thickness: 8 in, source: "TBD: architect", assumption: placeholder; heavier wall against pump noise}
+
+room_rules:                     # distances between inside faces, so the wall counts
+  - {room: electrical, near: data_hall, distance: 1 ft, reason: short feeders, source: "TBD: architect with electrical engineer"}
+  - {room: storage, near: corridor, distance: 1 ft, reason: pallets reach the corridor, source: "TBD: architect"}
+  - {room: mechanical, away_from: data_hall, distance: 8 ft, reason: pump vibration and leaks, source: "TBD: architect with mechanical engineer"}
+  - {room: restrooms, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: kitchen, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: janitor, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: office_1, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
+  - {room: office_2, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
 
 examples:
   - node: racks
@@ -91,14 +144,39 @@ examples:
     note: one pair has no hot aisle; 3.6 + 0 + 3.0 = 6.6 m
 
   - node: slab_length_m
-    given: {hall_length_m: 15.0}
-    expect: 15.0
-    note: one room and no walls yet, so the slab is as long as the hall
+    given: {slab_fixed_flag: 0, slab_fixed_length_m: 33.5, rooms_length_m: 30.9}
+    expect: 30.9
+    note: not fixed, so the slab is what the rooms need
+
+  - node: slab_length_m
+    given: {slab_fixed_flag: 1, slab_fixed_length_m: 33.5, rooms_length_m: 30.9}
+    expect: 33.5
+    note: fixed, so the rooms don't change it
 
   - node: slab_width_m
-    given: {hall_width_m: 35.4}
-    expect: 35.4
-    note: one room and no walls yet, so the slab is as wide as the hall
+    given: {slab_fixed_flag: 0, slab_fixed_width_m: 36.6, rooms_width_m: 35.6}
+    expect: 35.6
+    note: not fixed, so the slab is what the rooms need
+
+  - node: slab_width_m
+    given: {slab_fixed_flag: 1, slab_fixed_width_m: 36.6, rooms_width_m: 35.6}
+    expect: 36.6
+    note: fixed, so the rooms don't change it
+
+  - node: slab_fixed_flag_ok
+    given: {slab_fixed_flag: 2}
+    expect: false
+    note: only 0 and 1 mean anything
+
+  - node: slab_fits_rooms_ok
+    given: {rooms_length_m: 30.9, slab_length_m: 30.9, rooms_width_m: 35.6, slab_width_m: 35.6, layout_tolerance_m: 0.001}
+    expect: true
+    note: exactly as big as the rooms need
+
+  - node: slab_fits_rooms_ok
+    given: {rooms_length_m: 34.0, slab_length_m: 33.5, rooms_width_m: 35.6, slab_width_m: 36.6, layout_tolerance_m: 0.001}
+    expect: false
+    note: 34.0 m of rooms on a 33.5 m slab; the width fits, the length doesn't
 
   - node: hall_area_m2
     given: {hall_length_m: 15.0, hall_width_m: 35.4}

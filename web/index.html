@@ -103,7 +103,7 @@ sun.position.set(-30, -40, 60);           // from one corner, so box faces shade
 world.add(sun);
 
 // ---------------------------------------------------------------- two cameras: 3D and plan
-const { length_m: L, width_m: W, height_m: H } = data.hall;
+const { length_m: L, width_m: W, height_m: H } = data.building;
 const centre = new THREE.Vector3(L / 2, W / 2, 0);
 
 // 3D: perspective, z-up (our boxes are z-up; three.js defaults to y-up).
@@ -131,8 +131,8 @@ orthoControls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THR
 orthoControls.enabled = false;
 
 function fitPlan() {
-  // Show the hall plus the dimensions outside it, whatever the window's shape.
-  const margin = 2 * data.dimension_style.offset_m + 1.5;     // two tiers of dimensions
+  // Show the building plus the dimensions outside it, whatever the window's shape.
+  const margin = 3 * data.dimension_style.offset_m + 1.5;     // three tiers of dimensions
   const aspect = innerWidth / innerHeight;
   const half = Math.max((L + 2 * margin) / 2, (W + 2 * margin) / 2 / aspect);
   Object.assign(ortho, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
@@ -259,9 +259,48 @@ function makeLayer(layer) {
   return group;
 }
 
+const roomNames = [];                              // materials of the room names, for the theme's text colour
+
+function nameSize(textAspect, dx, dy) {
+  // A room name's width and height in metres on a dx x dy room: it runs along the longer
+  // side, as big as fits, but no taller than 1.2 m. turned: it runs along x, not y.
+  const turned = dx > dy, long = Math.max(dx, dy), short = Math.min(dx, dy);
+  const h = Math.min(1.2 * 2, 0.8 * short, 0.85 * long / textAspect);    // two lines of text
+  return { w: h * textAspect, h, turned };
+}
+
+function makeRoomNames(rooms) {
+  // Each room's name and size, flat on top of the room, so it reads the same in 3D and in
+  // plan. The text is painted white on a canvas and tinted by the material.
+  const group = new THREE.Group();
+  for (const { label, size, box: [x, y, z, dx, dy, dz] } of rooms) {
+    const canvas = document.createElement("canvas"), c = canvas.getContext("2d");
+    const fonts = ["600 56px system-ui, sans-serif", "40px system-ui, sans-serif"];
+    const widths = [label, size].map((t, i) => { c.font = fonts[i]; return c.measureText(t).width; });
+    canvas.width = Math.ceil(Math.max(...widths)) + 16;
+    canvas.height = 128;
+    c.fillStyle = "#ffffff"; c.textAlign = "center"; c.textBaseline = "middle";
+    [label, size].forEach((t, i) => { c.font = fonts[i]; c.fillText(t, canvas.width / 2, i ? 96 : 38); });
+    const { w, h, turned } = nameSize(canvas.width / canvas.height, dx, dy);
+    if (!(w > 0 && h > 0)) continue;                 // a room with no size has a failing check, not a name
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    const material = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+    mesh.position.set(x + dx / 2, y + dy / 2, z + dz + 0.02);
+    mesh.rotation.z = turned ? Math.PI : Math.PI / 2;  // in plan, screen-right is +y and screen-up is -x
+    mesh.renderOrder = 2;                            // over the see-through rooms and shell
+    roomNames.push(material);
+    group.add(mesh);
+  }
+  return group;
+}
+
 const groups = {}, boxes = {};                     // layer name -> its group and checkbox
 for (const layer of data.layers) {
   const group = makeLayer(layer);
+  if (layer.name === "rooms") group.add(makeRoomNames(data.rooms));    // the names switch with their layer
   world.add(group);
   groups[layer.name] = group;
 }
@@ -351,7 +390,7 @@ function showPanel() {
 showPanel();
 
 // ---------------------------------------------------------------- dimensions
-// Python placed each dimension outside the hall, drafting style: the dimension line
+// Python placed each dimension outside the building, drafting style: the dimension line
 // (its length equals the node's value), two extension lines from the measured features,
 // and the text. Here: draw them, with a 45-degree slash at each end as on architectural
 // drawings. The text is ordinary HTML laid over the picture; placeLabels() below turns
@@ -361,13 +400,13 @@ const dimGroup = new THREE.Group();
 const dimLabels = [];
 const slash = 0.2;                                 // half-length of the end slashes, metres
 const pts = [];
-const hallCentre = new THREE.Vector3(L / 2, W / 2, 0);
+const buildingCentre = new THREE.Vector3(L / 2, W / 2, 0);
 for (const dim of data.dimensions) {
   const a = new THREE.Vector3(...dim.start), b = new THREE.Vector3(...dim.end);
   const along = b.clone().sub(a).normalize();
   let out = new THREE.Vector3(-along.y, along.x, 0);                  // perpendicular, in plan
   const mid = a.clone().add(b).multiplyScalar(0.5);
-  if (out.dot(mid.clone().sub(hallCentre)) < 0) out.negate();        // point away from the hall
+  if (out.dot(mid.clone().sub(buildingCentre)) < 0) out.negate();    // point away from the building
   const tick = along.clone().add(out).multiplyScalar(slash * Math.SQRT1_2);
 
   pts.push(...dim.start, ...dim.end);                                 // dimension line
@@ -412,7 +451,7 @@ let labelsFailed = false, measureLabels = true;    // dimension text state, used
 const STORE = "datahall-viewer";                   // browser storage key for the saved view
 let viewReady = false;                             // don't save the defaults over what is stored
 if (wire) {
-  const band = 2 * style.offset_m + wire.grid.clear_m;               // outer dimension tier, plus a margin
+  const band = 3 * style.offset_m + wire.grid.clear_m;               // outer dimension tier, plus a margin
   const e = wire.grid.extent_m;
   const segs = gridSegments([-e, -e, L + e, W + e], [-band, -band, L + band, W + band], wire.grid.spacing_m);
   const geom = new THREE.BufferGeometry();
@@ -465,6 +504,7 @@ function applyTheme(next) {
   }
   dimMaterial.color.set(w ? wire.dimension_color : style.color);
   for (const d of dimLabels) d.div.style.color = w ? wire.dimension_color : style.color;
+  for (const m of roomNames) m.color.set(w ? wire.text : style.color);
   if (grid) grid.visible = w;
   measureLabels = true;                                              // the tags change the text's size
   if (w && !composer) makeComposer();

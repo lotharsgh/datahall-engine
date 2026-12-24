@@ -60,8 +60,15 @@ layers:
     group: White space
     color: "#E24B4A"
     thickness_m: 0.02
+  rooms:                        # each room's clear inside space, named on top; the gaps between are the walls
+    label: Rooms
+    group: Architectural
+    color: "#7A8FA6"
+    opacity: 0.12
+    outline: {color: "#4A6076", width: 2}
+    check: rooms_apart_ok
   shell:
-    label: Hall shell
+    label: Building
     group: Architectural
     color: "#D3D1C7"
     opacity: 0.3
@@ -70,7 +77,7 @@ layers:
 dimensions:                     # dimension lines and their labels
   color: "#2C2C2A"
   text_px: 12
-  offset_m: 1.0                 # tiers outside the hall: details at 1 x offset, overall at 2 x
+  offset_m: 1.0                 # tiers outside the slab: details at 1 x offset, the hall at 2 x, the slab at 3 x
   extension_gap_m: 0.15         # small gap so extension lines don't touch the object
   extension_overshoot_m: 0.25   # extension lines run a little past the dimension line
   min_extension_m: 0.3          # shorter ones are stubs: left out
@@ -97,7 +104,7 @@ wireframe:                      # dark, glowing edges, ground grid: same design,
   text: "#B9F5CC"
   panel: "#0A1A10"
   edges: "#46E07F"
-  accent: "#FFB020"             # amber: the hall outline (Data Hall 3)
+  accent: "#FFB020"             # amber: the building outline (Data Hall 3)
   fill_opacity: 0.12            # faces barely there; floor markings keep their colour
   dimension_color: "#CFEFD9"
   label_background: "#06160D"
