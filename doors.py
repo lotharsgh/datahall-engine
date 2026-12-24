@@ -246,10 +246,32 @@ def is_double(g, key):
     return g.get(f"{key}_width_m") > g.get(DOUBLE)
 
 
+def door_problem(g, key):
+    """Why one door can't be built, in words; "" when it can.
+
+    Args:
+        g: The design graph, with doors.
+        key: The door's node prefix, such as "door_corridor_mechanical".
+    """
+    tol, name = g.get(TOLERANCE), g.access.door_label(key)
+    a, b = (g.access.label(p) for p in g.access.doors[key].between)
+    if g.get(f"{key}_gap_m") > tol or g.get(f"{key}_wall_m") <= tol:
+        return f"{a} and {b} don't share a wall"
+    if g.get(f"{key}_spare_m") < -tol:
+        return f"{name} doesn't fit: the wall they share is {g.shown(g.get(f'{key}_wall_m'), 'm')} long, or a room is too low"
+    return ""
+
+
 def door_boxes(g):
-    """Every door leaf as a box filling its wall (x0, y0, z0, dx, dy, dz): two side by side for a double door."""
+    """Every door leaf as a box filling its wall (x0, y0, z0, dx, dy, dz): two side by side for a double door.
+
+    A door between rooms that don't share a wall has no wall to be drawn in, so it is
+    left out; the doors_join_ok check names it.
+    """
     boxes = []
     for key, d in (g.access.doors if g.access else {}).items():
+        if g.get(f"{key}_gap_m") > g.get(TOLERANCE):
+            continue
         a, b = d.between
         room, other = (b, a) if a in SIDES else (a, b)
         deep, w, h = g.get(g.layout.wall(room, other)), g.get(f"{key}_width_m"), g.get(f"{key}_height_m")

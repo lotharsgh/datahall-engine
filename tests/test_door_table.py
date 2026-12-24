@@ -1,0 +1,313 @@
+"""The studio's door table: rows in, doors out, and nothing typed is ever run as code."""
+import re
+
+import pytest
+import yaml
+
+import graph_engine
+from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, doors_yaml, entry_problem, measurement, neighbours,
+                        new_row, places, rows_from_doors)
+from doors import door_problem
+from rules import RuleFile, load_rules
+from sample_design import sample_graph
+from units import to_internal
+
+
+@pytest.fixture(scope="module")
+def access():
+    return sample_graph().access
+
+
+def blank_row(**cells):
+    """A row with every untouched cell None."""
+    return dict.fromkeys(COLUMNS) | cells
+
+
+def find(rows, a, b):
+    return next(r for r in rows if (r["From"], r["To"]) == (a, b))
+
+
+# ---------------------------------------------------------------- lengths
+
+@pytest.mark.parametrize("typed, inches", [
+    ("3 ft", 36), ("3ft", 36), ("90 in", 90), ('90"', 90), ("7'-6\"", 90), ("7' 6\"", 90), ("7'6\"", 90), ("7'", 84),
+    ("7 ft 6 in", 90), ("7'-6 1/2\"", 90.5), ("1/2 in", 0.5), ("7 1/2 in", 7.5), ("  3 ft ", 36), ("7\u2019-6\u201d", 90)])
+def test_lengths_as_people_write_them(typed, inches):
+    assert to_internal(measurement(typed), "m") == pytest.approx(inches * 0.0254, rel=1e-5)
+
+
+def test_metric_lengths():
+    assert [to_internal(measurement(t), "m") for t in ("0.9 m", "90 cm", "900 mm")] == pytest.approx([0.9] * 3)
+
+
+@pytest.mark.parametrize("typed", [
+    "3", "", "wide", "-3 ft", "3 kg", "1/0 in", "3 ft + 1 ft", "9**9**9 m", "corridor_width_m",
+    "__import__('os').system('x')", "().__class__", "[x for x in ()]", "3 ft; import os"])
+def test_anything_else_is_refused(typed):
+    with pytest.raises(ValueError, match="can't read"):
+        measurement(typed)
+
+
+@pytest.mark.parametrize("typed", [
+    "3 ft", "3ft", "90 in", '90"', "7'-6\"", "7' 6\"", "7'6\"", "7'", "7 ft 6 in", "7'-6 1/2\"", "1/2 in", "7 1/2 in", "0.9 m", "90 cm",
+    "7\u2019-6\u201d", "3", "wide", "-3 ft", "3 kg", "3 ft + 1 ft", "9**9**9 m", "corridor_width_m", "().__class__", "7'-", "3 ft in"])
+def test_the_cells_pattern_agrees_with_the_reader(typed):
+    try:
+        measurement(typed)
+        readable = True
+    except ValueError:
+        readable = False
+    assert bool(re.search(LENGTH, typed)) == readable
+    assert re.search(LENGTH, "")                                                        # an empty cell is allowed
+
+
+# ---------------------------------------------------------------- what fits, before it is entered
+
+def test_the_to_list_holds_only_rooms_that_touch():
+    g = sample_graph()
+    near = neighbours(g)
+    assert "Control room" not in near["Mechanical"]
+    assert set(near["Mechanical"]) == {"High bay", "Corridor", "Storage", "Outside (x1 side)"}
+    assert set(near["Kitchen"]) == {"Restrooms", "Office 1", "Corridor", "Outside (x1 side)"}
+    assert all(near[b][a] == size for a, others in near.items() for b, size in others.items())      # the same both ways
+
+
+def test_the_biggest_door_offered_really_fits(access):
+    walls = {frozenset((a, b)): size for a, others in neighbours(sample_graph()).items() for b, size in others.items()}
+    rows = [new_row({"From": a, "To": b, "Width": f"{wide:.4f} m", "Height": f"{tall:.4f} m", "Name": f"biggest_{i}"})
+            for i, ((a, b), (wide, tall)) in enumerate(walls.items())]                  # each wall once
+    g = sample_graph(doors_from_rows([*rows_from_doors(access), *rows], access)[0])      # all of them in one design
+    assert len(rows) > 20
+    assert [r for r in rows if door_problem(g, f"door_{r['Name']}")] == []
+
+
+def test_neighbours_follow_the_rooms():
+    g = sample_graph()
+    g.set("kitchen_width_m", 5)
+    assert neighbours(g)["Kitchen"]["Corridor"][0] == pytest.approx(5)
+
+
+def test_a_length_is_checked_as_it_is_typed():
+    shown = lambda m: f"{m:g} m"
+    assert entry_problem("", 2.4, shown) == entry_problem("  ", 2.4, shown) == entry_problem("2.4 m", 2.4, shown) == ""
+    assert entry_problem("2.5 m", 2.4, shown) == "at most 2.4 m fits here"
+    assert "can't read" in entry_problem("wide", 2.4, shown)
+
+
+# ---------------------------------------------------------------- rows and doors
+
+def test_an_untouched_table_gives_the_same_doors(access):
+    doors, waiting = doors_from_rows(rows_from_doors(access), access)
+    assert waiting == [] and doors == list(access.doors.values())
+
+
+def test_every_place_has_one_name(access):
+    known = places(access.layout)
+    assert len(known) == len(access.layout.rooms) + 4 and known["Outside (x1 side)"] == "outside_x1"
+
+
+def test_rooms_with_the_same_label_stay_apart(access):
+    twins = access.layout.rooms
+    a, b = list(twins)[:2]
+    old = twins[b]
+    twins[b] = old.model_copy(update={"label": twins[a].label})
+    try:
+        assert {f"{twins[a].label} ({a})", f"{twins[a].label} ({b})"} <= set(places(access.layout))
+    finally:
+        twins[b] = old
+
+
+def test_moving_widening_adding_and_deleting_doors(access):
+    rows = rows_from_doors(access)
+    find(rows, "Corridor", "Mechanical").update({"From wall's near end": "2 ft", "Width": "7'"})
+    rows.remove(find(rows, "Corridor", "Janitor"))
+    rows.append(blank_row(From="Kitchen", To="Outside (x1 side)", Width="3 ft", Height="7 ft"))
+    doors, _ = doors_from_rows(rows, access)
+    g = sample_graph(doors)
+    assert g.get("door_corridor_mechanical_offset_m") == pytest.approx(2 * 0.3048)
+    assert g.get("door_corridor_mechanical_width_m") == pytest.approx(7 * 0.3048)
+    assert "door_corridor_janitor" not in g.access.doors
+    added = g.access.doors["door_kitchen_outside_x1"]
+    assert added.egress and not added.one_way and "not confirmed" in added.source      # an untouched box keeps its default
+    assert [n.name for n in g.violations()] == ["rooms_way_out_ok"]                     # the janitor is now shut in
+    assert "Janitor" in g.failure("rooms_way_out_ok")
+
+
+def test_a_row_missing_a_cell_waits(access):
+    rows = rows_from_doors(access) + [blank_row(From="Kitchen"), blank_row()]
+    doors, waiting = doors_from_rows(rows, access)
+    assert waiting == [len(rows) - 1] and len(doors) == len(access.doors)
+    rows[-2]["Width"] = float("nan")                                                    # how pandas writes an empty cell
+    assert doors_from_rows(rows, access)[1] == [len(rows) - 1]
+
+
+def test_only_a_formula_from_the_rule_file_is_kept(access):
+    rows = rows_from_doors(access)
+    formula = find(rows, "Data hall", "Outside (x0 side)")["From wall's near end"]
+    assert "door_data_hall_outside_x0_wall_m" in formula
+    assert doors_from_rows(rows, access)[0] == list(access.doors.values())
+    rows[1]["Width"] = formula + " + 1"
+    with pytest.raises(ValueError, match="row 2: can't read"):
+        doors_from_rows(rows, access)
+
+
+@pytest.mark.parametrize("cells, why", [
+    ({"To": "Nowhere"}, "'Nowhere' is not a room"), ({"Name": "Side Door"}, "name: "), ({"Height": "tall"}, "can't read 'tall'")])
+def test_a_bad_row_is_named(access, cells, why):
+    rows = rows_from_doors(access)
+    rows[2].update(cells)
+    with pytest.raises(ValueError, match=f"door table, row 3: .*{why}"):
+        doors_from_rows(rows, access)
+
+
+def test_the_table_has_a_limit(access):
+    with pytest.raises(ValueError, match="at most"):
+        doors_from_rows([blank_row()] * (MOST_DOORS + 1), access)
+
+
+def test_deleting_a_door_a_route_needs_says_so(access):
+    rows = rows_from_doors(access)
+    rows.remove(find(rows, "Corridor", "Hall entry"))
+    with pytest.raises(ValueError, match="route 'racks': a door from corridor to hall_entry isn't in the doors list"):
+        sample_graph(doors_from_rows(rows, access)[0])
+
+
+def test_the_download_is_a_doors_list_the_loader_reads(access):
+    rows = rows_from_doors(access)
+    rows[1]["Assumption"] = 'a "quoted": note, with | and # in it'
+    doors, _ = doors_from_rows(rows, access)
+    text = doors_yaml(doors)
+    assert RuleFile(discipline="x", **yaml.safe_load(text)).doors == doors
+    assert text.count("\n  - {") == len(doors)                                          # one line each, like the rule file
+
+
+def test_the_engine_takes_doors_in_place_of_the_rule_files():
+    own = graph_engine.build_graph()
+    fewer = list(own.access.doors.values())
+    assert len(load_rules(doors=fewer).access.doors) == len(graph_engine.build_graph(fewer).access.doors) == len(fewer)
+
+
+def test_a_scenario_report_shows_added_and_deleted_inputs(tmp_path):
+    g = sample_graph()
+    g.report(str(tmp_path / "r.md"), changes=[("door_new_width_m", None, 0.9144, "m"), ("door_old_width_m", 0.9144, None, "m")])
+    text = (tmp_path / "r.md").read_text(encoding="utf-8")
+    assert "| `door_new_width_m` | none | 3'-0\"" in text and "(0.914 m) | none |" in text
+
+
+def test_the_add_form_makes_a_whole_row(access):
+    row = new_row({"From": "Kitchen", "To": "Outside (x1 side)", "Width": " 3 ft ", "Height": "7 ft", "One way": True})
+    assert list(row) == COLUMNS and row["One way"] is True and row["Way out"] is True and row["Name"] == ""
+    doors, waiting = doors_from_rows(rows_from_doors(access) + [row], access)
+    assert waiting == [] and doors[-1].between == ("kitchen", "outside_x1")
+
+
+def test_the_add_form_asks_for_what_is_missing():
+    with pytest.raises(ValueError, match="Fill in To, Height first"):
+        new_row({"From": "Kitchen", "To": None, "Width": "3 ft", "Height": " "})
+
+
+# ---------------------------------------------------------------- the studio page itself (needs streamlit)
+
+def run_page(monkeypatch, edit=None, schedule=True, adding=False):
+    """Run app.py without a browser, open Schedules > Doors and, with `adding`, its Add fields.
+
+    `edit` changes the door table's rows as a person would.
+    """
+    pytest.importorskip("streamlit.testing.v1")
+    import pandas as pd
+    import streamlit as st
+    from pathlib import Path
+    from streamlit.testing.v1 import AppTest
+
+    if edit:
+        def edited(table, **_):
+            """The table after the edit."""
+            rows = table.to_dict("records")
+            edit(rows)
+            return pd.DataFrame(rows, columns=COLUMNS)
+        monkeypatch.setattr(st, "data_editor", edited)
+    page = AppTest.from_file(str(Path(graph_engine.__file__).parent / "app.py"), default_timeout=120).run()
+    for key in ["schedule:Doors"] * schedule + ["add_door"] * adding:
+        page.button(key=key).click().run()
+    assert not page.exception, page.exception
+    return page
+
+
+def test_the_studio_page_runs(monkeypatch):
+    page = run_page(monkeypatch, schedule=False)
+    assert not [b for b in page.button if b.key == "add_door"]                          # the schedule is closed at the start
+    assert not page.error and len(page.metric) == 6
+
+
+def test_the_studio_page_survives_a_bad_row(monkeypatch):
+    page = run_page(monkeypatch, lambda rows: rows[0].update(Width="wide"))
+    assert "row 1: can't read 'wide'" in page.error[0].value and len(page.metric) == 6
+
+
+def test_the_studio_page_takes_an_edited_door(monkeypatch):
+    page = run_page(monkeypatch, lambda rows: rows[0].update(Width="11 ft"))
+    assert not page.error and len(page.metric) == 6
+
+
+def fill(page, start=None, end=None, **typed):
+    """Fill in the Add fields as a person would, one at a time."""
+    if start:
+        page.selectbox(key="add_from:1").set_value(start).run()
+    if end:
+        page.selectbox(key=f"add_to:1:{start}").set_value(end).run()
+    for name, value in typed.items():
+        page.text_input(key=f"add_{name}:1").set_value(value).run()
+    assert not page.exception, page.exception
+    return page
+
+
+def press_add(page):
+    """Press the Save door button."""
+    page.button(key="add_save:1").click().run()
+    assert not page.exception, page.exception
+    return page
+
+
+def test_choosing_from_narrows_to(monkeypatch):
+    page = fill(run_page(monkeypatch, adding=True), "Mechanical")
+    assert set(page.selectbox(key="add_to:1:Mechanical").options) == {"High bay", "Corridor", "Storage", "Outside (x1 side)"}
+
+
+def test_a_width_that_does_not_fit_is_refused_at_the_field(monkeypatch):
+    page = fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="9 ft")
+    assert any("at most 8'-0\" fits here" in c.value for c in page.caption)
+    page = press_add(fill(page, height="7 ft"))
+    assert "Not added." in page.error[0].value and not page.session_state["door_rows"]
+
+
+def test_adding_a_door(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
+    assert not page.error
+    assert page.session_state["door_rows"][-1]["From"] == "Kitchen"
+
+
+def test_empty_fields_add_nothing_and_say_why(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), width="3 ft"))
+    assert "Not added. Fill in From, To, Height first." in page.error[0].value
+    assert not page.session_state["door_rows"]
+
+
+def test_a_second_door_between_the_same_rooms_is_not_added_without_a_name(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Corridor", "Mechanical", width="3 ft", height="7 ft"))
+    assert "give one a name" in page.error[0].value and not page.session_state["door_rows"]
+
+
+def test_the_add_fields_stay_hidden_until_asked_for(monkeypatch):
+    page = run_page(monkeypatch)
+    assert not [b for b in page.selectbox if (b.key or "").startswith("add_from")]
+    page.button(key="add_door").click().run()
+    assert [b for b in page.selectbox if (b.key or "").startswith("add_from")]
+    page.button(key="add_cancel:1").click().run()
+    assert not [b for b in page.selectbox if (b.key or "").startswith("add_from")]
+
+
+def test_closing_the_schedule_keeps_the_doors(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
+    page.button(key="schedule:Doors").click().run()
+    assert not page.exception and not [b for b in page.button if b.key == "add_door"]
+    assert page.session_state["door_rows"][-1]["From"] == "Kitchen"

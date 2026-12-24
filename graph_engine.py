@@ -467,7 +467,8 @@ class Graph:
             path: The Markdown file to write.
             title: The report's heading.
             changes: For a scenario, (name, baseline, new, units) for each input
-                that differs from the baseline; [] for a scenario with no
+                that differs from the baseline, with None where the input doesn't
+                exist (such as an added door's width); [] for a scenario with no
                 changes; None for the baseline report (no changes section).
 
         Raises:
@@ -491,7 +492,8 @@ class Graph:
                       "| Input | Baseline | This scenario |",
                       "| --- | --- | --- |"]
             for name, old, new, units in changes:
-                lines.append(f"| `{name}` | {self.text(old, units)} | {self.text(new, units)} |")
+                was, now = ("none" if v is None else self.text(v, units) for v in (old, new))
+                lines.append(f"| `{name}` | {was} | {now} |")
             lines.append("")
         elif changes is not None:
             lines += ["## Changes from baseline", "", "None: this is the baseline design.", ""]
@@ -539,8 +541,11 @@ class Graph:
         print(f"wrote {path}")
 
 
-def build_graph():
+def build_graph(doors=None):
     """The data hall design, loaded from the rule files in rules/, shown per settings.yaml.
+
+    Args:
+        doors: Doors to use in place of the rule file's (see rules.load_rules), or None.
 
     Returns:
         A Graph with every rule file's nodes, its `show` set from the display settings.
@@ -550,7 +555,7 @@ def build_graph():
             files define the same name.
     """
     from rules import load_rules        # imported here: rules.py imports Graph from this file
-    return load_rules()
+    return load_rules(doors=doors)
 
 
 

@@ -165,13 +165,27 @@ def set_bar(g, name, size, catalog=None):
     g.bars[name]["size"] = size
 
 
-def load_rules(folder=RULES_DIR):
-    """Build the design graph from the rule files."""
+def load_rules(folder=RULES_DIR, doors=None):
+    """Build the design graph from the rule files.
+
+    Args:
+        folder: The folder of rule files.
+        doors: A list of doors.Door to use in place of the rule file's `doors:` list,
+            such as the studio's edited table; None for the rule file's own.
+
+    Returns:
+        The Graph.
+
+    Raises:
+        ValueError: If a rule file is invalid, or the lists don't fit each other.
+    """
     g = Graph()
     catalog = load_rebar_catalog()
     defined = {}                                     # node name -> file that defined it
     files = load_rule_files(folder)
     for path, rf in files:
+        if doors is not None and rf.rooms:
+            rf = rf.model_copy(update={"doors": doors})
         inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         try:

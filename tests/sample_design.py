@@ -11,8 +11,11 @@ LAYOUT = Path(__file__).parent / "data" / "sample_layout.yaml"
 LISTS = ("rooms", "walls", "room_rules", "doors", "exits", "routes")
 
 
-def sample_graph():
+def sample_graph(doors=None):
     """Build the design with the layout from tests/data/ in place of the architect's.
+
+    Args:
+        doors: Doors to use in place of the frozen ones, as rules.load_rules() takes them.
 
     Returns:
         A Graph from the real rule files, whose rooms, walls, location rules, doors,
@@ -28,4 +31,4 @@ def sample_graph():
             if data["discipline"] == "architectural":
                 data |= layout
             path.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        return load_rules(folder)
+        return load_rules(folder, doors)

@@ -1,7 +1,7 @@
 """Doors, ways out and delivery routes, on a small layout worked out by hand."""
 import pytest
 
-from doors import access_section, door_boxes, is_double
+from doors import access_section, door_boxes, door_problem, is_double
 from graph_engine import shared_wall, turn_spare, wall_axis
 from rules import load_rules
 from sample_design import sample_graph
@@ -101,6 +101,19 @@ def test_a_door_between_rooms_that_do_not_touch_fails(tmp_path):
     assert "Room B to outside (x0 side)" in failed(g)["doors_join_ok"]
     g = build(tmp_path, IN + AB + AC + door("b", "c"))                        # corner to corner
     assert "Room B to Room C" in failed(g)["doors_fit_ok"]
+
+
+def test_door_problem_says_why_one_door_cannot_be_built(tmp_path):
+    g = build(tmp_path, IN + AB + door("a", "c", 7) + door("b", "outside_x0") + door("b", "c"))
+    assert door_problem(g, "door_a_b") == ""
+    assert "Room A to Room C doesn't fit" in door_problem(g, "door_a_c")
+    assert door_problem(g, "door_b_outside_x0") == "Room B and outside (x0 side) don't share a wall"
+    assert door_problem(g, "door_b_c") == "Room B and Room C don't share a wall"           # corner to corner
+
+
+def test_a_door_with_no_wall_is_not_drawn(tmp_path):
+    good = door_boxes(build(tmp_path, IN + AB + AC))
+    assert door_boxes(build(tmp_path, IN + AB + AC + door("b", "outside_x0"))) == good
 
 
 # ---------------------------------------------------------------- ways out

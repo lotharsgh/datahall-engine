@@ -114,6 +114,7 @@ python graph_engine.py
 
 - `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `doors.py` (doors, exits and routes), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
+- **Never pass text typed in the studio to a formula.** Formulas run as Python code and the studio is public. Typed values go through `door_table.measurement()` or a control with fixed choices.
 - Studio controls (which inputs get a slider or a pick-one control, and slider ranges) go in `standards/studio.yaml`, never in `app.py`.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.
 - Public functions get Google-style docstrings: a one-line purpose, then `Args:`, `Returns:` and `Raises:` as needed. Give the unit of every physical quantity (m, kPa, kW). Private helpers (leading `_`) and nested functions get one line.
