@@ -5,8 +5,8 @@ import pytest
 import yaml
 
 import graph_engine
-from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, doors_yaml, entry_problem, measurement, neighbours,
-                        new_row, places, rows_from_doors)
+from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, doors_yaml, entry_problem, length_or_none, measurement,
+                        neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
 from doors import door_problem
 from rules import RuleFile, load_rules
 from sample_design import sample_graph
@@ -75,7 +75,7 @@ def test_the_to_list_holds_only_rooms_that_touch():
 def test_the_biggest_door_offered_really_fits(access):
     walls = {frozenset((a, b)): size for a, others in neighbours(sample_graph()).items() for b, size in others.items()}
     rows = [new_row({"From": a, "To": b, "Width": f"{wide:.4f} m", "Height": f"{tall:.4f} m", "Name": f"biggest_{i}"})
-            for i, ((a, b), (wide, tall)) in enumerate(walls.items())]                  # each wall once
+            for i, ((a, b), (wide, tall, _)) in enumerate(walls.items())]                  # each wall once
     g = sample_graph(doors_from_rows([*rows_from_doors(access), *rows], access)[0])      # all of them in one design
     assert len(rows) > 20
     assert [r for r in rows if door_problem(g, f"door_{r['Name']}")] == []
@@ -85,6 +85,36 @@ def test_neighbours_follow_the_rooms():
     g = sample_graph()
     g.set("kitchen_width_m", 5)
     assert neighbours(g)["Kitchen"]["Corridor"][0] == pytest.approx(5)
+
+
+def test_the_near_end_is_named_as_the_plan_shows_it():
+    near = neighbours(sample_graph())
+    assert near["Kitchen"]["Corridor"][2] == "left"                                     # the wall runs along y: across the plan
+    assert near["Kitchen"]["Office 1"][2] == "top"                                      # along x: down the plan
+
+
+def test_the_sketch_draws_the_door_where_it_will_go():
+    shown = lambda m: f"{m:g} m"
+    placed = wall_sketch(8, 2, 1, "left", shown)                                        # 400 px for 8 m, from x = 20
+    assert '<rect x="70.0" y="38" width="100.0"' in placed and ">1 m<" in placed and "near end (left" in placed
+    assert '<rect x="170.0"' in wall_sketch(8, 2, None, "top", shown) and "3 m (centred)" in wall_sketch(8, 2, None, "top", shown)
+    assert wall_sketch(8, 9, None, "left", shown) == wall_sketch(8, 2, 7, "left", shown) == wall_sketch(8, 0, None, "left", shown) == ""
+
+
+def test_an_unfinished_length_is_none():
+    assert length_or_none("3 ft") == pytest.approx(0.9144)
+    assert length_or_none("") is length_or_none(None) is length_or_none("3") is None
+
+
+def test_cleared_cells_compare_equal():
+    assert table_rows([{"Width": float("nan"), "One way": True}]) == table_rows([{"Width": None, "One way": True}])
+
+
+def test_the_default_door_can_be_typed_back():
+    """The studio fills its fields with these in display units; its own reader must accept them."""
+    g = graph_engine.build_graph()
+    for name in ("default_door_width_m", "default_door_height_m"):
+        assert length_or_none(g.shown(g.get(name), "m")) == pytest.approx(g.get(name), rel=1e-4)
 
 
 def test_a_length_is_checked_as_it_is_typed():
@@ -288,7 +318,7 @@ def test_adding_a_door(monkeypatch):
 
 def test_empty_fields_add_nothing_and_say_why(monkeypatch):
     page = press_add(fill(run_page(monkeypatch, adding=True), width="3 ft"))
-    assert "Not added. Fill in From, To, Height first." in page.error[0].value
+    assert "Not added. Fill in From, To first." in page.error[0].value
     assert not page.session_state["door_rows"]
 
 
@@ -311,3 +341,29 @@ def test_closing_the_schedule_keeps_the_doors(monkeypatch):
     page.button(key="schedule:Doors").click().run()
     assert not page.exception and not [b for b in page.button if b.key == "add_door"]
     assert page.session_state["door_rows"][-1]["From"] == "Kitchen"
+
+
+def test_a_door_saved_without_touching_its_size_gets_the_default(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Mechanical", "Outside (x1 side)"))
+    assert not page.error
+    row = page.session_state["door_rows"][-1]
+    g = graph_engine.build_graph()
+    assert length_or_none(row["Width"]) == pytest.approx(g.get("default_door_width_m"), rel=1e-4)
+
+
+def test_undo_redo_and_undo_all_step_through_the_changes(monkeypatch):
+    def click(key):
+        """Press a button by key."""
+        page.button(key=key).click().run()
+        assert not page.exception, page.exception
+
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+    added = page.session_state["door_rows"]
+    click("door_undo_step")
+    assert page.session_state["door_rows"] is None
+    click("door_redo_step")
+    assert page.session_state["door_rows"] == added
+    click("door_undo_all")
+    assert page.session_state["door_rows"] is None
+    click("door_undo_step")                                                             # takes "Undo all" back
+    assert page.session_state["door_rows"] == added

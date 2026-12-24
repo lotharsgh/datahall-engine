@@ -10,14 +10,14 @@ import pandas as pd
 import streamlit as st
 
 import graph_engine
-from door_table import (COLUMNS, LENGTH, doors_from_rows, doors_yaml, entry_problem, measurement, neighbours, new_row,
-                        rows_from_doors)
+from door_table import (COLUMNS, LENGTH, doors_from_rows, doors_yaml, entry_problem, length_or_none, neighbours, new_row,
+                        rows_from_doors, table_rows, wall_sketch)
 from doors import door_problem
 from rooms import unassigned_m2
 from rules import bar_list_csv, load_rebar_catalog, set_bar
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
-from units import load_settings, to_internal
+from units import load_settings
 from view import scene, viewer_html
 
 
@@ -86,6 +86,24 @@ def restart_doors(rows):
     st.session_state["adding_door"] = False
 
 
+UNDO_STEPS = 50
+
+
+def remember_doors(rows):
+    """Keep the table as it was before a change, for Undo; a new change ends what could be redone."""
+    st.session_state["door_undo"] = [*st.session_state.get("door_undo", []), rows][-UNDO_STEPS:]
+    st.session_state["door_redo"] = []
+
+
+def step_doors(take, keep):
+    """One step back or forward: the newest rows on the `take` list replace the table, which goes on `keep`."""
+    st.session_state[keep] = [*st.session_state.get(keep, []), st.session_state.get("door_rows")]
+    rows = st.session_state[take][-1]
+    st.session_state[take] = st.session_state[take][:-1]
+    st.session_state["door_rows"] = rows
+    restart_doors(rows)
+
+
 values, bars = {}, {}
 with st.sidebar:
     for section in STUDIO.sections:                # one collapsible section per discipline
@@ -100,7 +118,8 @@ with st.sidebar:
             for name in SCHEDULES:                 # opens on the main page: a schedule is too wide for the sidebar
                 shown_now = st.session_state.get("schedule") == name
                 st.button(name, key=f"schedule:{name}", on_click=show_schedule, args=(None if shown_now else name,),
-                          type="primary" if shown_now else "secondary", help="Close" if shown_now else "Open on the main page")
+                          type="tertiary", help="Close" if shown_now else "Open on the main page",
+                          icon=":material/expand_more:" if shown_now else ":material/chevron_right:")   # an arrow, like the sections'
 
 
 def design(doors=None):
@@ -118,7 +137,8 @@ def door_table(access):
     """Draw the door schedule and, when asked, the fields that add a door; return the table's rows."""
     st.subheader("Door schedule")
     st.caption("Change a cell, or tick a row's left edge and press Delete. Lengths need a unit: 3 ft, 90 in, 7'-6\". "
-               "Leave the distance from the wall's near end empty to centre the door. To move a door to another wall, "
+               "Leave the distance from the wall's near end empty to centre the door; the near end is the left or top end "
+               "of the wall in the plan view. To move a door to another wall, "
                "delete it and add it there. One way means from the first room to the second. This changes only your "
                "view: download the list to keep it.")
     version = st.session_state.get("doors_version", 0)
@@ -129,7 +149,7 @@ def door_table(access):
     cells |= {c: st.column_config.CheckboxColumn(c) for c in ("One way", "Way out")}
     table = st.data_editor(pd.DataFrame(rows_from_doors(access) if start is None else start, columns=COLUMNS),
                            key=f"doors:{version}", num_rows="delete", hide_index=True, column_config=cells)
-    rows = table.to_dict("records")
+    rows = table_rows(table.to_dict("records"))
     add_door(access, rows, neighbours(design()), version)
     return rows
 
@@ -152,25 +172,29 @@ def add_door(access, rows, near, version):
     if not st.session_state.get("adding_door"):
         st.button("Add door", key="add_door", on_click=adding_door, args=(True,))
         return
+    def shown(metres):
+        """A length in display units."""
+        return g.shown(metres, "m")
+
     st.markdown("**Add door**")
     a, b, w, h, o = st.columns(5)
     start = a.selectbox("From", list(near), index=None, key=f"add_from:{version}")
     end = b.selectbox("To", list(near.get(start, {})), index=None, disabled=start is None,      # only rooms it touches
                       placeholder="Choose From first" if start is None else "Choose a room", key=f"add_to:{version}:{start}")
     row = {"From": start, "To": end,
-           "Width": w.text_input("Width", placeholder="3 ft", key=f"add_width:{version}"),
-           "Height": h.text_input("Height", placeholder="7 ft", key=f"add_height:{version}"),
+           "Width": w.text_input("Width", value=shown(g.get("default_door_width_m")), key=f"add_width:{version}"),
+           "Height": h.text_input("Height", value=shown(g.get("default_door_height_m")), key=f"add_height:{version}"),
            "From wall's near end": o.text_input("From wall's near end", placeholder="centred", key=f"add_offset:{version}")}
     if end is not None:                            # say what fits, and what doesn't, under each field
-        def shown(metres):
-            """A length in display units."""
-            return g.shown(metres, "m")
-        wide, tall = near[start][end]
-        width_problem = entry_problem(row["Width"], wide, shown)
-        left = wide if width_problem or not row["Width"].strip() else wide - to_internal(measurement(row["Width"]), "m")
+        wide, tall, near_end = near[start][end]
+        width, offset = length_or_none(row["Width"]), length_or_none(row["From wall's near end"])
+        left = wide if width is None or width > wide else wide - width
         for field, typed, most in ((w, row["Width"], wide), (h, row["Height"], tall), (o, row["From wall's near end"], left)):
             problem = entry_problem(typed, most, shown)
             field.caption(f":red[{problem}]" if problem else f"up to {shown(most)}")
+        sketch = wall_sketch(wide, width or 0, offset, near_end, shown)
+        if sketch and (offset is not None or not row["From wall's near end"].strip()):
+            st.image(sketch)                       # where the near end is, and the door as typed so far
     c, d, n = st.columns([1, 1, 3])
     row["One way"] = c.checkbox("One way", key=f"add_one_way:{version}")
     row["Way out"] = d.checkbox("Way out", value=True, key=f"add_way_out:{version}")
@@ -193,9 +217,9 @@ def add_door(access, rows, near, version):
 
 
 def forget_doors():
-    """Back to the rule file's doors."""
+    """Back to the rule file's doors, as one more step that Undo can take back."""
+    remember_doors(st.session_state.get("door_rows"))
     st.session_state["door_rows"] = None
-    st.session_state.pop("good_doors", None)
     restart_doors(None)
 
 
@@ -224,13 +248,16 @@ def results(g):
 top, panel = st.container(), st.container()        # the results, then the open schedule: the results are filled in last
 if g.access:
     file_rows = rows_from_doors(g.access)
-    rows = st.session_state.get("door_rows")       # None: no changes; an empty list: every door deleted
-    rows = file_rows if rows is None else rows
+    before = st.session_state.get("door_rows")     # None: no changes; an empty list: every door deleted
+    rows = file_rows if before is None else before
     if st.session_state.get("schedule") == "Doors":
         with panel:
             rows = door_table(g.access)
     changed = rows != file_rows
-    st.session_state["door_rows"] = rows if changed else None        # kept here, so closing the schedule loses nothing
+    after = rows if changed else None
+    if after != before:
+        remember_doors(before)
+    st.session_state["door_rows"] = after          # kept here, so closing the schedule loses nothing
     if changed:
         with panel:
             try:
@@ -246,13 +273,19 @@ if g.access:
                 except (ValueError, ArithmeticError):
                     g = design()
             st.caption("The doors differ from the rule file's. Download the list to keep them.")
-            save, undo, _ = st.columns([1, 1, 2])
-            save.download_button("Download door list (YAML)", doors_yaml(list(g.access.doors.values()) if g.access else []),
-                                 file_name="doors.yaml", mime="text/yaml")
-            undo.button("Undo all door changes", on_click=forget_doors)
     else:
         st.session_state.pop("good_doors", None)
         g = design()
+    back, forward = st.session_state.get("door_undo"), st.session_state.get("door_redo")
+    if changed or back or forward:
+        with panel:
+            undo, redo, undo_all, save, _ = st.columns([1, 1, 1.6, 2, 2])
+            undo.button("Undo", key="door_undo_step", disabled=not back, on_click=step_doors, args=("door_undo", "door_redo"))
+            redo.button("Redo", key="door_redo_step", disabled=not forward, on_click=step_doors, args=("door_redo", "door_undo"))
+            undo_all.button("Undo all", key="door_undo_all", disabled=not changed, on_click=forget_doors,
+                            help="Back to the rule file's doors. Undo takes this back too.")
+            save.download_button("Download door list (YAML)", doors_yaml(list(g.access.doors.values()) if g.access else []),
+                                 file_name="doors.yaml", mime="text/yaml", disabled=not changed)
 else:
     g = design()
 

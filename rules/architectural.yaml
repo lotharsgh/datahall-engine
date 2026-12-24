@@ -14,6 +14,8 @@ inputs:
   - {name: partition_wall_m, value: 6 in, units: m, category: criterion, assumption: "default wall between rooms, finished face to finished face", source: "TBD: architect"}
   - {name: layout_tolerance_m, value: 1 mm, units: m, category: constant, assumption: rounding allowed when rooms and walls are compared, source: project choice}
   - {name: double_door_over_m, value: 4 ft, units: m, category: criterion, assumption: "a door with a wider clear opening is a double door", source: "TBD: architect"}
+  - {name: default_door_width_m, value: 3 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}
+  - {name: default_door_height_m, value: 7 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}
   - {name: crate_allowance_m, value: 12 in, units: m, category: criterion, assumption: "packing round a delivered rack, added to its width, depth and height (estimated)", source: "TBD: rack vendor"}
   - {name: slab_fixed_flag, value: 0, category: criterion, assumption: "0 = the slab grows and shrinks to fit the rooms; 1 = the slab is slab_fixed_length_m x slab_fixed_width_m", source: "TBD: architect"}
   - {name: slab_fixed_length_m, value: 110 ft, units: m, category: criterion, assumption: used only when slab_fixed_flag = 1, source: "TBD: architect"}

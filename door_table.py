@@ -6,12 +6,13 @@ formula already in the rule file is kept as long as nobody retypes it. app.py dr
 table; everything it needs to decide is here.
 """
 import re
+from html import escape
 
 import yaml
 from pydantic import ValidationError
 
 from doors import Door
-from graph_engine import room_gap, shared_wall
+from graph_engine import room_gap, shared_wall, wall_axis
 from rooms import SIDES, TOLERANCE, room_rect
 from units import to_internal
 
@@ -46,8 +47,9 @@ def neighbours(g):
         g: The design graph, with rooms.
 
     Returns:
-        {place: {place next to it: (widest door in m, tallest door in m)}}, both ways
-        round, by the names places() gives them.
+        {place: {place next to it: (widest door in m, tallest door in m, near end)}}, both
+        ways round, by the names places() gives them. The near end is "left" or "top": the
+        end of the shared wall that offsets start from, as the plan view shows it.
     """
     tol, text = g.get(TOLERANCE), {name: label for label, name in places(g.layout).items()}
     rects = {n: room_rect(g, n) for n in g.layout.rooms}
@@ -61,7 +63,8 @@ def neighbours(g):
             wall = shared_wall(*pair)
             if room_gap(*pair) - g.get(g.layout.wall(a, b)) <= tol and wall > tol:
                 tall = min(g.get(f"{r}_height_m") for r in (a, b) if r not in SIDES)
-                found[text[a]][text[b]] = found[text[b]][text[a]] = (wall, tall)
+                end = "left" if wall_axis(*pair) == 0 else "top"        # in plan, y runs right and x runs down
+                found[text[a]][text[b]] = found[text[b]][text[a]] = (wall, tall, end)
     return {place: near for place, near in found.items() if near}
 
 
@@ -80,6 +83,51 @@ def entry_problem(typed, most, shown):
     except ValueError as e:
         return str(e)
     return f"at most {shown(most)} fits here" if value > most + 1e-3 else ""
+
+
+def length_or_none(typed):
+    """A typed length in m, or None while it is empty or can't be read."""
+    try:
+        return to_internal(measurement(typed or ""), "m")
+    except ValueError:
+        return None
+
+
+def wall_sketch(wall, width, offset, end, shown):
+    """A small picture of the shared wall, with the door in it and the distance from the near end.
+
+    Args:
+        wall: The shared wall's length, in m.
+        width: The door's clear width, in m.
+        offset: From the near end to the opening, in m; None for a centred door.
+        end: The near end in the plan view, "left" or "top", from neighbours().
+        shown: A function giving a length in m as display text.
+
+    Returns:
+        SVG text; "" when the door doesn't fit the wall.
+    """
+    start = (wall - width) / 2 if offset is None else offset
+    if wall <= 0 or width <= 0 or start < 0 or start + width > wall + 1e-3:
+        return ""
+    left, scale = 20, 400 / wall
+    a, b = left + start * scale, left + (start + width) * scale
+    label = f"{shown(start)}{' (centred)' if offset is None else ''}"
+    line = 'stroke="#808080" stroke-width="1"'
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="440" height="96" viewBox="0 0 440 96" font-family="sans-serif" '
+            f'font-size="12" fill="#808080">'
+            f'<rect x="{left}" y="40" width="400" height="12" fill="#B8B5AC"/>'
+            f'<rect x="{a:.1f}" y="38" width="{b - a:.1f}" height="16" fill="#B5793A"/>'
+            f'<line x1="{left}" y1="24" x2="{a:.1f}" y2="24" {line}/><line x1="{left}" y1="18" x2="{left}" y2="36" {line}/>'
+            f'<line x1="{a:.1f}" y1="18" x2="{a:.1f}" y2="36" {line}/>'
+            f'<text x="{left}" y="13">{escape(label)}</text>'
+            f'<text x="{left}" y="72">near end ({end} in the plan view)</text>'
+            f'<text x="420" y="72" text-anchor="end">far end</text>'
+            f'<text x="{left}" y="90">shared wall {escape(shown(wall))}</text></svg>')
+
+
+def table_rows(records):
+    """The table's rows as plain values, so two states of the table can be compared: a cleared cell is always None."""
+    return [{c: None if v is None or v != v else v for c, v in r.items()} for r in records]
 
 
 def rows_from_doors(access):

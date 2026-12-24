@@ -27,6 +27,8 @@ Generated 2026-12-24 by graph_engine.py.
 | `corner_ties_y_spacing_m` | 10" | 0.254 m | tie spacing on the y sides; used only when corner_ties_y_mirror_flag = 0 | criterion | TBD: structural engineer |
 | `corner_ties_y_start_m` | 2'-2" | 0.66 m | first tie on the y sides, from the outer edge of the footing; used only when corner_ties_y_mirror_flag = 0 | criterion | TBD: structural engineer |
 | `crate_allowance_m` | 1'-0" | 0.305 m | packing round a delivered rack, added to its width, depth and height (estimated) | criterion | TBD: rack vendor |
+| `default_door_height_m` | 7'-0" | 2.134 m | clear opening the studio offers for a new door | criterion | TBD: architect |
+| `default_door_width_m` | 3'-0" | 0.914 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `double_door_over_m` | 4'-0" | 1.219 m | a door with a wider clear opening is a double door | criterion | TBD: architect |
 | `end_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `exterior_wall_m` | 4" | 0.102 m | default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab | criterion | TBD: architect |
