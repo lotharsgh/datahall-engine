@@ -10,26 +10,38 @@ import pandas as pd
 import streamlit as st
 
 import graph_engine
-from door_table import (COLUMNS, LENGTH, doors_from_rows, doors_yaml, entry_problem, length_or_none, neighbours, new_row,
-                        rows_from_doors, table_rows, wall_sketch)
+from door_table import (COLUMNS, LENGTH, doors_from_rows, entry_problem, length_or_none, neighbours, new_row,
+                        rows_from_doors, save_schedule, saving_allowed, table_rows, update_schedule, wall_sketch)
 from doors import door_problem
 from rooms import unassigned_m2
-from rules import bar_list_csv, load_rebar_catalog, set_bar
+from rules import SCHEDULES_DIR, bar_list_csv, load_rebar_catalog, set_bar
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
 from view import scene, viewer_html
 
 
-def deployment_label():
-    """The STUDIO_LABEL secret, set only on a test deployment (e.g. "Development"); "" if none."""
+def secret(name, default):
+    """A setting of this one installation, from its secrets; the default when there are none."""
     try:
-        return str(st.secrets.get("STUDIO_LABEL", ""))
-    except Exception:                              # no secrets at all, as when run locally
-        return ""
+        return st.secrets.get(name, default)
+    except Exception:                              # no secrets file at all
+        return default
 
 
-TITLE = studio_title(deployment_label())
+def visitors_host():
+    """The address in the visitor's browser, such as "localhost:8501"; None when it isn't known."""
+    try:
+        return st.context.headers.get("Host")
+    except Exception:
+        return None
+
+
+# STUDIO_LABEL is set only on a test deployment, such as "Development". STUDIO_CAN_SAVE is set only on a
+# computer whose own files the studio may change (.streamlit/secrets.toml, which git ignores).
+TITLE = studio_title(str(secret("STUDIO_LABEL", "")))
+CAN_SAVE = saving_allowed(secret("STUDIO_CAN_SAVE", False), visitors_host())
+DOORS_FILE = SCHEDULES_DIR / "doors.yaml"
 st.set_page_config(page_title=TITLE, layout="wide")
 
 st.markdown("""
@@ -139,8 +151,9 @@ def door_table(access):
     st.caption("Change a cell, or tick a row's left edge and press Delete. Lengths need a unit: 3 ft, 90 in, 7'-6\". "
                "Leave the distance from the wall's near end empty to centre the door; the near end is the left or top end "
                "of the wall in the plan view. To move a door to another wall, "
-               "delete it and add it there. One way means from the first room to the second. This changes only your "
-               "view: download the list to keep it.")
+               "delete it and add it there. One way means from the first room to the second. "
+               + ("Save to project keeps your changes in the project's files." if CAN_SAVE else
+                  "This changes only your view: download the list to keep it."))
     version = st.session_state.get("doors_version", 0)
     start = st.session_state.get("door_start")
     cells = {c: st.column_config.TextColumn(c) for c in COLUMNS}
@@ -223,6 +236,21 @@ def forget_doors():
     restart_doors(None)
 
 
+def save_doors(doors, file_rows):
+    """Write the doors to the project's schedule file. Undo still steps back on screen; saving again writes that."""
+    try:
+        save_schedule(DOORS_FILE, doors)
+    except (ValueError, OSError) as e:
+        st.session_state["door_note"] = (st.error, f"Not saved. {e}")
+        return
+    # In the history None means "as in the file", and the file has just changed: name the rows it had.
+    for steps in ("door_undo", "door_redo"):
+        st.session_state[steps] = [file_rows if r is None else r for r in st.session_state.get(steps, [])]
+    st.session_state["door_rows"] = None
+    st.session_state["door_note"] = (st.success, "Saved to schedules/doors.yaml. Review it with git diff, then commit.")
+    restart_doors(None)
+
+
 def results(g):
     """The key results and the checks."""
     cols = st.columns([1, 1, 2, 2, 1.3, 1.3])
@@ -254,25 +282,27 @@ if g.access:
         with panel:
             rows = door_table(g.access)
     changed = rows != file_rows
-    after = rows if changed else None
-    if after != before:
+    if rows != (file_rows if before is None else before):
         remember_doors(before)
-    st.session_state["door_rows"] = after          # kept here, so closing the schedule loses nothing
+    st.session_state["door_rows"] = rows if changed else None         # kept here, so closing the schedule loses nothing
+    whole = True                                   # false while the table holds something that can't be saved
     if changed:
         with panel:
             try:
                 doors, waiting = doors_from_rows(rows, g.access)
                 g = design(doors)
                 st.session_state["good_doors"] = doors
+                whole = not waiting
                 if waiting:
                     st.info(f"Door schedule: row {', '.join(map(str, waiting))} needs From, To, Width and Height before it counts.")
             except (ValueError, ArithmeticError) as e:
+                whole = False
                 st.error(f"{e}\n\nThe last doors that worked are shown.")
                 try:                               # they may not work with the sliders as they are now
                     g = design(st.session_state.get("good_doors"))
                 except (ValueError, ArithmeticError):
                     g = design()
-            st.caption("The doors differ from the rule file's. Download the list to keep them.")
+            st.caption(f"The doors differ from the project's. {'Save' if CAN_SAVE else 'Download the list'} to keep them.")
     else:
         st.session_state.pop("good_doors", None)
         g = design()
@@ -283,9 +313,20 @@ if g.access:
             undo.button("Undo", key="door_undo_step", disabled=not back, on_click=step_doors, args=("door_undo", "door_redo"))
             redo.button("Redo", key="door_redo_step", disabled=not forward, on_click=step_doors, args=("door_redo", "door_undo"))
             undo_all.button("Undo all", key="door_undo_all", disabled=not changed, on_click=forget_doors,
-                            help="Back to the rule file's doors. Undo takes this back too.")
-            save.download_button("Download door list (YAML)", doors_yaml(list(g.access.doors.values()) if g.access else []),
-                                 file_name="doors.yaml", mime="text/yaml", disabled=not changed)
+                            help="Back to the project's doors. Undo takes this back too.")
+            doors = list(g.access.doors.values()) if g.access else []
+            if CAN_SAVE:
+                save.button("Save to project", key="door_save", type="primary", disabled=not (changed and whole),
+                            on_click=save_doors, args=(doors, file_rows))
+            else:                                  # the project's own file with these doors: put it in schedules/
+                text = update_schedule(DOORS_FILE.read_text(encoding="utf-8"), doors) if changed and whole else ""
+                save.download_button("Download door list (YAML)", text, file_name="doors.yaml", mime="text/yaml",
+                                     disabled=not text)
+    note = st.session_state.pop("door_note", None)
+    if note:
+        with panel:
+            show_note, words = note
+            show_note(words)
 else:
     g = design()
 

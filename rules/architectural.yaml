@@ -106,27 +106,7 @@ room_rules:                     # distances between inside faces, so the wall co
   - {room: office_1, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
   - {room: office_2, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
 
-doors:                          # clear openings; centred on the shared wall unless offset is given
-  - {between: [outside_x1, high_bay], width: 12 ft, height: 14 ft, egress: false, source: "TBD: architect", assumption: "placeholder; roll-up truck door, not counted as a way out"}
-  - {between: [high_bay, corridor], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, hall_entry], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [hall_entry, data_hall], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [data_hall, outside_x0], width: 3 ft, height: 7 ft, one_way: true, offset: door_data_hall_outside_x0_wall_m - door_data_hall_outside_x0_width_m - side_clearance_m,
-     source: "TBD: architect", assumption: "placeholder; out only, for security, at the far end from the hall entry"}
-  - {between: [high_bay, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, ups_battery], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, janitor], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, restrooms], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, kitchen], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, office_1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, office_2], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, control], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, lobby], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [lobby, outside_x1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+# The doors are in schedules/doors.yaml.
 
 exits:                          # doors that lead outside; the numbers and their source are the engineer's
   - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code", assumption: placeholder; spacing as a fraction of the room's diagonal}

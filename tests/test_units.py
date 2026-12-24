@@ -292,4 +292,4 @@ def test_a_bad_bar_list_line_is_rejected(tmp_path, line, why):
     path.write_text(path.read_text(encoding="utf-8").replace("\nexamples:\n", f"\n  - {line}\n\nexamples:\n", 1),
                     encoding="utf-8")
     with pytest.raises(ValueError, match=why):
-        rules.load_rules(folder)
+        rules.load_rules(folder, schedules=rules.SCHEDULES_DIR)

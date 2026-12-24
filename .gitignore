@@ -3,3 +3,4 @@ reports/
 __pycache__/
 view.html
 *.mp4
+.streamlit/

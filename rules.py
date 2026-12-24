@@ -15,6 +15,7 @@ from rooms import Layout, Room, RoomRule, Wall, layout_nodes, rooms_section
 from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
 
 RULES_DIR = Path(__file__).parent / "rules"
+SCHEDULES_DIR = Path(__file__).parent / "schedules"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
 
 # Node names: lowercase letters, digits and underscores, starting with a letter.
@@ -116,6 +117,32 @@ def load_rule_files(folder=RULES_DIR):
     return files
 
 
+class DoorSchedule(Strict):
+    """schedules/doors.yaml: the doors, in a file of their own so the studio can save them."""
+    doors: list[Door] = []
+
+
+def load_door_schedule(folder=SCHEDULES_DIR):
+    """Read and validate a folder's doors.yaml.
+
+    Args:
+        folder: The schedules folder.
+
+    Returns:
+        A list of Door; None when there is no such file.
+
+    Raises:
+        ValueError: If the file doesn't match the schema.
+    """
+    path = Path(folder) / "doors.yaml"
+    if not path.exists():
+        return None
+    try:
+        return DoorSchedule.model_validate(read_yaml(path) or {}).doors
+    except ValidationError as e:
+        raise ValueError(f"schedules/{path.name}: invalid door schedule\n{e}") from e
+
+
 def load_rebar_catalog(path=REBAR_CATALOG):
     """Read the bar-size catalog: {size: (diameter in m, weight in kg/m)}."""
     data = read_yaml(path)
@@ -164,13 +191,15 @@ def set_bar(g, name, size, catalog=None):
     g.bars[name]["size"] = size
 
 
-def load_rules(folder=RULES_DIR, doors=None):
+def load_rules(folder=RULES_DIR, doors=None, schedules=None):
     """Build the design graph from the rule files.
 
     Args:
         folder: The folder of rule files.
-        doors: A list of doors.Door to use in place of the rule file's `doors:` list,
-            such as the studio's edited table; None for the rule file's own.
+        doors: A list of doors.Door to use in place of the listed ones, such as the
+            studio's edited table; None for the ones in the files.
+        schedules: The folder of schedule files (doors.yaml); None for schedules/ with
+            the repo's own rules, and for no schedules with any other folder.
 
     Returns:
         The Graph.
@@ -182,9 +211,15 @@ def load_rules(folder=RULES_DIR, doors=None):
     catalog = load_rebar_catalog()
     defined = {}                                     # node name -> file that defined it
     files = load_rule_files(folder)
+    if schedules is None and Path(folder) == RULES_DIR:
+        schedules = SCHEDULES_DIR
+    listed = load_door_schedule(schedules) if schedules else None
     for path, rf in files:
-        if doors is not None and rf.rooms:
-            rf = rf.model_copy(update={"doors": doors})
+        if rf.rooms:
+            if rf.doors and listed is not None:
+                raise ValueError(f"{path.name}: doors are listed here and in schedules/doors.yaml; keep one")
+            use = doors if doors is not None else listed
+            rf = rf if use is None else rf.model_copy(update={"doors": use})
         inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         try:

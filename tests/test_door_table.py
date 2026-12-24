@@ -5,10 +5,11 @@ import pytest
 import yaml
 
 import graph_engine
-from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, doors_yaml, entry_problem, length_or_none, measurement,
-                        neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
+from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_problem, length_or_none, measurement,
+                        neighbours, new_row, places, rows_from_doors, save_schedule, saving_allowed, table_rows,
+                        update_schedule, wall_sketch)
 from doors import door_problem
-from rules import RuleFile, load_rules
+from rules import SCHEDULES_DIR, load_door_schedule, load_rules
 from sample_design import sample_graph
 from units import to_internal
 
@@ -202,15 +203,6 @@ def test_deleting_a_door_a_route_needs_says_so(access):
         sample_graph(doors_from_rows(rows, access)[0])
 
 
-def test_the_download_is_a_doors_list_the_loader_reads(access):
-    rows = rows_from_doors(access)
-    rows[1]["Assumption"] = 'a "quoted": note, with | and # in it'
-    doors, _ = doors_from_rows(rows, access)
-    text = doors_yaml(doors)
-    assert RuleFile(discipline="x", **yaml.safe_load(text)).doors == doors
-    assert text.count("\n  - {") == len(doors)                                          # one line each, like the rule file
-
-
 def test_the_engine_takes_doors_in_place_of_the_rule_files():
     own = graph_engine.build_graph()
     fewer = list(own.access.doors.values())
@@ -234,6 +226,142 @@ def test_the_add_form_makes_a_whole_row(access):
 def test_the_add_form_asks_for_what_is_missing():
     with pytest.raises(ValueError, match="Fill in To, Height first"):
         new_row({"From": "Kitchen", "To": None, "Width": "3 ft", "Height": " "})
+
+
+# ---------------------------------------------------------------- saving to the schedule file
+
+FILE = """\
+# Doors for the test house.
+doors:            # clear openings
+  # front
+  - {between: [a, outside_x0], width: 3 ft, height: 7 ft, source: "it's # 1"}   # ask Ann about this one
+  - {between: [a, b],   width: 2, height: 2.1, source: test}  # plain metres, odd spacing
+
+  # back
+  - between: [b, c]     # a block entry
+    width: 3 ft
+    height: 7 ft        # check headroom
+    source: test
+  - {between: [c, a], width: 3 ft, height: 7 ft,
+     source: test}      # two lines
+# the end
+"""
+
+
+def listed(text, tmp_path):
+    """The doors a schedule text holds, by the loader."""
+    (tmp_path / "doors.yaml").write_text(text, encoding="utf-8")
+    return load_door_schedule(tmp_path)
+
+
+def test_saving_without_changes_changes_nothing(tmp_path):
+    assert update_schedule(FILE, listed(FILE, tmp_path)) == FILE
+
+
+def test_bare_metres_shown_as_text_are_not_a_change(tmp_path):
+    doors = listed(FILE, tmp_path)
+    doors[1] = doors[1].model_copy(update={"width": "2 m", "height": "2.1 m"})          # as the table gives them back
+    assert update_schedule(FILE, doors) == FILE
+
+
+def test_an_edited_door_keeps_its_comments_and_leaves_the_rest_alone(tmp_path):
+    doors = listed(FILE, tmp_path)
+    doors[0] = doors[0].model_copy(update={"width": "4 ft"})
+    new = update_schedule(FILE, doors)
+    changed = [(a, b) for a, b in zip(FILE.splitlines(), new.splitlines()) if a != b]
+    assert len(changed) == 1 and len(new.splitlines()) == len(FILE.splitlines())
+    assert "width: 4 ft" in changed[0][1] and changed[0][1].endswith("   # ask Ann about this one")
+    assert listed(new, tmp_path) == doors                                               # the # inside the quotes is still text
+
+
+def test_an_edited_block_entry_keeps_the_comments_inside_it(tmp_path):
+    doors = listed(FILE, tmp_path)
+    doors[2] = doors[2].model_copy(update={"height": "8 ft"})
+    new = update_schedule(FILE, doors)
+    assert listed(new, tmp_path) == doors
+    assert all(c in new for c in ("# a block entry", "# check headroom", "# back", "# two lines", "# the end"))
+
+
+def test_a_deleted_door_takes_only_its_own_line(tmp_path):
+    doors = listed(FILE, tmp_path)
+    new = update_schedule(FILE, doors[1:])
+    assert new == FILE.replace(FILE.splitlines(True)[3], "")                            # "# front" stays
+    assert listed(update_schedule(FILE, doors[:3]), tmp_path) == doors[:3]              # the last one, on two lines
+
+
+def test_a_new_door_goes_after_the_last_one(tmp_path):
+    doors = listed(FILE, tmp_path)
+    more = doors[0].model_copy(update={"between": ("c", "outside_y1"), "source": "a: b, # c"})
+    new = update_schedule(FILE, [*doors, more])
+    assert listed(new, tmp_path) == [*doors, more]
+    assert new.startswith(FILE[:FILE.index("# the end")]) and new.endswith("# the end\n")
+
+
+def test_all_the_doors_can_go_and_come_back(tmp_path):
+    doors = listed(FILE, tmp_path)
+    empty = update_schedule(FILE, [])
+    assert listed(empty, tmp_path) == [] and "# clear openings" in empty and "# back" in empty
+    assert listed(update_schedule(empty, doors), tmp_path) == doors
+    assert listed(update_schedule("doors: []\n", doors), tmp_path) == doors
+    assert listed(update_schedule(FILE.rstrip("\n"), doors[::-1][:1]), tmp_path) == doors[-1:]
+
+
+def test_every_door_replaced_at_once(tmp_path):
+    new_doors = [d.model_copy(update={"name": f"n{i}"}) for i, d in enumerate(listed(FILE, tmp_path))]
+    new = update_schedule(FILE, new_doors)
+    assert listed(new, tmp_path) == new_doors and "# clear openings" in new and "# front" in new
+
+
+@pytest.mark.parametrize("text", ["", "windows: []\n", "doors: 3\n"])
+def test_a_file_without_a_list_is_left_alone(text):
+    with pytest.raises(ValueError, match="no doors: list"):
+        update_schedule(text, [])
+
+
+def test_two_doors_with_one_key_are_never_saved(tmp_path):
+    doors = listed(FILE, tmp_path)
+    with pytest.raises(ValueError, match="nothing was changed"):
+        update_schedule(FILE, [*doors, doors[0].model_copy(update={"width": "9 ft"})])
+
+
+def test_saving_keeps_windows_line_endings(tmp_path):
+    path = tmp_path / "doors.yaml"
+    path.write_bytes(FILE.replace("\n", "\r\n").encode())
+    save_schedule(path, load_door_schedule(tmp_path)[:-1])
+    data = path.read_bytes()
+    assert data.count(b"\r\n") == data.count(b"\n") > 5
+    before = path.read_bytes()
+    save_schedule(path, load_door_schedule(tmp_path))
+    assert path.read_bytes() == before
+
+
+def test_the_projects_own_file_survives_a_table_round_trip():
+    text = (SCHEDULES_DIR / "doors.yaml").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    access = graph_engine.build_graph().access
+    assert update_schedule(text, doors_from_rows(rows_from_doors(access), access)[0]) == text
+
+
+@pytest.mark.parametrize("setting, host, allowed", [
+    (True, "localhost:8501", True), (True, "127.0.0.1:8501", True), (True, "localhost", True),
+    (False, "localhost:8501", False), ("true", "localhost:8501", False), (True, None, False),
+    (True, "datahall-engine-dev.streamlit.app", False), (True, "192.168.1.20:8501", False), (True, "localhost.evil.com", False)])
+def test_saving_needs_the_setting_and_this_computer(setting, host, allowed):
+    assert saving_allowed(setting, host) is allowed
+
+
+def test_doors_belong_in_one_place(tmp_path):
+    (tmp_path / "rules").mkdir()
+    (tmp_path / "rules" / "a.yaml").write_text("discipline: a\nrooms:\n  - {name: a, label: A, x: {after: outside}, y: {after: outside}, "
+        "length: 5, width: 4, source: t}\ndoors:\n  - {between: [a, outside_x0], width: 1, height: 2, source: t}\n", encoding="utf-8")
+    (tmp_path / "doors.yaml").write_text("doors: []\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="keep one"):
+        load_rules(tmp_path / "rules", schedules=tmp_path)
+
+
+def test_a_bad_schedule_file_is_named(tmp_path):
+    with pytest.raises(ValueError, match="(?s)schedules/doors.yaml.*width"):
+        listed("doors:\n  - {between: [a, b], height: 2, source: t}\n", tmp_path)
+    assert load_door_schedule(tmp_path / "nowhere") is None
 
 
 # ---------------------------------------------------------------- the studio page itself (needs streamlit)
@@ -367,3 +495,28 @@ def test_undo_redo_and_undo_all_step_through_the_changes(monkeypatch):
     assert page.session_state["door_rows"] is None
     click("door_undo_step")                                                             # takes "Undo all" back
     assert page.session_state["door_rows"] == added
+
+
+def test_save_to_project_writes_the_file_and_undo_still_works(monkeypatch, tmp_path):
+    import shutil
+
+    import door_table
+    import rules
+    shutil.copy(SCHEDULES_DIR / "doors.yaml", tmp_path)                                 # never the project's own file
+    monkeypatch.setattr(rules, "SCHEDULES_DIR", tmp_path)
+    monkeypatch.setattr(door_table, "saving_allowed", lambda setting, host: True)
+    count = len(load_door_schedule(tmp_path))
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+    page.button(key="door_save").click().run()
+    assert not page.exception and not page.error
+    assert "Saved to schedules/doors.yaml" in page.success[0].value
+    assert load_door_schedule(tmp_path)[-1].between == ("kitchen", "outside_x1")
+    assert page.session_state["door_rows"] is None                                      # the file is the new starting point
+    page.button(key="door_undo_step").click().run()
+    assert not page.exception and len(page.session_state["door_rows"]) == count
+    assert len(load_door_schedule(tmp_path)) == count + 1                               # undo changes the screen, not the file
+
+
+def test_there_is_no_save_button_without_permission(monkeypatch):
+    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+    assert not [b for b in page.button if b.key == "door_save"]

@@ -38,7 +38,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Wireframe theme.** One button switches the viewer to a dark look: faint faces, glowing edges, an amber building outline, a ground grid kept clear of the building and its dimensions, and dimension text on opaque tags. The design is the same; only the drawing changes, and every colour is in the drawing standard.
 - **Drawing standard as data.** Layer colours, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units, and bar-size pickers (#3 to #8, from the rebar catalog) for the slab, footing and tie bars. A picked size changes the bar's diameter and weight and everything downstream, and the calculation package marks it as a studio pick. Adding a control is a line of YAML, checked against the rule files.
-- **Door schedule.** Under Schedules in the studio's sidebar, every door in a table: move, resize, add or delete one and the drawing, checks and report follow. Adding a door offers only rooms that share a wall and says how big a door fits there as it is typed. An edit that can't work (a deleted door a delivery needs) says why, and the last doors that worked stay on screen. A new door starts at the default size in the rule file, with a sketch of where it lands in its wall. Undo and redo step through every change. The edited list downloads in the rule file's format. The page is public, so a cell takes a plain measurement only, never a formula.
+- **Door schedule.** Under Schedules in the studio's sidebar, every door in a table: move, resize, add or delete one and the drawing, checks and report follow. Adding a door offers only rooms that share a wall and says how big a door fits there as it is typed. An edit that can't work (a deleted door a delivery needs) says why, and the last doors that worked stay on screen. A new door starts at the default size in the rule file, with a sketch of where it lands in its wall. Undo and redo step through every change. On your own computer, *Save to project* writes `schedules/doors.yaml`, changing only the lines of doors that changed so comments stay; the online studio offers that file as a download instead. The page is public, so a cell takes a plain measurement only, never a formula.
 
 
 ## Example
@@ -105,6 +105,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | --- | --- |
 | `graph_engine.py` | `Node`, `Graph`, formula helpers, checks, report generation, `build_graph()` |
 | `rules/*.yaml` | Engineering rules, one file per discipline: inputs with sources, formulas, checks, worked examples |
+| `schedules/doors.yaml` | The door schedule, one door to a line |
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
 | `rooms.py` | Rooms, walls and location rules: turns the room list into nodes, checks and a report section |
 | `doors.py` | Doors, ways out and delivery routes: turns their lists into nodes, checks and a report section |
@@ -120,7 +121,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 576 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 602 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -134,6 +135,7 @@ python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
 python view.py                  # writes web/scene.json and view.html, and opens the viewer
 python -m http.server           # then open http://localhost:8000/web/ for the three.js viewer on its own
 python -m streamlit run app.py  # the studio, with live controls and the 3D viewer
+                                # to let it save schedules: put STUDIO_CAN_SAVE = true in .streamlit/secrets.toml
 
 python -m pytest --cov --cov-report=term-missing    # Test for code coverage (settings in .coveragerc)
 ```
@@ -143,7 +145,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (576 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (602 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

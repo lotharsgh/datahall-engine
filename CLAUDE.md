@@ -64,7 +64,7 @@ room_rules:                  # distances between inside faces
 
 Each room makes `<name>_x_m`, `_y_m`, `_length_m`, `_width_m`, `_height_m`, `_x_end_m`, `_y_end_m` and `_area_m2`, which any formula can use. Place neighbours with `after`, not a fixed distance: the data hall's size follows the racks. These generated formulas need no worked example; `tests/test_rooms.py` covers them.
 
-The same file may have doors, exits and routes (schema in `doors.py`, tests in `tests/test_doors.py`):
+Doors are in `schedules/doors.yaml`; exits and routes are in the file with the rooms (schema in `doors.py`, tests in `tests/test_doors.py`):
 
 ```yaml
 doors:                       # clear openings; optional: name, offset, one_way (first to second only), egress: false
@@ -114,6 +114,7 @@ python graph_engine.py
 
 - `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `doors.py` (doors, exits and routes), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
+- **The studio writes to the project only through `save_schedule()`,** and only when `saving_allowed()` says so (the `STUDIO_CAN_SAVE` secret, on localhost). The online studio is public: never add another way to write a file.
 - **Never pass text typed in the studio to a formula.** Formulas run as Python code and the studio is public. Typed values go through `door_table.measurement()` or a control with fixed choices.
 - Studio controls (which inputs get a slider or a pick-one control, and slider ranges) go in `standards/studio.yaml`, never in `app.py`.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.

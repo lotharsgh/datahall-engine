@@ -7,6 +7,7 @@ table; everything it needs to decide is here.
 """
 import re
 from html import escape
+from pathlib import Path
 
 import yaml
 from pydantic import ValidationError
@@ -130,14 +131,18 @@ def table_rows(records):
     return [{c: None if v is None or v != v else v for c, v in r.items()} for r in records]
 
 
+def _written(v):
+    """A length as the table shows it: the file's own text; a bare number is metres."""
+    return "" if v is None else v if isinstance(v, str) else f"{v:g} m"
+
+
 def rows_from_doors(access):
     """The doors as table rows: a list of dicts with COLUMNS as keys, values as the rule file writes them."""
     text = {name: label for label, name in places(access.layout).items()}
     rows = []
     for d in access.doors.values():
-        written = lambda v: "" if v is None else v if isinstance(v, str) else f"{v:g} m"   # a bare number is metres
-        rows.append(dict(zip(COLUMNS, [text[d.between[0]], text[d.between[1]], written(d.width), written(d.height),
-                                       written(d.offset), d.one_way, d.egress, d.name or "", d.source, d.assumption])))
+        rows.append(dict(zip(COLUMNS, [text[d.between[0]], text[d.between[1]], _written(d.width), _written(d.height),
+                                       _written(d.offset), d.one_way, d.egress, d.name or "", d.source, d.assumption])))
     return rows
 
 
@@ -248,12 +253,119 @@ def new_row(cells):
     return row | {"One way": _flag(cells, "One way", False), "Way out": _flag(cells, "Way out", True)}
 
 
-def doors_yaml(doors):
-    """The doors as the `doors:` list of a rule file, ready to paste over the one that is there."""
-    lines = ["# Doors from the studio's table. Replaces the doors: list in rules/architectural.yaml.", "doors:"]
-    for d in doors:
-        entry = d.model_dump(exclude_defaults=True)
-        entry["between"] = list(d.between)
-        text = yaml.safe_dump(entry, default_flow_style=True, sort_keys=False, allow_unicode=True, width=float("inf"))
-        lines.append(f"  - {text.strip()}")
-    return "\n".join(lines) + "\n"
+def _entry(door):
+    """One door as a schedule file writes it, on one line."""
+    entry = door.model_dump(exclude_defaults=True) | {"between": list(door.between)}
+    return yaml.safe_dump(entry, default_flow_style=True, sort_keys=False, allow_unicode=True, width=float("inf")).strip()
+
+
+def _key(door):
+    """What makes a door the same door after an edit: its name, or the two places it joins."""
+    return door.name or door.between
+
+
+def _as_written(door):
+    """A door's fields with lengths as text, so 2 (metres) in the file equals "2 m" in the table."""
+    lengths = {f: _written(getattr(door, f)) for f in ("width", "height", "offset")}
+    return door.model_dump() | lengths
+
+
+def _end(node):
+    """Where an entry's own text ends: a block entry's end mark runs on into the blank lines and comments after it."""
+    if isinstance(node, yaml.ScalarNode) or node.flow_style:
+        return node.end_mark.index
+    parts = [n for pair in node.value for n in pair] if isinstance(node, yaml.MappingNode) else node.value
+    return max(_end(n) for n in parts)
+
+
+def _comments(text, start, end):
+    """The comments inside an entry. YAML's own tokens say what is text and what isn't, so a # in quotes is safe."""
+    marks = [(t.start_mark.index, t.end_mark.index) for t in yaml.scan(text, Loader=yaml.SafeLoader)]
+    found = []
+    for (_, a), (b, _) in zip(marks, marks[1:]):
+        if start <= a <= b <= end:
+            found += [line[line.index("#"):].rstrip() for line in text[a:b].split("\n") if "#" in line]
+    return found
+
+
+def update_schedule(text, doors):
+    """A door schedule file's text with its list brought up to date, and everything else left as it is.
+
+    Doors that didn't change keep their lines to the character. An edited door is
+    rewritten on one line and keeps its comments. A deleted door's lines go, with a
+    comment on them; comments on lines of their own stay. New doors go at the end.
+
+    Args:
+        text: The file's text, with a `doors:` list.
+        doors: The Door entries it should hold.
+
+    Returns:
+        The new text.
+
+    Raises:
+        ValueError: If the text has no doors list, or the result doesn't read back as
+            these doors (nothing should be saved then).
+    """
+    text = text.replace("\r\n", "\n")
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    pairs = root.value if isinstance(root, yaml.MappingNode) else []
+    key, listed = next(((k, v) for k, v in pairs if k.value == "doors"), (None, None))
+    if not isinstance(listed, yaml.SequenceNode):
+        raise ValueError("the schedule file has no doors: list")
+    old = [Door.model_validate(d) for d in yaml.safe_load(text)["doors"]]
+    wanted = {_key(d): d for d in doors}
+    known = {_key(d) for d in old}
+    lines_for = lambda some: "".join(f"  - {_entry(d)}\n" for d in some)
+    lines = lines_for(d for d in doors if _key(d) not in known)
+    edits = []                                       # (start, end, new text)
+    if listed.flow_style:                            # doors: [] or doors: [{..}, {..}]
+        edits.append((listed.start_mark.index, listed.end_mark.index, "\n" + lines_for(doors).rstrip("\n") if doors else "[]"))
+    else:
+        for node, was in zip(listed.value, old):
+            start, end = node.start_mark.index, _end(node)
+            now = wanted.get(_key(was))
+            first = text.rfind("\n", 0, start) + 1     # the line it starts on, and the end of its last line
+            last = text.find("\n", end) + 1 or len(text)
+            if now is None:
+                edits.append((first, last, ""))
+            elif _as_written(now) != _as_written(was):
+                inside = "".join(f"  {c}\n" for c in _comments(text, start, end))
+                edits.append((first, end, f"{inside}{text[first:start]}{_entry(now)}"))
+        if lines:                                    # after the last entry's line
+            stop = text.find("\n", _end(listed.value[-1])) + 1
+            edits.append((stop or len(text), stop or len(text), lines if stop else "\n" + lines))
+        if not doors:                                # an empty list has to say so
+            colon = key.end_mark.index + 1
+            edits.append((colon, colon, " []"))
+    for start, end, new in sorted(edits, key=lambda e: e[:2], reverse=True):
+        text = text[:start] + new + text[end:]
+    back = {_key(d): _as_written(d) for d in (Door.model_validate(e) for e in yaml.safe_load(text)["doors"])}
+    if back != {k: _as_written(d) for k, d in wanted.items()} or len(wanted) != len(doors):
+        raise ValueError("the updated file doesn't read back as these doors, so nothing was changed")
+    return text
+
+
+def save_schedule(path, doors):
+    """Bring a door schedule file up to date with update_schedule(), keeping its line endings.
+
+    Args:
+        path: The file, such as schedules/doors.yaml.
+        doors: The Door entries it should hold.
+
+    Raises:
+        ValueError: As update_schedule(); the file is then untouched.
+    """
+    path = Path(path)
+    was = path.read_bytes().decode("utf-8")
+    text = update_schedule(was, doors)
+    path.write_bytes((text.replace("\n", "\r\n") if "\r\n" in was else text).encode("utf-8"))
+
+
+def saving_allowed(setting, host):
+    """Whether this studio may write to the project's files: only when it is asked to, and only on this computer.
+
+    Args:
+        setting: The STUDIO_CAN_SAVE secret.
+        host: The address in the visitor's browser, such as "localhost:8501".
+    """
+    return setting is True and (host or "").rsplit(":", 1)[0] in ("localhost", "127.0.0.1")
