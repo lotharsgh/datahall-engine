@@ -8,10 +8,9 @@ a control is a line of YAML, and no input or range lives in the app's code.
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from units import COUNTS, PER_COUNT, RATIOS, UREG, pint_units
+from units import COUNTS, PER_COUNT, RATIOS, UREG, pint_units, read_yaml
 
 STUDIO_FILE = Path(__file__).parent / "standards" / "studio.yaml"
 NAME = "Data Hall 3"
@@ -95,7 +94,7 @@ def load_studio(path=STUDIO_FILE):
     Raises:
         ValueError: If the file doesn't match the schema, naming the file and the field.
     """
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    data = read_yaml(path) or {}
     try:
         return Studio.model_validate(data)
     except ValidationError as e:

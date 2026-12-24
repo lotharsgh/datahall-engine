@@ -7,8 +7,9 @@ viewer draws what scene() gives it, so a colour changes in one place.
 from pathlib import Path
 from typing import Annotated, Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+
+from units import read_yaml
 
 DRAWING_FILE = Path(__file__).parent / "standards" / "drawing.yaml"
 
@@ -124,7 +125,7 @@ class Drawing(Strict):
 
 def load_drawing(path=DRAWING_FILE):
     """Read and validate the drawing standard."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
+    data = read_yaml(path) or {}
     try:
         return Drawing.model_validate(data)
     except ValidationError as e:

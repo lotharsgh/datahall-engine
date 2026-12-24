@@ -15,9 +15,15 @@ def all_examples():
     return cases
 
 
+@pytest.fixture(scope="module")
+def design():
+    """One design for all the worked examples: they read its formulas and never change it."""
+    return build_graph()
+
+
 @pytest.mark.parametrize("ex", all_examples())
-def test_worked_example(ex):
-    g = build_graph()
+def test_worked_example(ex, design):
+    g = design
     assert ex.node in g.nodes, f"example names unknown node '{ex.node}'"
     node = g.nodes[ex.node]
     assert node.formula, f"'{ex.node}' is an input; examples are for calculations and checks"

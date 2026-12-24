@@ -7,13 +7,12 @@ a misspelled field or a bad formula is reported with the file and rule name.
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from graph_engine import Graph
 from doors import Access, Door, Exit, Route, access_nodes, access_section
 from rooms import Layout, Room, RoomRule, Wall, layout_nodes, rooms_section
-from units import COUNTS, check_declared, load_settings, shower, to_internal
+from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
 
 RULES_DIR = Path(__file__).parent / "rules"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
@@ -109,7 +108,7 @@ def load_rule_files(folder=RULES_DIR):
     """Read and validate every rules/*.yaml file. Returns [(path, RuleFile), ...]."""
     files = []
     for path in sorted(Path(folder).glob("*.yaml")):
-        data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        data = read_yaml(path) or {}
         try:
             files.append((path, RuleFile.model_validate(data)))
         except ValidationError as e:
@@ -119,7 +118,7 @@ def load_rule_files(folder=RULES_DIR):
 
 def load_rebar_catalog(path=REBAR_CATALOG):
     """Read the bar-size catalog: {size: (diameter in m, weight in kg/m)}."""
-    data = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    data = read_yaml(path)
     return {size: (to_internal(d["diameter"], "m"), to_internal(d["weight"], "kg/m"))
             for size, d in data["sizes"].items()}
 
