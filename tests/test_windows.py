@@ -309,8 +309,8 @@ def test_editing_a_window_to_another_room(page, tmp_path):
     path.write_text(path.read_text(encoding="utf-8").rstrip() + "   # Ann's\n", encoding="utf-8")
     page.run()
     version = page.session_state["window_version"]
-    click(page, "edit_window")
-    page.selectbox(key=f"edit_window_pick:{version}").select_index(0).run()
+    page.ticks[f"windows:{version}"] = [0]
+    click(page.run(), "edit_window")
     tag = f"{version}-0"
     assert page.text_input(key=f"add_window_sill:{tag}").value == "30 in"
     page.selectbox(key=f"add_window_from:{tag}").set_value("Office 1").run()
@@ -327,9 +327,23 @@ def test_editing_a_window_to_another_room(page, tmp_path):
 def test_a_window_being_edited_does_not_overlap_itself(page):
     choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
     click(page, "add_window_save:1")
-    click(page, "edit_window")
-    page.selectbox(key="edit_window_pick:2").select_index(0).run()
+    page.ticks["windows:2"] = [0]
+    click(page.run(), "edit_window")
     assert not [c for c in page.caption if "overlaps" in c.value]
     page.text_input(key="add_window_offset:2-0").set_value("1 ft").run()
     click(page, "add_window_save:2-0")
     assert not page.error and page.session_state["window_rows"]["windows"][0]["From wall's near end"] == "1 ft"
+
+
+def test_deleting_a_window_asks_first(page):
+    assert page.button(key="edit_window").disabled and page.button(key="delete_window").disabled
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    click(page, "add_window_save:1")
+    page.ticks["windows:2"] = [0]
+    click(page.run(), "delete_window")
+    assert "this window" in page.warning[0].value and "Kitchen to Outside (x1 side)" in page.warning[0].value
+    assert len(page.session_state["window_rows"]["windows"]) == 1
+    click(page, "delete_window_yes:2")
+    assert page.session_state["window_rows"] is None                                    # as in the file again: no windows
+    click(page, "window_undo_step")
+    assert len(page.session_state["window_rows"]["windows"]) == 1

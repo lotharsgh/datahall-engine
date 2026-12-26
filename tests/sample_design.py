@@ -2,6 +2,7 @@
 import tempfile
 from functools import lru_cache
 from pathlib import Path
+from types import SimpleNamespace
 
 import yaml
 
@@ -65,28 +66,39 @@ def studio_page(monkeypatch, folder, can_save=False):
         can_save: True to show Save to project, which then writes in `folder`.
 
     Returns:
-        Streamlit's AppTest, after its first run.
+        Streamlit's AppTest, after its first run. Its `ticks` stands in for the mouse, which AppTest
+        has no way to use in a table: {"doors:1": [0, 2]} ticks two rows of the table with that key.
     """
     import pytest
     pytest.importorskip("streamlit.testing.v1")
     from streamlit.testing.v1 import AppTest
 
+    import streamlit as st
+
     import graph_engine
     import rules
     import schedule_file
     project = frozen_project(folder)
+    ticks, real_table = {}, st.dataframe
+
+    def table(data, key=None, **options):
+        """The real table, with the rows in `ticks` ticked."""
+        drawn = real_table(data, key=key, **options)
+        return SimpleNamespace(selection=SimpleNamespace(rows=ticks[key])) if key in ticks else drawn
 
     def build_graph(doors=None, windows=None, catalog=None):
         """The frozen project's design."""
         catalog = catalog or rules.load_window_catalog(project / "catalog" / "windows.yaml")
         return load_rules(project / "rules", doors, project / "schedules", windows, catalog)
 
+    monkeypatch.setattr(st, "dataframe", table)
     monkeypatch.setattr(graph_engine, "build_graph", build_graph)
     monkeypatch.setattr(rules, "SCHEDULES_DIR", project / "schedules")
     monkeypatch.setattr(rules, "WINDOW_CATALOG", project / "catalog" / "windows.yaml")
     monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: can_save)
     page = AppTest.from_file(str(Path(graph_engine.__file__).parent / "app.py"), default_timeout=120).run()
     assert not page.exception, page.exception
+    page.ticks = ticks
     return page
 
 

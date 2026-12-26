@@ -139,9 +139,12 @@ def forget(kind):
     restart(kind, None)
 
 
-def adding(kind, what):
-    """Open a schedule's fields to add or edit ("door", "edit_door", "window", "edit_window", "size"), or close them with None."""
-    keep(kind, adding=what)
+def adding(kind, what, chosen=()):
+    """Open a schedule's fields to add, edit or delete ("door", "edit_door", "delete_door", "size"), or close them with None.
+
+    `chosen` is the numbers of the rows ticked at that moment: a tick changed later doesn't change what is being edited or deleted.
+    """
+    keep(kind, adding=what, chosen=list(chosen))
 
 
 values, bars = {}, {}
@@ -215,20 +218,22 @@ def renames(kind, rows):
     return {row_key(kind)(r): r["_was"] for r in rows if "_was" in r}
 
 
-def edit_table(key, rows, columns, locked=(), lengths=(), ticks=(), picks=None, kind=None):
-    """An editable table; returns its rows. `picks` gives a column's choices: {column: [choice, ...]}.
-
-    With a `kind`, a row whose name changes remembers which entry of the file it was.
-    """
+def edit_table(key, rows, columns, locked=(), lengths=()):
+    """An editable table; returns its rows."""
     cells = {c: st.column_config.TextColumn(c, disabled=c in locked) for c in columns}
     cells |= {c: st.column_config.TextColumn(c, validate=LENGTH) for c in lengths}
-    cells |= {c: st.column_config.CheckboxColumn(c) for c in ticks}
-    cells |= {c: st.column_config.SelectboxColumn(c, options=options) for c, options in (picks or {}).items()}
     table = st.data_editor(pd.DataFrame(rows, columns=columns), key=key, num_rows="delete", hide_index=True, column_config=cells)
-    after = table_rows(table.to_dict("records"))
-    if kind is None:
-        return after
-    return [follow(rows[i], row, row_key(kind)) for i, row in zip(table.index, after)]     # deleted rows leave gaps in the index
+    return table_rows(table.to_dict("records"))
+
+
+def tick_table(kind, rows, columns, version):
+    """The schedule as a table to tick rows in; returns the ticked rows' numbers.
+
+    st.dataframe, because st.data_editor never tells Python which rows are ticked; the cost is that its cells can't be edited.
+    """
+    table = st.dataframe(pd.DataFrame(rows, columns=columns), key=f"{kind}s:{version}", hide_index=True,
+                         on_select="rerun", selection_mode="multi-row")
+    return sorted(i for i in table.selection.rows if i < len(rows))
 
 
 def pick_wall(kind, fields, near, first, second, starts, version, old):
@@ -281,18 +286,41 @@ def refuse(problem, editing=False):
     st.error(f"Not {'changed' if editing else 'added'}. {problem}")
 
 
-def open_buttons(kind):
-    """The buttons that open the fields: Add and Edit, side by side."""
-    add, change, _ = st.columns([1, 1, 5])
+def open_buttons(kind, ticked):
+    """Add, Edit and Delete, side by side; Edit and Delete wait until a row is ticked."""
+    add, change, drop, _ = st.columns([1, 1, 1, 4])
+    hint = None if ticked else "Tick a row in the table first."
     add.button(f"Add {kind}", key=f"add_{kind}", on_click=adding, args=(kind, kind))
-    change.button(f"Edit {kind}", key=f"edit_{kind}", on_click=adding, args=(kind, f"edit_{kind}"))
+    change.button(f"Edit {kind}", key=f"edit_{kind}", disabled=not ticked, help=hint, on_click=adding, args=(kind, f"edit_{kind}", ticked))
+    drop.button(f"Delete {kind}{'s' if len(ticked) > 1 else ''}", key=f"delete_{kind}", disabled=not ticked, help=hint, on_click=adding,
+                args=(kind, f"delete_{kind}", ticked))
+
+
+def row_title(kind, row):
+    """What a row is called in words, such as "Corridor to Kitchen"."""
+    first, second = PLACE_COLUMNS[kind]
+    return f"{row[first]} to {row[second]}" + (f" ({row['Name']})" if row.get("Name") else "")
+
+
+def confirm_delete(kind, rows, version):
+    """Name the rows about to go and ask; returns the rows that are left once the answer is yes, else None."""
+    going = [i for i in state(kind, "chosen", []) if i < len(rows)]
+    several = len(going) > 1
+    st.warning(f"Delete {f'these {len(going)} {kind}s' if several else f'this {kind}'}?\n\n"
+               + "\n".join(f"- {row_title(kind, rows[i])}" for i in going) + "\n\nUndo can bring back what you delete.")
+    yes, no, _ = st.columns([1, 1, 4])
+    no.button("Cancel", key=f"delete_{kind}_cancel:{version}", on_click=adding, args=(kind, None))
+    if yes.button(f"Yes, delete {len(going) if several else ''}".strip(), key=f"delete_{kind}_yes:{version}", type="primary"):
+        return [row for i, row in enumerate(rows) if i not in going]
+    return None
 
 
 def pick_row(kind, rows, version):
-    """The list that says which row to edit; returns its number, or None with only a Cancel button drawn."""
-    first, second = PLACE_COLUMNS[kind]
-    title = lambda i: f"{rows[i][first]} to {rows[i][second]}" + (f" ({rows[i]['Name']})" if rows[i].get("Name") else "")
-    which = st.selectbox(f"Which {kind}", list(range(len(rows))), index=None, format_func=title, placeholder=f"Choose a {kind}",
+    """The number of the ticked row to edit. With several ticked it asks which, and gives None until there is an answer."""
+    chosen = [i for i in state(kind, "chosen", []) if i < len(rows)]
+    if len(chosen) == 1:
+        return chosen[0]
+    which = st.selectbox(f"Which {kind}", chosen, index=None, format_func=lambda i: row_title(kind, rows[i]), placeholder=f"Choose a {kind}",
                          key=f"edit_{kind}_pick:{version}")
     if which is None:
         st.button("Cancel", key=f"edit_{kind}_cancel:{version}", on_click=adding, args=(kind, None))
@@ -304,6 +332,14 @@ def put_row(kind, rows, which, row):
     if which is None:
         return [*rows, row]
     return [*rows[:which], follow(rows[which], row, row_key(kind)), *rows[which + 1:]]
+
+
+def source_fields(kind, old, version):
+    """Where the numbers come from, and what was assumed: a row's last two columns."""
+    s, a = st.columns(2)
+    return {"Source": s.text_input("Source", value=old.get("Source") or "", placeholder="studio table, not confirmed",
+                                   key=f"add_{kind}source:{version}"),
+            "Assumption": a.text_input("Assumption", value=old.get("Assumption") or "", key=f"add_{kind}assumption:{version}")}
 
 
 def check_new(tried, key):
@@ -323,29 +359,32 @@ def buttons(kind, version, what):
 # ---------------------------------------------------------------- the door schedule
 
 def door_schedule(rows):
-    """Draw the door table and, when asked, the fields that add a door; return the table's rows."""
+    """Draw the door table with its buttons and fields; return the table's rows."""
     st.subheader("Door schedule")
-    st.caption("Double-click a cell to change it, or tick a row's left edge and press Delete. Lengths need a unit: 3 ft, 90 in, 7'-6\". Leave the "
-               f"distance from the wall's near end empty to centre the door. {NEAR_END} To move a door to another wall, use Edit "
-               f"door. One way means from the first room to the second. {HOW_KEPT}")
-    version = state("door", "version", 0)
-    rows = edit_table(f"doors:{version}", rows, COLUMNS, locked=("From", "To"), ticks=("One way", "Way out"),
-                      lengths=("Width", "Height", "From wall's near end"), kind="door")
-    add_door(rows, version)
+    st.caption("Tick rows at their left edge to edit or delete them. Lengths need a unit: 3 ft, 90 in, 7'-6\". Leave the "
+               f"distance from the wall's near end empty to centre the door. {NEAR_END} "
+               f"One way means from the first room to the second. {HOW_KEPT}")
+    change_doors(rows, state("door", "version", 0))
     return rows
 
 
 @st.fragment
-def add_door(rows, version):
-    """The fields that add a door or edit one. Each answer narrows the next, and only this part of the page reruns.
+def change_doors(rows, version):
+    """The door table and what adds, edits or deletes a door. Each answer narrows the next, and only this part of the page reruns.
 
     Args:
         rows: The table's rows.
         version: Part of every key, so the fields empty once a door is saved.
     """
-    mode = state("door", "adding")
+    ticked, mode = tick_table("door", rows, COLUMNS, version), state("door", "adding")
     if mode is None:
-        open_buttons("door")
+        open_buttons("door", ticked)
+        return
+    if mode == "delete_door":
+        left = confirm_delete("door", rows, version)
+        if left is not None:
+            restart("door", left)
+            st.rerun()
         return
     st.markdown(f"**{'Add' if mode == 'door' else 'Edit'} door**")
     which, old = None, {}
@@ -354,6 +393,7 @@ def add_door(rows, version):
         if which is None:
             return
         old, version = rows[which], f"{version}-{which}"      # its own keys, so another door's values don't stay in the fields
+        st.caption(row_title("door", old))
     current, near_text = last_good(), "From wall's near end"
     near = neighbours(current)
     a, b, w, h, o = st.columns(5)
@@ -374,6 +414,7 @@ def add_door(rows, version):
     row["One way"] = c.checkbox("One way", value=bool(old.get("One way", False)), key=f"add_one_way:{version}")
     row["Way out"] = d.checkbox("Way out", value=bool(old.get("Way out", True)), key=f"add_way_out:{version}")
     row["Name"] = n.text_input("Name (only for a second door between the same rooms)", value=old.get("Name") or "", key=f"add_name:{version}")
+    row |= source_fields("", old, version)
     if not buttons("door", version, "door"):
         return
     try:
@@ -393,29 +434,35 @@ def add_door(rows, version):
 def window_schedule(rows):
     """Draw the window table, the sizes to choose from, and the fields that add to them; return both tables' rows."""
     st.subheader("Window schedule")
-    st.caption("Double-click a cell to change it, or tick a row's left edge and press Delete. Type is a size from the list below. Sill is the height "
+    st.caption("Tick rows at their left edge to edit or delete them. Type is a size from the list below. Sill is the height "
                f"from the floor to the window's bottom; empty means {shown(g.get(SILL))}. Leave the distance from the wall's near "
-               f"end empty to centre the window. {NEAR_END} To move a window to another wall, use Edit window. {HOW_KEPT}")
+               f"end empty to centre the window. {NEAR_END} {HOW_KEPT}")
     version = state("window", "version", 0)
-    windows = edit_table(f"windows:{version}", rows["windows"], wt.COLUMNS, locked=("Room", "Other side"), lengths=("Sill", wt.NEAR),
-                         picks={"Type": [r["Type"] for r in rows["sizes"]]}, kind="window")
-    tables = {"windows": windows, "sizes": rows["sizes"]}
-    fields = st.container()                        # Add window goes above the sizes, but needs them read first
+    tables = {"windows": rows["windows"], "sizes": rows["sizes"]}
+    fields = st.container()                        # the windows go above the sizes, but need them read first
     st.markdown("**Window sizes to choose from**")
-    st.caption("Changing a size changes every window of that type. The calculation package lists only the types in use.")
+    st.caption("Double-click a cell to change it. Changing a size changes every window of that type. "
+               "The calculation package lists only the types in use.")
     tables["sizes"] = edit_table(f"sizes:{version}", rows["sizes"], wt.SIZE_COLUMNS, locked=("Type",), lengths=("Width", "Height"))
     with fields:
-        add_window(tables, version)
+        change_windows(tables, version)
     add_size(tables, version)
     return tables
 
 
 @st.fragment
-def add_window(tables, version):
-    """The fields that add a window or edit one: a wall, then only the sizes that fit it."""
+def change_windows(tables, version):
+    """The window table and what adds, edits or deletes a window: a wall, then only the sizes that fit it."""
     mode, rows = state("window", "adding"), tables["windows"]
+    ticked = tick_table("window", rows, wt.COLUMNS, version)
+    if mode == "delete_window":
+        left = confirm_delete("window", rows, version)
+        if left is not None:
+            restart("window", tables | {"windows": left})
+            st.rerun()
+        return
     if mode not in ("window", "edit_window"):
-        open_buttons("window")
+        open_buttons("window", ticked)
         return
     st.markdown(f"**{'Add' if mode == 'window' else 'Edit'} window**")
     which, old = None, {}
@@ -424,6 +471,7 @@ def add_window(tables, version):
         if which is None:
             return
         old, version = rows[which], f"{version}-{which}"
+        st.caption(row_title("window", old))
     current = last_good()
     near = neighbours(current)
     a, b, t, s, o = st.columns(5)
@@ -454,6 +502,7 @@ def add_window(tables, version):
         show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[wt.NEAR], near_end, g.get(SILL) if sill is None else sill, height,
                   mine, where.get("offset"))
     row["Name"] = st.text_input("Name (only when the wall already has a window)", value=old.get("Name") or "", key=f"add_window_name:{version}")
+    row |= source_fields("window_", old, version)
     if not buttons("window", version, "window"):
         return
     try:

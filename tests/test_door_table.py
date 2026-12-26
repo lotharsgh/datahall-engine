@@ -411,27 +411,28 @@ def test_a_bad_schedule_file_is_named(tmp_path):
 def run_page(monkeypatch, tmp_path):
     """A function that opens the studio on a frozen project, with Schedules > Doors open.
 
-    Its `edit` changes the door table's rows as a person would, `adding` opens the Add
+    Its `edit` changes the schedule's rows behind the fields' back, `adding` opens the Add
     fields, and `can_save` shows Save to project, which writes in tmp_path.
     """
     def run(edit=None, schedule=True, adding=False, can_save=False):
         """Open the page."""
-        pytest.importorskip("streamlit.testing.v1")
-        import pandas as pd
-        import streamlit as st
-        if edit:
-            def edited(table, **_):
-                """The table after the edit."""
-                rows = table.to_dict("records")
-                edit(rows)
-                return pd.DataFrame(rows, columns=COLUMNS)
-            monkeypatch.setattr(st, "data_editor", edited)
         page = studio_page(monkeypatch, tmp_path, can_save)
         for key in ["schedule:Doors"] * schedule + ["add_door"] * adding:
             page.button(key=key).click().run()
+        if edit:
+            rows = file_rows()
+            edit(rows)
+            page.session_state["door_start"] = rows
+            page.run()
         assert not page.exception, page.exception
         return page
     return run
+
+
+def file_rows():
+    """The frozen project's doors as table rows, while a page test runs."""
+    import graph_engine
+    return rows_from_doors(graph_engine.build_graph().access)
 
 
 def test_the_studio_page_runs(run_page):
@@ -559,20 +560,75 @@ def test_there_is_no_save_button_without_permission(run_page):
     assert not [b for b in page.button if b.key == "door_save"]
 
 
-def edit_row(page, kind, title):
-    """Open Edit and choose a row by what the list calls it; returns the key ending its fields use."""
-    page.button(key=f"edit_{kind}").click().run()
-    pick = page.selectbox(key=f"edit_{kind}_pick:1")
-    which = list(pick.options).index(title)
-    pick.select_index(which).run()
+def tick(page, *titles):
+    """Tick doors by name, such as "Corridor to Kitchen"; returns their row numbers."""
+    names = [f"{r['From']} to {r['To']}" for r in file_rows()]
+    page.ticks["doors:1"] = [names.index(t) for t in titles]
+    page.run()
     assert not page.exception, page.exception
+    return page.ticks["doors:1"]
+
+
+def press(page, key):
+    """Press a button by key."""
+    page.button(key=key).click().run()
+    assert not page.exception, page.exception
+
+
+def edit_row(page, title):
+    """Tick a door and press Edit; returns the key ending its fields use."""
+    which, = tick(page, title)
+    press(page, "edit_door")
     return f"1-{which}"
+
+
+def test_edit_and_delete_wait_for_a_tick(run_page):
+    page = run_page()
+    assert page.button(key="edit_door").disabled and page.button(key="delete_door").disabled
+    assert not page.button(key="add_door").disabled
+    tick(page, "Corridor to Kitchen")
+    assert not page.button(key="edit_door").disabled and not page.button(key="delete_door").disabled
+
+
+def test_with_several_ticked_edit_asks_which(run_page):
+    page = run_page()
+    _, second = tick(page, "Corridor to Kitchen", "Corridor to Mechanical")
+    press(page, "edit_door")
+    pick = page.selectbox(key="edit_door_pick:1")
+    assert set(pick.options) == {"Corridor to Kitchen", "Corridor to Mechanical"}       # only the ticked ones
+    pick.select_index(list(pick.options).index("Corridor to Mechanical")).run()
+    assert page.selectbox(key=f"add_to:1-{second}:Corridor").value == "Mechanical"
+
+
+def test_delete_asks_first_and_undo_brings_the_doors_back(run_page):
+    page, before = run_page(), file_rows()
+    going = tick(page, "Corridor to Kitchen", "Corridor to Storage")
+    press(page, "delete_door")
+    assert "these 2 doors" in page.warning[0].value and "Corridor to Kitchen" in page.warning[0].value
+    assert not page.session_state["door_rows"]                                          # nothing is gone yet
+    press(page, "delete_door_cancel:1")
+    assert not page.warning and not page.session_state["door_rows"]
+    press(page, "delete_door")
+    page.ticks["doors:1"] = [0]                                                         # ticked after asking: not what was agreed to
+    press(page, "delete_door_yes:1")
+    assert page.session_state["door_rows"] == [r for i, r in enumerate(before) if i not in going]
+    assert page.button(key="delete_door").disabled                                      # the new table has nothing ticked
+    press(page, "door_undo_step")
+    assert page.session_state["door_rows"] is None
+
+
+def test_the_source_of_a_door_can_be_edited(run_page):
+    page = run_page()
+    tag = edit_row(page, "Corridor to Kitchen")
+    page.text_input(key=f"add_source:{tag}").set_value("sheet A-101").run()
+    press(page, f"add_save:{tag}")
+    assert not page.error and page.session_state["door_rows"][int(tag.split("-")[1])]["Source"] == "sheet A-101"
 
 
 def test_editing_a_door_starts_from_its_values_and_replaces_it(run_page, tmp_path):
     page = run_page(can_save=True)
     before = load_door_schedule(tmp_path / "schedules")
-    tag = edit_row(page, "door", "Corridor to Kitchen")
+    tag = edit_row(page, "Corridor to Kitchen")
     assert page.selectbox(key=f"add_from:{tag}").value == "Corridor" and page.text_input(key=f"add_width:{tag}").value == "3 ft"
     page.selectbox(key=f"add_from:{tag}").set_value("Restrooms").run()
     page.selectbox(key=f"add_to:{tag}:Restrooms").set_value("Kitchen").run()
@@ -589,7 +645,7 @@ def test_editing_a_door_starts_from_its_values_and_replaces_it(run_page, tmp_pat
 
 def test_a_formula_survives_an_edit_that_leaves_it_alone(run_page):
     page = run_page()
-    tag = edit_row(page, "door", "Data hall to Outside (x0 side)")
+    tag = edit_row(page, "Data hall to Outside (x0 side)")
     formula = page.text_input(key=f"add_offset:{tag}").value
     assert "side_clearance_m" in formula and any("a formula from the file" in c.value for c in page.caption)
     page.text_input(key=f"add_width:{tag}").set_value("4 ft").run()
@@ -601,7 +657,7 @@ def test_a_formula_survives_an_edit_that_leaves_it_alone(run_page):
 
 def test_an_edit_that_cannot_work_changes_nothing(run_page):
     page = run_page()
-    tag = edit_row(page, "door", "Corridor to Kitchen")
+    tag = edit_row(page, "Corridor to Kitchen")
     page.text_input(key=f"add_width:{tag}").set_value("20 ft").run()
     page.button(key=f"add_save:{tag}").click().run()
     assert "Not changed." in page.error[0].value and not page.session_state["door_rows"]
