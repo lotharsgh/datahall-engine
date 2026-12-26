@@ -52,7 +52,7 @@ def _comments(text, start, end):
     return found
 
 
-def update_entries(text, name, items, model):
+def update_entries(text, name, items, model, renamed=None):
     """A file's text with one of its lists brought up to date, and everything else left as it is.
 
     Entries that didn't change keep their lines to the character. An edited entry is
@@ -64,6 +64,8 @@ def update_entries(text, name, items, model):
         name: The list's name, such as "doors"; or a set of named entries, such as "sizes".
         items: What it should hold: a list of entries, or {name: entry} for named ones.
         model: The entries' class, such as doors.Door.
+        renamed: {key now: key in the file} for entries whose key changed (a door given
+            another room or name), so they keep their place and their comments.
 
     Returns:
         The new text.
@@ -94,6 +96,9 @@ def update_entries(text, name, items, model):
     wanted = dict(items) if named else {entry_key(i): i for i in items}
     old = read(text)
     known = {k for k, _ in old}
+    # A renamed entry takes over its old line, unless another entry has that key now.
+    follows = {was: now for now, was in (renamed or {}).items() if was in known and was not in wanted and now in wanted and now not in known}
+    known |= set(follows.values())
     margin = "  "                                    # new lines start where the file's own do
     if not block.flow_style and block.value:
         at = (block.value[-1][0] if named else block.value[-1]).start_mark.index
@@ -111,7 +116,7 @@ def update_entries(text, name, items, model):
     else:
         nodes = [(k.start_mark.index, v) for k, v in block.value] if named else [(v.start_mark.index, v) for v in block.value]
         for (start, node), (key, was) in zip(nodes, old):
-            end, now = _end(node), wanted.get(key)
+            end, now = _end(node), wanted.get(follows.get(key, key))
             first = text.rfind("\n", 0, start) + 1     # the line it starts on, and the end of its last line
             last = text.find("\n", end) + 1 or len(text)
             if now is None:
@@ -141,15 +146,16 @@ def save_files(changes):
     """Bring several files up to date together: every new text is worked out before any file is written.
 
     Args:
-        changes: [(path, name, items, model), ...], as update_entries() takes them.
+        changes: [(path, name, items, model, renamed), ...], as update_entries() takes
+            them; renamed may be left out.
 
     Raises:
         ValueError: As update_entries(); no file has been touched then.
     """
     ready = []
-    for path, name, items, model in changes:
+    for path, *change in changes:
         was = Path(path).read_bytes().decode("utf-8")
-        text = update_entries(was, name, items, model)
+        text = update_entries(was, *change)
         ready.append((Path(path), text.replace("\n", "\r\n") if "\r\n" in was else text))
     for path, text in ready:
         path.write_bytes(text.encode("utf-8"))

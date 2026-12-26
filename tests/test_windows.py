@@ -298,3 +298,38 @@ def test_doors_and_windows_undo_separately(page):
     assert [b.key for b in page.button if b.key in ("window_undo_step", "door_undo_step")] == ["window_undo_step"]
     click(page, "schedule:Doors")
     assert page.session_state["window_rows"]["windows"]                                 # still there with Doors open
+
+
+def test_editing_a_window_to_another_room(page, tmp_path):
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    page.text_input(key="add_window_sill:1").set_value("30 in").run()
+    click(page, "add_window_save:1")
+    click(page, "window_save")
+    path = tmp_path / "schedules" / "windows.yaml"
+    path.write_text(path.read_text(encoding="utf-8").rstrip() + "   # Ann's\n", encoding="utf-8")
+    page.run()
+    version = page.session_state["window_version"]
+    click(page, "edit_window")
+    page.selectbox(key=f"edit_window_pick:{version}").select_index(0).run()
+    tag = f"{version}-0"
+    assert page.text_input(key=f"add_window_sill:{tag}").value == "30 in"
+    page.selectbox(key=f"add_window_from:{tag}").set_value("Office 1").run()
+    page.selectbox(key=f"add_window_to:{tag}:Office 1").set_value("Outside (x1 side)").run()
+    kind = page.selectbox(key=f"add_window_type:{tag}:Office 1:Outside (x1 side)")
+    assert kind.value == "W1"                                                           # it still fits, so it stays chosen
+    click(page, f"add_window_save:{tag}")
+    assert not page.error and len(page.session_state["window_rows"]["windows"]) == 1
+    click(page, "window_save")
+    text = path.read_text(encoding="utf-8")
+    assert "[office_1, outside_x1]" in text and "kitchen" not in text and text.endswith("# Ann's\n")
+
+
+def test_a_window_being_edited_does_not_overlap_itself(page):
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    click(page, "add_window_save:1")
+    click(page, "edit_window")
+    page.selectbox(key="edit_window_pick:2").select_index(0).run()
+    assert not [c for c in page.caption if "overlaps" in c.value]
+    page.text_input(key="add_window_offset:2-0").set_value("1 ft").run()
+    click(page, "add_window_save:2-0")
+    assert not page.error and page.session_state["window_rows"]["windows"][0]["From wall's near end"] == "1 ft"

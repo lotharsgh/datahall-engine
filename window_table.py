@@ -123,7 +123,7 @@ def next_type(taken):
     return next(f"W{n}" for n in range(1, len(taken) + 2) if f"w{n}" not in taken)
 
 
-def free_stretches(g, a, b, wall, bottom, height):
+def free_stretches(g, a, b, wall, bottom, height, skip=None):
     """Where a shared wall is clear for an opening of this height at this sill: [(from, to), ...] in m from the near end.
 
     Args:
@@ -131,8 +131,9 @@ def free_stretches(g, a, b, wall, bottom, height):
         a, b: The two places.
         wall: The shared wall's length, in m.
         bottom, height: The new opening's sill and height, in m.
+        skip: The prefix of an opening to leave out, such as the one being edited.
     """
-    taken = sorted((o, o + w) for _, o, w, low, tall in in_wall(g, a, b) if low < bottom + height - 1e-3 and bottom < low + tall - 1e-3)
+    taken = sorted((o, o + w) for _, o, w, low, tall in in_wall(g, a, b, skip) if low < bottom + height - 1e-3 and bottom < low + tall - 1e-3)
     free, at = [], 0.0
     for start, end in taken:
         if start > at + 1e-3:

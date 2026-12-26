@@ -16,7 +16,7 @@ import streamlit as st
 import graph_engine
 import schedule_file
 import window_table as wt
-from door_table import (COLUMNS, LENGTH, doors_from_rows, entry_problem, length_or_none, neighbours, new_row, places,
+from door_table import (COLUMNS, LENGTH, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
                         rows_from_doors, table_rows, wall_sketch)
 from doors import Door
 from openings import in_wall, opening_problem, overlap_problem
@@ -140,7 +140,7 @@ def forget(kind):
 
 
 def adding(kind, what):
-    """Open the fields that add something to a schedule ("door", "window" or "size"), or close them with None."""
+    """Open a schedule's fields to add or edit ("door", "edit_door", "window", "edit_window", "size"), or close them with None."""
     keep(kind, adding=what)
 
 
@@ -195,51 +195,115 @@ HOW_KEPT = ("Save to project keeps your changes in the project's files." if CAN_
 NEAR_END = "The near end is the left or top end of the wall in the plan view."
 
 
-def edit_table(key, rows, columns, locked=(), lengths=(), ticks=(), picks=None):
-    """An editable table; returns its rows. `picks` gives a column's choices: {column: [choice, ...]}."""
+PLACE_COLUMNS = {"door": ("From", "To"), "window": ("Room", "Other side")}
+
+
+def row_key(kind):
+    """A function giving a table row's key, as schedule_file.entry_key() gives a door's or a window's."""
+    first, second = PLACE_COLUMNS[kind]
+    return lambda row: row.get("Name") or (PLACES.get(row[first]), PLACES.get(row[second]))
+
+
+def prefix(kind, row):
+    """The node prefix of the opening in a table row, such as "door_corridor_mechanical"."""
+    key = row_key(kind)(row)
+    return f"{kind}_{key if isinstance(key, str) else '_'.join(str(p) for p in key)}"
+
+
+def renames(kind, rows):
+    """{key now: key in the file} for the rows whose rooms or name changed."""
+    return {row_key(kind)(r): r["_was"] for r in rows if "_was" in r}
+
+
+def edit_table(key, rows, columns, locked=(), lengths=(), ticks=(), picks=None, kind=None):
+    """An editable table; returns its rows. `picks` gives a column's choices: {column: [choice, ...]}.
+
+    With a `kind`, a row whose name changes remembers which entry of the file it was.
+    """
     cells = {c: st.column_config.TextColumn(c, disabled=c in locked) for c in columns}
     cells |= {c: st.column_config.TextColumn(c, validate=LENGTH) for c in lengths}
     cells |= {c: st.column_config.CheckboxColumn(c) for c in ticks}
     cells |= {c: st.column_config.SelectboxColumn(c, options=options) for c, options in (picks or {}).items()}
     table = st.data_editor(pd.DataFrame(rows, columns=columns), key=key, num_rows="delete", hide_index=True, column_config=cells)
-    return table_rows(table.to_dict("records"))
+    after = table_rows(table.to_dict("records"))
+    if kind is None:
+        return after
+    return [follow(rows[i], row, row_key(kind)) for i, row in zip(table.index, after)]     # deleted rows leave gaps in the index
 
 
-def pick_wall(kind, fields, near, first, second, starts, version):
-    """The two choices that name a wall: the second offers only places that touch the first."""
+def pick_wall(kind, fields, near, first, second, starts, version, old):
+    """The two choices that name a wall: the second offers only places that touch the first. `old` is the row being edited."""
     a, b = fields
-    start = a.selectbox(first, starts, index=None, key=f"add_{kind}from:{version}")
-    end = b.selectbox(second, list(near.get(start, {})), index=None, disabled=start is None,
+    at = lambda options, value: options.index(value) if value in options else None
+    start = a.selectbox(first, starts, index=at(starts, old.get(first)), key=f"add_{kind}from:{version}")
+    ends = list(near.get(start, {}))
+    end = b.selectbox(second, ends, index=at(ends, old.get(second)) if start == old.get(first) else None, disabled=start is None,
                       placeholder=f"Choose {first} first" if start is None else "Choose a place", key=f"add_{kind}to:{version}:{start}")
     return start, end
 
 
+def is_kept(typed, old):
+    """True for the file's own text that isn't a length, such as a formula, while nobody has changed it."""
+    return bool(typed) and typed == old and length_or_none(typed) is None
+
+
 def say_limits(fields):
-    """Under each field, the most that fits, or what is wrong: fields is [(field, typed text, most in m), ...]."""
-    for field, typed, most in fields:
+    """Under each field, the most that fits, or what is wrong: fields is [(field, typed text, most in m, text before), ...]."""
+    for field, typed, most, old in fields:
+        if is_kept(typed, old):
+            field.caption("a formula from the file; type a length to replace it")
+            continue
         problem = entry_problem(typed, most, shown)
         field.caption(f":red[{problem}]" if problem else f"up to {shown(max(most, 0))}")
 
 
-def show_wall(current, names, wall, width, offset_text, near_end, bottom, height):
-    """The wall with the new opening and the ones already there, and where there is room when they overlap."""
-    offset = length_or_none(offset_text)
+def show_wall(current, names, wall, width, offset_text, near_end, bottom, height, skip=None, kept=None):
+    """The wall with this opening and the ones already there, and where there is room when they overlap.
+
+    `skip` is the prefix of the opening being edited, and `kept` where a formula puts it.
+    """
+    offset = length_or_none(offset_text) if kept is None else kept
     if offset is None and (offset_text or "").strip():
         return                                     # not readable yet
-    others = [(o, w) for _, o, w, _, _ in in_wall(current, *names)]
+    others = [(o, w) for _, o, w, _, _ in in_wall(current, *names, skip)]
     sketch = wall_sketch(wall, width, offset, near_end, shown, others)
     if sketch:
         st.image(sketch)
     at = (wall - width) / 2 if offset is None else offset
-    free = wt.free_stretches(current, *names, wall, bottom, height)
+    free = wt.free_stretches(current, *names, wall, bottom, height, skip)
     if others and width > 0 and not any(lo <= at + 1e-3 and at + width <= hi + 1e-3 for lo, hi in free):
         room = [f"{shown(lo)} to {shown(hi)}" for lo, hi in free if hi - lo >= width - 1e-3]
         st.caption(f":red[It overlaps an opening already in this wall.] Free from the near end: {', '.join(room) or 'nowhere this wide'}.")
 
 
-def refuse(problem):
-    """Say why nothing was added."""
-    st.error(f"Not added. {problem}")
+def refuse(problem, editing=False):
+    """Say why nothing was added or changed."""
+    st.error(f"Not {'changed' if editing else 'added'}. {problem}")
+
+
+def open_buttons(kind):
+    """The buttons that open the fields: Add and Edit, side by side."""
+    add, change, _ = st.columns([1, 1, 5])
+    add.button(f"Add {kind}", key=f"add_{kind}", on_click=adding, args=(kind, kind))
+    change.button(f"Edit {kind}", key=f"edit_{kind}", on_click=adding, args=(kind, f"edit_{kind}"))
+
+
+def pick_row(kind, rows, version):
+    """The list that says which row to edit; returns its number, or None with only a Cancel button drawn."""
+    first, second = PLACE_COLUMNS[kind]
+    title = lambda i: f"{rows[i][first]} to {rows[i][second]}" + (f" ({rows[i]['Name']})" if rows[i].get("Name") else "")
+    which = st.selectbox(f"Which {kind}", list(range(len(rows))), index=None, format_func=title, placeholder=f"Choose a {kind}",
+                         key=f"edit_{kind}_pick:{version}")
+    if which is None:
+        st.button("Cancel", key=f"edit_{kind}_cancel:{version}", on_click=adding, args=(kind, None))
+    return which
+
+
+def put_row(kind, rows, which, row):
+    """The rows with this one added at the end, or in place of row number `which`."""
+    if which is None:
+        return [*rows, row]
+    return [*rows[:which], follow(rows[which], row, row_key(kind)), *rows[which + 1:]]
 
 
 def check_new(tried, key):
@@ -262,55 +326,65 @@ def door_schedule(rows):
     """Draw the door table and, when asked, the fields that add a door; return the table's rows."""
     st.subheader("Door schedule")
     st.caption("Double-click a cell to change it, or tick a row's left edge and press Delete. Lengths need a unit: 3 ft, 90 in, 7'-6\". Leave the "
-               f"distance from the wall's near end empty to centre the door. {NEAR_END} To move a door to another wall, delete it "
-               f"and add it there. One way means from the first room to the second. {HOW_KEPT}")
+               f"distance from the wall's near end empty to centre the door. {NEAR_END} To move a door to another wall, use Edit "
+               f"door. One way means from the first room to the second. {HOW_KEPT}")
     version = state("door", "version", 0)
     rows = edit_table(f"doors:{version}", rows, COLUMNS, locked=("From", "To"), ticks=("One way", "Way out"),
-                      lengths=("Width", "Height", "From wall's near end"))
+                      lengths=("Width", "Height", "From wall's near end"), kind="door")
     add_door(rows, version)
     return rows
 
 
 @st.fragment
 def add_door(rows, version):
-    """The fields that add a door. Each answer narrows the next, and only this part of the page reruns.
+    """The fields that add a door or edit one. Each answer narrows the next, and only this part of the page reruns.
 
     Args:
         rows: The table's rows.
-        version: Part of every key, so the fields empty once a door is added.
+        version: Part of every key, so the fields empty once a door is saved.
     """
-    if state("door", "adding") is None:
-        st.button("Add door", key="add_door", on_click=adding, args=("door", "door"))
+    mode = state("door", "adding")
+    if mode is None:
+        open_buttons("door")
         return
-    current = last_good()
+    st.markdown(f"**{'Add' if mode == 'door' else 'Edit'} door**")
+    which, old = None, {}
+    if mode == "edit_door":
+        which = pick_row("door", rows, version)
+        if which is None:
+            return
+        old, version = rows[which], f"{version}-{which}"      # its own keys, so another door's values don't stay in the fields
+    current, near_text = last_good(), "From wall's near end"
     near = neighbours(current)
-    st.markdown("**Add door**")
     a, b, w, h, o = st.columns(5)
-    start, end = pick_wall("", (a, b), near, "From", "To", list(near), version)
+    start, end = pick_wall("", (a, b), near, "From", "To", list(near), version, old)
     row = {"From": start, "To": end,
-           "Width": w.text_input("Width", value=shown(g.get("default_door_width_m")), key=f"add_width:{version}"),
-           "Height": h.text_input("Height", value=shown(g.get("default_door_height_m")), key=f"add_height:{version}"),
-           "From wall's near end": o.text_input("From wall's near end", placeholder="centred", key=f"add_offset:{version}")}
+           "Width": w.text_input("Width", value=old.get("Width") or shown(g.get("default_door_width_m")), key=f"add_width:{version}"),
+           "Height": h.text_input("Height", value=old.get("Height") or shown(g.get("default_door_height_m")), key=f"add_height:{version}"),
+           near_text: o.text_input(near_text, value=old.get(near_text) or "", placeholder="centred", key=f"add_offset:{version}")}
     if end is not None:
         wide, tall, near_end = near[start][end]
         width, height = length_or_none(row["Width"]) or 0, length_or_none(row["Height"]) or 0
-        say_limits([(w, row["Width"], wide), (h, row["Height"], tall),
-                    (o, row["From wall's near end"], wide - width if width <= wide else wide)])
-        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row["From wall's near end"], near_end, 0.0, height)
+        say_limits([(w, row["Width"], wide, old.get("Width")), (h, row["Height"], tall, old.get("Height")),
+                    (o, row[near_text], wide - width if width <= wide else wide, old.get(near_text))])
+        mine = prefix("door", old) if old else None
+        kept = current.get(f"{mine}_offset_m") if is_kept(row[near_text], old.get(near_text)) and f"{mine}_offset_m" in current.nodes else None
+        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[near_text], near_end, 0.0, height, mine, kept)
     c, d, n = st.columns([1, 1, 3])
-    row["One way"] = c.checkbox("One way", key=f"add_one_way:{version}")
-    row["Way out"] = d.checkbox("Way out", value=True, key=f"add_way_out:{version}")
-    row["Name"] = n.text_input("Name (only for a second door between the same rooms)", key=f"add_name:{version}")
+    row["One way"] = c.checkbox("One way", value=bool(old.get("One way", False)), key=f"add_one_way:{version}")
+    row["Way out"] = d.checkbox("Way out", value=bool(old.get("Way out", True)), key=f"add_way_out:{version}")
+    row["Name"] = n.text_input("Name (only for a second door between the same rooms)", value=old.get("Name") or "", key=f"add_name:{version}")
     if not buttons("door", version, "door"):
         return
     try:
-        added = rows + [new_row(row)]
-        tried = design(**st.session_state.get("good_lists", {}) | {"doors": doors_from_rows(added, FILES.access)[0]})
-        check_new(tried, list(tried.access.doors)[-1])                   # the new door is the last
+        made = new_row(old | row)
+        changed = put_row("door", rows, which, made)
+        tried = design(**st.session_state.get("good_lists", {}) | {"doors": doors_from_rows(changed, FILES.access)[0]})
+        check_new(tried, prefix("door", made))
     except (ValueError, ArithmeticError) as e:
-        refuse(e)
+        refuse(e, editing=which is not None)
         return
-    restart("door", added)
+    restart("door", changed)
     st.rerun()
 
 
@@ -321,10 +395,10 @@ def window_schedule(rows):
     st.subheader("Window schedule")
     st.caption("Double-click a cell to change it, or tick a row's left edge and press Delete. Type is a size from the list below. Sill is the height "
                f"from the floor to the window's bottom; empty means {shown(g.get(SILL))}. Leave the distance from the wall's near "
-               f"end empty to centre the window. {NEAR_END} To move a window to another wall, delete it and add it there. {HOW_KEPT}")
+               f"end empty to centre the window. {NEAR_END} To move a window to another wall, use Edit window. {HOW_KEPT}")
     version = state("window", "version", 0)
     windows = edit_table(f"windows:{version}", rows["windows"], wt.COLUMNS, locked=("Room", "Other side"), lengths=("Sill", wt.NEAR),
-                         picks={"Type": [r["Type"] for r in rows["sizes"]]})
+                         picks={"Type": [r["Type"] for r in rows["sizes"]]}, kind="window")
     tables = {"windows": windows, "sizes": rows["sizes"]}
     fields = st.container()                        # Add window goes above the sizes, but needs them read first
     st.markdown("**Window sizes to choose from**")
@@ -338,15 +412,22 @@ def window_schedule(rows):
 
 @st.fragment
 def add_window(tables, version):
-    """The fields that add a window: a wall, then only the sizes that fit it."""
-    if state("window", "adding") != "window":
-        st.button("Add window", key="add_window", on_click=adding, args=("window", "window"))
+    """The fields that add a window or edit one: a wall, then only the sizes that fit it."""
+    mode, rows = state("window", "adding"), tables["windows"]
+    if mode not in ("window", "edit_window"):
+        open_buttons("window")
         return
+    st.markdown(f"**{'Add' if mode == 'window' else 'Edit'} window**")
+    which, old = None, {}
+    if mode == "edit_window":
+        which = pick_row("window", rows, version)
+        if which is None:
+            return
+        old, version = rows[which], f"{version}-{which}"
     current = last_good()
     near = neighbours(current)
-    st.markdown("**Add window**")
     a, b, t, s, o = st.columns(5)
-    start, end = pick_wall("window_", (a, b), near, "Room", "Other side", wt.rooms_first(near), version)
+    start, end = pick_wall("window_", (a, b), near, "Room", "Other side", wt.rooms_first(near), version, old)
     try:
         catalog = wt.catalog_from_rows(tables["sizes"], FILE_CATALOG)
     except ValueError as e:                        # a size being edited: say so, and use the file's
@@ -355,18 +436,24 @@ def add_window(tables, version):
     wide, tall, near_end = near[start][end] if end is not None else (0, 0, "")
     offered = wt.fitting(catalog, wide, tall)
     size = {k: (length_or_none(schedule_file.written(v.width)), length_or_none(schedule_file.written(v.height))) for k, v in catalog.sizes.items()}
-    kind = t.selectbox("Type", offered, index=None, disabled=end is None, key=f"add_window_type:{version}:{start}:{end}",
+    kind = t.selectbox("Type", offered, index=offered.index(old["Type"]) if old.get("Type") in offered else None, disabled=end is None, key=f"add_window_type:{version}:{start}:{end}",
                        format_func=lambda k: f"{k}: {shown(size[k][0])} x {shown(size[k][1])}",
                        placeholder="Choose a wall first" if end is None else "Choose a size" if offered else "No size fits; add one below")
     row = {"Room": start, "Other side": end, "Type": kind,
-           "Sill": s.text_input("Sill", value=shown(g.get(SILL)), key=f"add_window_sill:{version}"),
-           wt.NEAR: o.text_input(wt.NEAR, placeholder="centred", key=f"add_window_offset:{version}")}
+           "Sill": s.text_input("Sill", value=old.get("Sill") or shown(g.get(SILL)), key=f"add_window_sill:{version}"),
+           wt.NEAR: o.text_input(wt.NEAR, value=old.get(wt.NEAR) or "", placeholder="centred", key=f"add_window_offset:{version}")}
     if kind is not None:
         width, height = size[kind]
-        say_limits([(s, row["Sill"], tall - height), (o, row[wt.NEAR], wide - width)])
-        sill = length_or_none(row["Sill"])
-        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[wt.NEAR], near_end, g.get(SILL) if sill is None else sill, height)
-    row["Name"] = st.text_input("Name (only when the wall already has a window)", key=f"add_window_name:{version}")
+        say_limits([(s, row["Sill"], tall - height, old.get("Sill")), (o, row[wt.NEAR], wide - width, old.get(wt.NEAR))])
+        mine = prefix("window", old) if old else None
+        where = {}                                 # what formulas in the file make of the sill and the position
+        for part, column in (("sill", "Sill"), ("offset", wt.NEAR)):
+            if is_kept(row[column], old.get(column)) and f"{mine}_{part}_m" in current.nodes:
+                where[part] = current.get(f"{mine}_{part}_m")
+        sill = where.get("sill", length_or_none(row["Sill"]))
+        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[wt.NEAR], near_end, g.get(SILL) if sill is None else sill, height,
+                  mine, where.get("offset"))
+    row["Name"] = st.text_input("Name (only when the wall already has a window)", value=old.get("Name") or "", key=f"add_window_name:{version}")
     if not buttons("window", version, "window"):
         return
     try:
@@ -375,14 +462,15 @@ def add_window(tables, version):
             raise ValueError(f"Fill in {', '.join(empty)} first.")
         if row["Sill"].strip() == shown(g.get(SILL)):
             row["Sill"] = ""                       # left at the default: it follows the rule file's
-        added = tables["windows"] + [{c: row.get(c) or "" for c in wt.COLUMNS}]
-        windows = wt.windows_from_rows(added, FILES.layout, FILE_WINDOWS, catalog)[0]
+        made = {c: (old | row).get(c) or "" for c in wt.COLUMNS}
+        changed = put_row("window", rows, which, made)
+        windows = wt.windows_from_rows(changed, FILES.layout, FILE_WINDOWS, catalog)[0]
         tried = design(**st.session_state.get("good_lists", {}) | {"windows": windows, "catalog": catalog})
-        check_new(tried, list(tried.glazing.windows)[-1])                # the new window is the last
+        check_new(tried, prefix("window", made))
     except (ValueError, ArithmeticError) as e:
-        refuse(e)
+        refuse(e, editing=which is not None)
         return
-    restart("window", tables | {"windows": added})
+    restart("window", tables | {"windows": changed})
     st.rerun()
 
 
@@ -424,10 +512,11 @@ class Schedule:
     listed: Any                                    # the files' rows
     draw: Callable                                 # rows -> the rows after editing
     read: Callable                                 # rows -> ({"doors": [..]} or the like, numbers of unfinished rows)
-    files: Callable                                # what read() gave -> [(path, name, entries, model), ...]
+    files: Callable                                # what read() gave, and renamed -> what save_files() takes
     changed: bool = False
     whole: bool = True                             # false while it holds something that can't be saved
     lists: dict | None = None
+    renamed: dict | None = None                    # {key now: key in the file}, for entries whose rooms or name changed
 
 
 def read_doors(rows):
@@ -443,9 +532,9 @@ def read_windows(rows):
     return {"windows": windows, "catalog": catalog}, waiting
 
 
-def window_files(lists):
+def window_files(lists, renamed):
     """The two files a window change can touch."""
-    return [(SCHEDULES_DIR / "windows.yaml", "windows", lists["windows"], Window),
+    return [(SCHEDULES_DIR / "windows.yaml", "windows", lists["windows"], Window, renamed),
             (WINDOW_CATALOG, "sizes", lists["catalog"].sizes, WindowSize)]
 
 
@@ -492,9 +581,9 @@ def schedule_buttons(s):
     ready = s.changed and s.whole
     if CAN_SAVE:
         out.button("Save to project", key=f"{kind}_save", type="primary", disabled=not ready, on_click=save,
-                   args=(kind, s.files(s.lists) if ready else [], s.listed))
+                   args=(kind, s.files(s.lists, s.renamed) if ready else [], s.listed))
     else:
-        data, name, mime = download(s.files(s.lists)) if ready else ("", f"{kind}s.yaml", "text/yaml")
+        data, name, mime = download(s.files(s.lists, s.renamed)) if ready else ("", f"{kind}s.yaml", "text/yaml")
         out.download_button(f"Download {kind} list", data, file_name=name, mime=mime, disabled=not ready, key=f"{kind}_download")
 
 
@@ -528,7 +617,7 @@ if g.layout:
     FILE_CATALOG, FILE_WINDOWS = load_window_catalog(WINDOW_CATALOG), load_window_schedule(SCHEDULES_DIR) or []
     if g.access:
         schedules.append(Schedule("Doors", "door", rows_from_doors(g.access), door_schedule, read_doors,
-                                  lambda lists: [(SCHEDULES_DIR / "doors.yaml", "doors", lists["doors"], Door)]))
+                                  lambda lists, renamed: [(SCHEDULES_DIR / "doors.yaml", "doors", lists["doors"], Door, renamed)]))
     schedules.append(Schedule("Windows", "window", {"windows": wt.window_rows(FILE_WINDOWS, g.layout), "sizes": wt.size_rows(FILE_CATALOG)},
                               window_schedule, read_windows, window_files))
 good, lists = st.session_state.get("good_lists", {}), {}
@@ -547,6 +636,7 @@ for s in schedules:
         continue
     try:
         s.lists, waiting = s.read(rows)
+        s.renamed = renames(s.kind, rows["windows"] if s.kind == "window" else rows)
         if waiting:
             s.whole = False
             panel.info(f"{s.title}: row {', '.join(map(str, waiting))} isn't complete, so it doesn't count yet.")

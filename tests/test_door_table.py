@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 import graph_engine
-from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_problem, length_or_none, measurement,
+from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_problem, follow, length_or_none, measurement,
                         neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
 from doors import Door, door_problem
 from rules import SCHEDULES_DIR, load_door_schedule, load_rules
@@ -317,6 +317,27 @@ def test_a_new_door_lines_up_with_the_files_own(tmp_path, margin):
     assert new.splitlines()[2].startswith(f"{margin}- {{between: [b, c]") and new.endswith("# the end\n")
 
 
+def test_a_door_given_another_room_or_name_keeps_its_line_and_comment(tmp_path):
+    doors = listed(FILE, tmp_path)
+    moved = [doors[0].model_copy(update={"between": ("a", "outside_y0")}), *doors[1:]]
+    renamed = {("a", "outside_y0"): ("a", "outside_x0")}
+    new = update_entries(FILE, "doors", moved, Door, renamed)
+    assert listed(new, tmp_path) == moved and "[a, outside_y0]" in new.splitlines()[3] and new.splitlines()[3].endswith("# ask Ann about this one")
+    assert "ask Ann" not in update_schedule(FILE, moved)                                # without the note it is a new door
+    taken = [*moved, doors[0]]                                                          # a new door where the old one was
+    new = update_entries(FILE, "doors", taken, Door, renamed)
+    assert listed(new, tmp_path) == [doors[0], *doors[1:], moved[0]]                    # that one owns the line now
+
+
+def test_a_row_remembers_which_entry_it_was():
+    key = lambda row: row.get("Name") or row["From"]
+    first = {"From": "a", "Name": ""}
+    second = follow(first, {"From": "b", "Name": ""}, key)
+    assert second == {"From": "b", "Name": "", "_was": "a"}
+    assert follow(second, {"From": "b", "Name": "x"}, key)["_was"] == "a"               # still the file's own key
+    assert follow(second, {"From": "a", "Name": ""}, key) == first                      # back where it was: nothing to note
+
+
 def test_all_the_doors_can_go_and_come_back(tmp_path):
     doors = listed(FILE, tmp_path)
     empty = update_schedule(FILE, [])
@@ -536,3 +557,51 @@ def test_save_to_project_writes_the_file_and_undo_still_works(run_page, tmp_path
 def test_there_is_no_save_button_without_permission(run_page):
     page = press_add(fill(run_page(adding=True), "Kitchen", "Outside (x1 side)"))
     assert not [b for b in page.button if b.key == "door_save"]
+
+
+def edit_row(page, kind, title):
+    """Open Edit and choose a row by what the list calls it; returns the key ending its fields use."""
+    page.button(key=f"edit_{kind}").click().run()
+    pick = page.selectbox(key=f"edit_{kind}_pick:1")
+    which = list(pick.options).index(title)
+    pick.select_index(which).run()
+    assert not page.exception, page.exception
+    return f"1-{which}"
+
+
+def test_editing_a_door_starts_from_its_values_and_replaces_it(run_page, tmp_path):
+    page = run_page(can_save=True)
+    before = load_door_schedule(tmp_path / "schedules")
+    tag = edit_row(page, "door", "Corridor to Kitchen")
+    assert page.selectbox(key=f"add_from:{tag}").value == "Corridor" and page.text_input(key=f"add_width:{tag}").value == "3 ft"
+    page.selectbox(key=f"add_from:{tag}").set_value("Restrooms").run()
+    page.selectbox(key=f"add_to:{tag}:Restrooms").set_value("Kitchen").run()
+    page.button(key=f"add_save:{tag}").click().run()
+    assert not page.exception and not page.error
+    rows = page.session_state["door_rows"]
+    at = int(tag.split("-")[1])
+    assert len(rows) == len(before) and (rows[at]["From"], rows[at]["To"], rows[at]["Width"]) == ("Restrooms", "Kitchen", "3 ft")
+    page.button(key="door_save").click().run()
+    assert not page.exception and not page.error
+    after = load_door_schedule(tmp_path / "schedules")
+    assert after[at].between == ("restrooms", "kitchen") and after[:at] + after[at + 1:] == before[:at] + before[at + 1:]
+
+
+def test_a_formula_survives_an_edit_that_leaves_it_alone(run_page):
+    page = run_page()
+    tag = edit_row(page, "door", "Data hall to Outside (x0 side)")
+    formula = page.text_input(key=f"add_offset:{tag}").value
+    assert "side_clearance_m" in formula and any("a formula from the file" in c.value for c in page.caption)
+    page.text_input(key=f"add_width:{tag}").set_value("4 ft").run()
+    page.button(key=f"add_save:{tag}").click().run()
+    assert not page.exception and not page.error
+    row = page.session_state["door_rows"][int(tag.split("-")[1])]
+    assert row["Width"] == "4 ft" and row["From wall's near end"] == formula
+
+
+def test_an_edit_that_cannot_work_changes_nothing(run_page):
+    page = run_page()
+    tag = edit_row(page, "door", "Corridor to Kitchen")
+    page.text_input(key=f"add_width:{tag}").set_value("20 ft").run()
+    page.button(key=f"add_save:{tag}").click().run()
+    assert "Not changed." in page.error[0].value and not page.session_state["door_rows"]

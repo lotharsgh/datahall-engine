@@ -133,6 +133,22 @@ def table_rows(records):
     return [{c: None if v is None or v != v else v for c, v in r.items()} for r in records]
 
 
+def follow(before, after, key):
+    """Note on a row which file entry it was, when an edit changed what identifies it, so saving can keep its line.
+
+    Args:
+        before: The row before the edit.
+        after: The row after it; the note is its "_was".
+        key: A function giving a row's key, as schedule_file.entry_key() gives an entry's.
+
+    Returns:
+        The row after, with the note added, kept, or dropped once the key is back.
+    """
+    was = before.get("_was", key(before))
+    row = {c: v for c, v in after.items() if c != "_was"}
+    return row if key(row) == was else row | {"_was": was}
+
+
 def rows_from_doors(access):
     """The doors as table rows: a list of dicts with COLUMNS as keys, values as the rule file writes them."""
     text = {name: label for label, name in places(access.layout).items()}

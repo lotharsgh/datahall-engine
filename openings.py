@@ -146,10 +146,13 @@ def overlap_problem(g, key):
     return f"it overlaps the {', the '.join(opening_label(g, k) for k in hit)}" if hit else ""
 
 
-def in_wall(g, a, b):
-    """The openings already in the wall between two places: [(prefix, offset, width, bottom, height), ...] in m."""
+def in_wall(g, a, b, skip=None):
+    """The openings already in the wall between two places: [(prefix, offset, width, bottom, height), ...] in m.
+
+    `skip` is the prefix of one to leave out, such as the one being edited.
+    """
     return [(k, *(g.get(f"{k}_{part}_m") for part in ("offset", "width")), g.get(f"{k}_sill_m") if sill else 0.0, g.get(f"{k}_height_m"))
-            for k, (between, sill) in g.openings.items() if frozenset(between) == frozenset((a, b))]
+            for k, (between, sill) in g.openings.items() if frozenset(between) == frozenset((a, b)) and k != skip]
 
 
 def opening_box(g, key, item, bottom=0.0, leaves=1):
