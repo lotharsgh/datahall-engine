@@ -8,7 +8,9 @@ before the engine sees it.
 """
 import ast
 import math
+from copy import deepcopy
 from fractions import Fraction
+from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
@@ -20,9 +22,6 @@ from graph_engine import door_x, door_y, grid_gap, room_gap, shared_wall, turn_s
 
 UREG = pint.UnitRegistry()
 UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural drawings give it
-
-# PyYAML's C parser where it is installed: the same result about ten times faster.
-YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 SETTINGS_FILE = Path(__file__).parent / "settings.yaml"
 
@@ -243,16 +242,24 @@ class Settings(BaseModel):
     display: Display
 
 
+@lru_cache(maxsize=64)
+def _parsed(text):
+    """YAML text as plain data. Kept, because the studio and the tests read the same files again and again."""
+    return yaml.load(text, Loader=yaml.SafeLoader)
+
+
 def read_yaml(path):
     """Read a YAML file as plain data (safe: no Python objects).
+
+    The file is read every time, and parsed again only when its text has changed.
 
     Args:
         path: The file, in UTF-8.
 
     Returns:
-        Dicts, lists, strings and numbers; None for an empty file.
+        Dicts, lists, strings and numbers, yours to change; None for an empty file.
     """
-    return yaml.load(Path(path).read_text(encoding="utf-8"), Loader=YAML_LOADER)
+    return deepcopy(_parsed(Path(path).read_text(encoding="utf-8")))
 
 
 def load_settings(path=SETTINGS_FILE):

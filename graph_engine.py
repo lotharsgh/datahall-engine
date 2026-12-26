@@ -348,7 +348,6 @@ class Graph:
                 n.inputs = {d: self.get(d) for d in n.deps}   	# recursion = dependency order
                 n.value = evaluate(n.formula, n.inputs)
                 n.dirty = False
-                print(f"  recomputed {name} = {fmt(n.value)}")
 
         finally:
             self.in_progress.remove(name)

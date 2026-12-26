@@ -293,3 +293,13 @@ def test_a_bad_bar_list_line_is_rejected(tmp_path, line, why):
                     encoding="utf-8")
     with pytest.raises(ValueError, match=why):
         rules.load_rules(folder, schedules=rules.SCHEDULES_DIR)
+
+
+def test_reading_a_yaml_file_again_gives_a_fresh_copy_and_sees_changes(tmp_path):
+    path = tmp_path / "a.yaml"
+    path.write_text("a: [1, 2]\n", encoding="utf-8")
+    first = units.read_yaml(path)
+    first["a"].append(3)                                                                # one reader's change
+    assert units.read_yaml(path) == {"a": [1, 2]}                                       # doesn't reach the next
+    path.write_text("a: [1, 9]\n", encoding="utf-8")                                    # same length, new text
+    assert units.read_yaml(path) == {"a": [1, 9]}
