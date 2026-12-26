@@ -73,6 +73,13 @@ layers:
     color: "#B5793A"
     outline: {color: "#5E3B17", width: 2}
     check: doors_fit_ok
+  windows:                      # from the sill up, filling their walls
+    label: Windows
+    group: Architectural
+    color: "#5BA4CF"
+    opacity: 0.7
+    outline: {color: "#1F5F85", width: 2}
+    check: windows_fit_ok
   shell:
     label: Building
     group: Architectural

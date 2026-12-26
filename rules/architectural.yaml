@@ -16,6 +16,7 @@ inputs:
   - {name: double_door_over_m, value: 4 ft, units: m, category: criterion, assumption: "a door with a wider clear opening is a double door", source: "TBD: architect"}
   - {name: default_door_width_m, value: 3 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}
   - {name: default_door_height_m, value: 7 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}
+  - {name: default_window_sill_m, value: 3 ft, units: m, category: criterion, assumption: "floor to the bottom of a window, unless the window has its own", source: "TBD: architect"}
   - {name: crate_allowance_m, value: 12 in, units: m, category: criterion, assumption: "packing round a delivered rack, added to its width, depth and height (estimated)", source: "TBD: rack vendor"}
   - {name: slab_fixed_flag, value: 0, category: criterion, assumption: "0 = the slab grows and shrinks to fit the rooms; 1 = the slab is slab_fixed_length_m x slab_fixed_width_m", source: "TBD: architect"}
   - {name: slab_fixed_length_m, value: 110 ft, units: m, category: criterion, assumption: used only when slab_fixed_flag = 1, source: "TBD: architect"}
@@ -106,7 +107,7 @@ room_rules:                     # distances between inside faces, so the wall co
   - {room: office_1, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
   - {room: office_2, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
 
-# The doors are in schedules/doors.yaml.
+# The doors are in schedules/doors.yaml, the windows in schedules/windows.yaml.
 
 exits:                          # doors that lead outside; the numbers and their source are the engineer's
   - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code", assumption: placeholder; spacing as a fraction of the room's diagonal}

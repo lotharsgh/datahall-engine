@@ -6,11 +6,11 @@ import yaml
 
 import graph_engine
 from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_problem, length_or_none, measurement,
-                        neighbours, new_row, places, rows_from_doors, save_schedule, saving_allowed, table_rows,
-                        update_schedule, wall_sketch)
-from doors import door_problem
+                        neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
+from doors import Door, door_problem
 from rules import SCHEDULES_DIR, load_door_schedule, load_rules
 from sample_design import sample_graph
+from schedule_file import save_files, saving_allowed, update_entries
 from units import to_internal
 
 
@@ -246,6 +246,16 @@ doors:            # clear openings
      source: test}      # two lines
 # the end
 """
+
+
+def update_schedule(text, doors):
+    """The doors list of a file brought up to date."""
+    return update_entries(text, "doors", doors, Door)
+
+
+def save_schedule(path, doors):
+    """The same, saved to the file."""
+    save_files([(path, "doors", doors, Door)])
 
 
 def listed(text, tmp_path):
@@ -500,11 +510,11 @@ def test_undo_redo_and_undo_all_step_through_the_changes(monkeypatch):
 def test_save_to_project_writes_the_file_and_undo_still_works(monkeypatch, tmp_path):
     import shutil
 
-    import door_table
     import rules
+    import schedule_file
     shutil.copy(SCHEDULES_DIR / "doors.yaml", tmp_path)                                 # never the project's own file
     monkeypatch.setattr(rules, "SCHEDULES_DIR", tmp_path)
-    monkeypatch.setattr(door_table, "saving_allowed", lambda setting, host: True)
+    monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: True)
     count = len(load_door_schedule(tmp_path))
     page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
     page.button(key="door_save").click().run()

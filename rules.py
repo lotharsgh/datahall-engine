@@ -11,11 +11,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from graph_engine import Graph
 from doors import Access, Door, Exit, Route, access_nodes, access_section
-from rooms import Layout, Room, RoomRule, Wall, layout_nodes, rooms_section
+from openings import clash_nodes
+from rooms import SECTION as ROOMS, Layout, Room, RoomRule, Wall, item_node, layout_nodes, rooms_section
 from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
+from windows import Glazing, Window, WindowCatalog, window_nodes, windows_section
 
 RULES_DIR = Path(__file__).parent / "rules"
 SCHEDULES_DIR = Path(__file__).parent / "schedules"
+WINDOW_CATALOG = Path(__file__).parent / "catalog" / "windows.yaml"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
 
 # Node names: lowercase letters, digits and underscores, starting with a letter.
@@ -122,25 +125,38 @@ class DoorSchedule(Strict):
     doors: list[Door] = []
 
 
-def load_door_schedule(folder=SCHEDULES_DIR):
-    """Read and validate a folder's doors.yaml.
+class WindowSchedule(Strict):
+    """schedules/windows.yaml: the windows."""
+    windows: list[Window] = []
 
-    Args:
-        folder: The schedules folder.
 
-    Returns:
-        A list of Door; None when there is no such file.
-
-    Raises:
-        ValueError: If the file doesn't match the schema.
-    """
-    path = Path(folder) / "doors.yaml"
+def _load_schedule(folder, name, schema):
+    """One schedule file's list, validated; None when there is no such file."""
+    path = Path(folder) / f"{name}s.yaml"
     if not path.exists():
         return None
     try:
-        return DoorSchedule.model_validate(read_yaml(path) or {}).doors
+        return getattr(schema.model_validate(read_yaml(path) or {}), f"{name}s")
     except ValidationError as e:
-        raise ValueError(f"schedules/{path.name}: invalid door schedule\n{e}") from e
+        raise ValueError(f"schedules/{path.name}: invalid {name} schedule\n{e}") from e
+
+
+def load_door_schedule(folder=SCHEDULES_DIR):
+    """Read and validate a folder's doors.yaml: a list of Door, or None when there is no such file."""
+    return _load_schedule(folder, "door", DoorSchedule)
+
+
+def load_window_schedule(folder=SCHEDULES_DIR):
+    """Read and validate a folder's windows.yaml: a list of Window, or None when there is no such file."""
+    return _load_schedule(folder, "window", WindowSchedule)
+
+
+def load_window_catalog(path=WINDOW_CATALOG):
+    """Read and validate the window sizes there are to choose from: a WindowCatalog."""
+    try:
+        return WindowCatalog.model_validate(read_yaml(path) or {})
+    except ValidationError as e:
+        raise ValueError(f"catalog/{Path(path).name}: invalid window catalog\n{e}") from e
 
 
 def load_rebar_catalog(path=REBAR_CATALOG):
@@ -191,7 +207,7 @@ def set_bar(g, name, size, catalog=None):
     g.bars[name]["size"] = size
 
 
-def load_rules(folder=RULES_DIR, doors=None, schedules=None):
+def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catalog=None):
     """Build the design graph from the rule files.
 
     Args:
@@ -200,6 +216,8 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None):
             studio's edited table; None for the ones in the files.
         schedules: The folder of schedule files (doors.yaml); None for schedules/ with
             the repo's own rules, and for no schedules with any other folder.
+        windows: A list of windows.Window to use in place of the listed ones, or None.
+        catalog: A windows.WindowCatalog to use in place of catalog/windows.yaml, or None.
 
     Returns:
         The Graph.
@@ -208,22 +226,24 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None):
         ValueError: If a rule file is invalid, or the lists don't fit each other.
     """
     g = Graph()
-    catalog = load_rebar_catalog()
+    rebar = load_rebar_catalog()
     defined = {}                                     # node name -> file that defined it
     files = load_rule_files(folder)
     if schedules is None and Path(folder) == RULES_DIR:
         schedules = SCHEDULES_DIR
     listed = load_door_schedule(schedules) if schedules else None
+    if windows is None:
+        windows = load_window_schedule(schedules) if schedules else None
     for path, rf in files:
         if rf.rooms:
             if rf.doors and listed is not None:
                 raise ValueError(f"{path.name}: doors are listed here and in schedules/doors.yaml; keep one")
             use = doors if doors is not None else listed
             rf = rf if use is None else rf.model_copy(update={"doors": use})
-        inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, catalog)]
+        inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, rebar)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         try:
-            layout, access, made = _layout(g, rf)
+            layout, access, glazing, made = _layout(g, rf, windows, catalog)
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
         except ValueError as e:
@@ -245,7 +265,9 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None):
                       discipline=rf.discipline)
             for m in made:
                 g.add(**m, discipline=rf.discipline)
-            g.layout, g.access = layout or g.layout, access or g.access
+            if layout:
+                g.layout, g.access, g.glazing = layout, access, glazing
+                g.openings = _openings(access, glazing)
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
@@ -256,21 +278,41 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None):
         g.schedules.append(rooms_section)
     if g.access:
         g.schedules.append(access_section)
+    if g.glazing:
+        g.schedules.append(windows_section)
     g.show = shower(load_settings().display)         # display units, from settings.yaml
     return g
 
 
-def _layout(g, rf):
-    """A rule file's rooms: (Layout, Access or None, the nodes they make), or (None, None, []) when it has none."""
+def _openings(access, glazing):
+    """Every door and window: {prefix: (between, True when it has a sill)}."""
+    doors = {k: (d.between, False) for k, d in access.doors.items()} if access else {}
+    return doors | ({k: (w.between, True) for k, w in glazing.windows.items()} if glazing else {})
+
+
+def _layout(g, rf, windows, catalog):
+    """A rule file's rooms: (Layout, Access or None, Glazing or None, the nodes they make); nothing without rooms."""
     if not rf.rooms:
         if rf.walls or rf.room_rules or rf.doors or rf.exits or rf.routes:
             raise ValueError("walls, room_rules, doors, exits and routes go in the file that has the rooms")
-        return None, None, []
+        return None, None, None, []
     if g.layout:
         raise ValueError("another rule file already has rooms; one discipline places every room")
     layout = Layout(rf.rooms, rf.walls, rf.room_rules)
     access = Access(layout, rf.doors, rf.exits, rf.routes) if rf.doors or rf.exits or rf.routes else None
-    return layout, access, layout_nodes(layout) + (access_nodes(access) if access else [])
+    glazing = Glazing(layout, windows, catalog or load_window_catalog(WINDOW_CATALOG)) if windows else None
+    made = layout_nodes(layout) + (access_nodes(access) if access else []) + (window_nodes(glazing) if glazing else [])
+
+    def node(name, formula, units):
+        """Add one calculation."""
+        made.append(item_node(name, formula, units, schedule=ROOMS))
+
+    def check(name, rule, message, detail):
+        """Add one pass/fail check."""
+        made.append({"name": name, "formula": rule, "category": "check", "message": message, "detail": detail, "schedule": ROOMS})
+
+    clash_nodes(_openings(access, glazing), node, check)
+    return layout, access, glazing, made
 
 
 def _checked_bar_list(g, items):

@@ -1,0 +1,10 @@
+# The window schedule: every window, one to a line. The studio's Windows schedule edits this list; its
+# Save button changes only the lines of windows that changed, so comments here are kept.
+# between: a room and an outside edge (outside_x0, outside_x1, outside_y0, outside_y1), or two rooms.
+# type: a size from catalog/windows.yaml. Optional: sill (floor to the opening's bottom), offset (from
+# the shared wall's near end), name (when a wall has more than one window).
+windows:                        # centred on the shared wall unless offset is given
+  - {between: [kitchen, outside_x1], type: W4, source: "TBD: architect", assumption: placeholder}
+  - {between: [office_1, outside_x1], type: W6, source: "TBD: architect", assumption: placeholder}
+  - {between: [office_2, outside_x1], type: W6, source: "TBD: architect", assumption: placeholder}
+  - {between: [lobby, outside_x1], type: W2, offset: 6 in, source: "TBD: architect", assumption: placeholder; beside the outside door}

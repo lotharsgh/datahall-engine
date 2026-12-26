@@ -29,6 +29,7 @@ Generated 2026-12-24 by graph_engine.py.
 | `crate_allowance_m` | 1'-0" | 0.305 m | packing round a delivered rack, added to its width, depth and height (estimated) | criterion | TBD: rack vendor |
 | `default_door_height_m` | 7'-0" | 2.134 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `default_door_width_m` | 3'-0" | 0.914 m | clear opening the studio offers for a new door | criterion | TBD: architect |
+| `default_window_sill_m` | 3'-0" | 0.914 m | floor to the bottom of a window, unless the window has its own | criterion | TBD: architect |
 | `double_door_over_m` | 4'-0" | 1.219 m | a door with a wider clear opening is a double door | criterion | TBD: architect |
 | `end_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `exterior_wall_m` | 4" | 0.102 m | default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab | criterion | TBD: architect |
@@ -579,6 +580,9 @@ Generated 2026-12-24 by graph_engine.py.
 | `route_electrical_gear_turns_ok` | `route_electrical_gear_turn_m >= -layout_tolerance_m` | PASS |  |
 | `route_ups_gear_fits_ok` | `route_ups_gear_spare_m >= -layout_tolerance_m` | PASS |  |
 | `route_ups_gear_turns_ok` | `route_ups_gear_turn_m >= -layout_tolerance_m` | PASS |  |
+| `windows_join_ok` | `max(window_kitchen_outside_x1_gap_m, window_office_1_outside_x1_gap_m, window_office_2_outside_x1_gap_m, window_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
+| `windows_fit_ok` | `min(window_kitchen_outside_x1_spare_m, window_office_1_outside_x1_spare_m, window_office_2_outside_x1_spare_m, window_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `openings_apart_ok` | `door_lobby_outside_x1_clear_of_window_lobby_outside_x1_m >= -layout_tolerance_m` | PASS |  |
 | `slab_ok` | `floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `slab_bar_spacing_ok` | `max(slab_bar_pitch_x_m, slab_bar_pitch_y_m) <= max_bar_spacing_m` | PASS |  |
 | `slab_bar_cover_ok` | `slab_bar_depth_m - slab_bar_dia_m >= slab_cover_m` | PASS |  |
@@ -694,3 +698,20 @@ Clear openings. A door wider than 4'-0" is a double door. A door works both ways
 | Racks | 2'-11 5/8" x 4'-11 1/4" x 8'-2 5/8" | outside (x1 side), High bay, Corridor, Hall entry, Data hall | PASS | PASS | one crated rack at a time | TBD: architect with rack vendor |
 | Electrical gear | 4'-0" x 10'-0" x 8'-0" | outside (x1 side), High bay, Electrical | PASS | PASS | placeholder | TBD: electrical engineer |
 | UPS gear | 4'-0" x 10'-0" x 8'-0" | outside (x1 side), High bay, Corridor, UPS / battery | PASS | PASS | placeholder | TBD: electrical engineer |
+
+## Windows
+
+Types in use. catalog/windows.yaml has every size there is to choose from.
+
+| Type | Width | Height | How many | Source |
+| --- | --- | --- | --- | --- |
+| W2 | 2'-0" | 4'-0" | 1 | TBD: window manufacturer (placeholder sizes) |
+| W4 | 3'-0" | 4'-0" | 1 | TBD: window manufacturer (placeholder sizes) |
+| W6 | 5'-0" | 4'-0" | 2 | TBD: window manufacturer (placeholder sizes) |
+
+| Window | Type | Sill | Shared wall | From its near end | Assumption | Source |
+| --- | --- | --- | --- | --- | --- | --- |
+| Kitchen to outside (x1 side) | W4 | 3'-0" | 8'-0" | 2'-6" | placeholder | TBD: architect |
+| Office 1 to outside (x1 side) | W6 | 3'-0" | 8'-0" | 1'-6" | placeholder | TBD: architect |
+| Office 2 to outside (x1 side) | W6 | 3'-0" | 8'-0" | 1'-6" | placeholder | TBD: architect |
+| Lobby to outside (x1 side) | W2 | 3'-0" | 9'-0" | 6" | placeholder; beside the outside door | TBD: architect |

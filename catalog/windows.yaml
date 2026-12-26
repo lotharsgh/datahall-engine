@@ -1,0 +1,14 @@
+# Window sizes to choose from, by type. schedules/windows.yaml uses a type by its name, so changing
+# a size here changes every window of that type. The report lists only the types in use.
+# Width and height are the wall opening. A size may have its own source.
+catalog: windows
+source: "TBD: window manufacturer (placeholder sizes)"
+sizes:
+  W1: {width: 2 ft, height: 3 ft}
+  W2: {width: 2 ft, height: 4 ft}
+  W3: {width: 3 ft, height: 3 ft}
+  W4: {width: 3 ft, height: 4 ft}
+  W5: {width: 4 ft, height: 4 ft}
+  W6: {width: 5 ft, height: 4 ft}
+  W7: {width: 6 ft, height: 4 ft}
+  W8: {width: 6 ft, height: 5 ft}

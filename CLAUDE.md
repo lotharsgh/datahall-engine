@@ -79,6 +79,15 @@ routes:                      # a load, and the rooms it passes through in order
      width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: 8 ft, source: "TBD: architect"}
 ```
 
+Windows are in `schedules/windows.yaml` and take their size from a type in `catalog/windows.yaml`:
+
+```yaml
+windows:                     # optional: sill, offset, name
+  - {between: [kitchen, outside_x1], type: W4, source: "TBD: architect"}
+```
+
+Geometry that doors and windows share goes in `openings.py`; don't copy it into either.
+
 The engine counts and measures; how many exits, how far apart and how big a load are inputs with a source. Never write a code requirement into Python.
 
 Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout.
@@ -114,7 +123,7 @@ python graph_engine.py
 
 - `graph_engine.py` (engine), `rules.py` (loader and schema), `rooms.py` (rooms and walls), `doors.py` (doors, exits and routes), `units.py` (unit conversion, checks and display), `view.py` and `app.py` (viewers), `design_agent.py` (agent). Changes here need tests in `tests/` in the same commit.
 - The engine and viewers contain no engineering values; they only display what the rules compute.
-- **The studio writes to the project only through `save_schedule()`,** and only when `saving_allowed()` says so (the `STUDIO_CAN_SAVE` secret, on localhost). The online studio is public: never add another way to write a file.
+- **The studio writes to the project only through `schedule_file.save_files()`,** and only when `saving_allowed()` says so (the `STUDIO_CAN_SAVE` secret, on localhost). The online studio is public: never add another way to write a file.
 - **Never pass text typed in the studio to a formula.** Formulas run as Python code and the studio is public. Typed values go through `door_table.measurement()` or a control with fixed choices.
 - Studio controls (which inputs get a slider or a pick-one control, and slider ranges) go in `standards/studio.yaml`, never in `app.py`.
 - Drawing styles (colours, opacity, outlines, which check turns a layer red) go in `standards/drawing.yaml`, never in `view.py`. Layer names must match the keys `layout_boxes` or `layout_lines` returns, and each layer's `kind` (boxes or lines) must match which one draws it.

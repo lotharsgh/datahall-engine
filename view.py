@@ -9,6 +9,7 @@ import webbrowser
 
 import graph_engine
 from doors import door_boxes
+from windows import window_boxes
 from units import load_settings
 from standards import load_drawing
 
@@ -84,6 +85,7 @@ def layout_boxes(v):
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "rooms": v["rooms"],
             "doors": v["doors"],
+            "windows": v["windows"],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
 
 
@@ -478,7 +480,7 @@ def scene(g):
     web/index.html (three.js) draws it, embedded by viewer_html() or read from
     the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
-    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g), "doors": door_boxes(g)}
+    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g)}
     shapes = {**layout_boxes(v), **layout_lines(v)}
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}

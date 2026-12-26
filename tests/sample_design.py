@@ -13,11 +13,13 @@ DUMPER = getattr(yaml, "CSafeDumper", yaml.SafeDumper)          # the C writer w
 LISTS = ("rooms", "walls", "room_rules", "doors", "exits", "routes")
 
 
-def sample_graph(doors=None):
+def sample_graph(doors=None, windows=None, catalog=None):
     """Build the design with the layout from tests/data/ in place of the architect's.
 
     Args:
         doors: Doors to use in place of the frozen ones, as rules.load_rules() takes them.
+        windows, catalog: Windows and their sizes, as rules.load_rules() takes them; the
+            frozen layout has none.
 
     Returns:
         A Graph from the real rule files, whose rooms, walls, location rules, doors,
@@ -33,4 +35,4 @@ def sample_graph(doors=None):
             if data["discipline"] == "architectural":
                 data |= layout
             path.write_text(yaml.dump(data, Dumper=DUMPER, allow_unicode=True, sort_keys=False), encoding="utf-8")
-        return load_rules(folder, doors)
+        return load_rules(folder, doors, windows=windows, catalog=catalog)

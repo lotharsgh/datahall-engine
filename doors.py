@@ -9,7 +9,8 @@ counts and measures, and the architect decides.
 from pydantic import BaseModel, ConfigDict, Field
 
 from graph_engine import evaluate, names_in
-from rooms import SIDES, TOLERANCE, Value, item_node, most, least, rect
+from openings import check_place, listed_openings, opening_box, opening_problem, place_label, place_nodes
+from rooms import SIDES, TOLERANCE, Value, item_node, least, most
 
 SECTION = "Doors, exits and routes"                  # the report section that lists the nodes made here
 NAME = Field(pattern=r"^[a-z][a-z0-9_]*$")
@@ -70,17 +71,8 @@ class Access:
         Raises:
             ValueError: Naming the entry that is wrong.
         """
-        self.layout, self.doors, self.exits, self.routes = layout, {}, {}, {}
-        for d in doors:
-            a, b = d.between
-            for end in (a, b):
-                self._known(end, "doors")
-            if a == b or (a in SIDES and b in SIDES):
-                raise ValueError(f"doors: {a} to {b} isn't a door between two places")
-            key = f"door_{d.name or f'{a}_{b}'}"
-            if key in self.doors or (not d.name and f"door_{b}_{a}" in self.doors):
-                raise ValueError(f"doors: two doors between {a} and {b}; give one a name")
-            self.doors[key] = d
+        self.layout, self.exits, self.routes = layout, {}, {}
+        self.doors = listed_openings(layout, "door", doors)
         for e in exits:
             if e.room not in layout.rooms or e.room in self.exits:
                 raise ValueError(f"exits: '{e.room}' is not a room, or is listed twice")
@@ -89,17 +81,12 @@ class Access:
             if r.name in self.routes:
                 raise ValueError(f"routes: '{r.name}' is listed twice")
             for place in r.through:
-                self._known(place, f"route '{r.name}'")
+                check_place(layout, place, f"route '{r.name}'")
             for a, b in zip(r.through, r.through[1:]):
                 if not self.between(a, b):
                     why = "only opens the other way" if self.between(b, a) else "isn't in the doors list"
                     raise ValueError(f"route '{r.name}': a door from {a} to {b} {why}")
             self.routes[r.name] = r
-
-    def _known(self, name, where):
-        """Raise unless `name` is a room or an outside edge."""
-        if name not in self.layout.rooms and name not in SIDES:
-            raise ValueError(f"{where}: '{name}' is not a room or an outside edge ({', '.join(SIDES)})")
 
     def between(self, a, b):
         """The doors that let you go from one place to another."""
@@ -141,18 +128,12 @@ class Access:
 
     def label(self, place):
         """A room's label, or an outside edge in words."""
-        return f"outside ({place[-2:]} side)" if place in SIDES else self.layout.rooms[place].label
+        return place_label(self.layout, place)
 
     def door_label(self, key):
         """A door in words: "Corridor to Mechanical"."""
         a, b = self.doors[key].between
         return f"{self.label(a)} to {self.label(b)}"
-
-
-def _place_rect(name):
-    """A place as room_gap() takes it: a room, or an outside edge as a flat rectangle on the slab's edge."""
-    return {"outside_x0": "0, 0, 0, slab_width_m", "outside_x1": "slab_length_m, 0, 0, slab_width_m",
-            "outside_y0": "0, 0, slab_length_m, 0", "outside_y1": "0, slab_width_m, slab_length_m, 0"}.get(name) or rect(name)
 
 
 def access_nodes(access):
@@ -180,19 +161,9 @@ def access_nodes(access):
                      "detail": detail, "schedule": SECTION})
 
     for key, d in access.doors.items():
-        a, b = d.between
-        pair = f"{_place_rect(a)}, {_place_rect(b)}"
-        room, other = (b, a) if a in SIDES else (a, b)
         node(f"{key}_width_m", d.width, "m", d)
         node(f"{key}_height_m", d.height, "m", d)
-        node(f"{key}_wall_m", f"shared_wall({pair})", "m")
-        node(f"{key}_offset_m", d.offset if d.offset is not None else f"({key}_wall_m - {key}_width_m) / 2", "m", d)
-        for axis in "xy":
-            node(f"{key}_{axis}_m", f"door_{axis}({pair}, {key}_offset_m, {key}_width_m)", "m")
-        node(f"{key}_axis", f"wall_axis({pair})")
-        node(f"{key}_gap_m", f"room_gap({pair}) - {layout.wall(room, other)}", "m")
-        heights = [f"{p}_height_m - {key}_height_m" for p in (a, b) if p not in SIDES]
-        node(f"{key}_spare_m", least([f"{key}_offset_m", f"{key}_wall_m - {key}_offset_m - {key}_width_m", *heights]), "m")
+        place_nodes(layout, key, d, node)
 
     if access.doors:
         check("doors_join_ok", f"{most([f'{k}_gap_m' for k in access.doors])} <= {TOLERANCE}",
@@ -246,20 +217,7 @@ def is_double(g, key):
     return g.get(f"{key}_width_m") > g.get(DOUBLE)
 
 
-def door_problem(g, key):
-    """Why one door can't be built, in words; "" when it can.
-
-    Args:
-        g: The design graph, with doors.
-        key: The door's node prefix, such as "door_corridor_mechanical".
-    """
-    tol, name = g.get(TOLERANCE), g.access.door_label(key)
-    a, b = (g.access.label(p) for p in g.access.doors[key].between)
-    if g.get(f"{key}_gap_m") > tol or g.get(f"{key}_wall_m") <= tol:
-        return f"{a} and {b} don't share a wall"
-    if g.get(f"{key}_spare_m") < -tol:
-        return f"{name} doesn't fit: the wall they share is {g.shown(g.get(f'{key}_wall_m'), 'm')} long, or a room is too low"
-    return ""
+door_problem = opening_problem                       # a door has no reasons of its own
 
 
 def door_boxes(g):
@@ -268,19 +226,8 @@ def door_boxes(g):
     A door between rooms that don't share a wall has no wall to be drawn in, so it is
     left out; the doors_join_ok check names it.
     """
-    boxes = []
-    for key, d in (g.access.doors if g.access else {}).items():
-        if g.get(f"{key}_gap_m") > g.get(TOLERANCE):
-            continue
-        a, b = d.between
-        room, other = (b, a) if a in SIDES else (a, b)
-        deep, w, h = g.get(g.layout.wall(room, other)), g.get(f"{key}_width_m"), g.get(f"{key}_height_m")
-        x, y, leaves = g.get(f"{key}_x_m"), g.get(f"{key}_y_m"), 2 if is_double(g, key) else 1
-        for i in range(leaves):
-            side = -w / 2 + i * w / leaves
-            boxes.append((x - deep / 2, y + side, 0.0, deep, w / leaves, h) if g.get(f"{key}_axis") == 0
-                         else (x + side, y - deep / 2, 0.0, w / leaves, deep, h))
-    return boxes
+    return [box for key, d in (g.access.doors if g.access else {}).items()
+            for box in opening_box(g, key, d, leaves=2 if is_double(g, key) else 1)]
 
 
 def _named(g, keys):

@@ -242,6 +242,8 @@ class Graph:
         bar_list: Lines of a bar list (bending schedule) the loader read; see rules.py.
         layout: The rooms the loader read (see rooms.py), or None.
         access: Their doors, exits and delivery routes (see doors.py), or None.
+        glazing: Their windows and the window catalog (see windows.py), or None.
+        openings: Every door and window: {prefix: (between, True when it has a sill)}.
         schedules: Extra report sections, each a function of the graph giving
             (heading, Markdown lines); report() adds them after the checks.
     """
@@ -255,6 +257,8 @@ class Graph:
         self.bar_list = []
         self.layout = None
         self.access = None
+        self.glazing = None
+        self.openings = {}
         self.schedules = []
 
     def add(self, name,formula="", value=None, **info):
@@ -541,11 +545,12 @@ class Graph:
         print(f"wrote {path}")
 
 
-def build_graph(doors=None):
+def build_graph(doors=None, windows=None, catalog=None):
     """The data hall design, loaded from the rule files in rules/, shown per settings.yaml.
 
     Args:
-        doors: Doors to use in place of the rule file's (see rules.load_rules), or None.
+        doors, windows, catalog: Doors, windows and window sizes to use in place of
+            the files' (see rules.load_rules), or None.
 
     Returns:
         A Graph with every rule file's nodes, its `show` set from the display settings.
@@ -555,7 +560,7 @@ def build_graph(doors=None):
             files define the same name.
     """
     from rules import load_rules        # imported here: rules.py imports Graph from this file
-    return load_rules(doors=doors)
+    return load_rules(doors=doors, windows=windows, catalog=catalog)
 
 
 
