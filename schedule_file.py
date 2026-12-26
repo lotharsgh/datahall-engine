@@ -94,9 +94,14 @@ def update_entries(text, name, items, model):
     wanted = dict(items) if named else {entry_key(i): i for i in items}
     old = read(text)
     known = {k for k, _ in old}
+    margin = "  "                                    # new lines start where the file's own do
+    if not block.flow_style and block.value:
+        at = (block.value[-1][0] if named else block.value[-1]).start_mark.index
+        margin = text[text.rfind("\n", 0, at) + 1:at].split("-")[0]
+
     def lines_for(some):
         """Whole lines for these entries."""
-        return "".join(f"  {line(k, i)}\n" for k, i in some)
+        return "".join(f"{margin}{line(k, i)}\n" for k, i in some)
 
     new = lines_for((k, i) for k, i in wanted.items() if k not in known)
     edits = []                                       # (start, end, new text)
@@ -123,7 +128,10 @@ def update_entries(text, name, items, model):
             edits.append((colon, colon, " {}" if named else " []"))
     for start, end, words in sorted(edits, key=lambda e: e[:2], reverse=True):
         text = text[:start] + words + text[end:]
-    back = {k: as_written(i) for k, i in read(text)}
+    try:
+        back = {k: as_written(i) for k, i in read(text)}
+    except (yaml.YAMLError, KeyError) as e:
+        raise ValueError("the updated file can't be read back, so nothing was changed") from e
     if back != {k: as_written(i) for k, i in wanted.items()} or len(wanted) != len(items):
         raise ValueError("the updated file doesn't read back the same, so nothing was changed")
     return text

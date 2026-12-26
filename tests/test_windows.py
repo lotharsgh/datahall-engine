@@ -10,7 +10,7 @@ from door_table import measurement, neighbours, wall_sketch
 from doors import Door
 from openings import clashes, in_wall, opening_problem, overlap_problem
 from rules import WINDOW_CATALOG, load_window_catalog, load_window_schedule
-from sample_design import sample_graph
+from sample_design import sample_graph, studio_page
 from schedule_file import save_files, update_entries
 from view import DRAWING, scene
 from windows import Window, WindowCatalog, WindowSize, window_boxes, windows_section
@@ -249,23 +249,8 @@ def test_the_room_list_leaves_out_the_outside():
 
 @pytest.fixture
 def page(monkeypatch, tmp_path):
-    """The studio on a copy of the schedules and catalog, allowed to save there, with Windows open."""
-    pytest.importorskip("streamlit.testing.v1")
-    import shutil
-    from pathlib import Path
-
-    from streamlit.testing.v1 import AppTest
-
-    import rules
-    import schedule_file
-    for folder in ("schedules", "catalog"):
-        shutil.copytree(WINDOW_CATALOG.parent.parent / folder, tmp_path / folder)
-    (tmp_path / "schedules" / "windows.yaml").write_text("# mine\nwindows: []\n", encoding="utf-8")
-    monkeypatch.setattr(rules, "SCHEDULES_DIR", tmp_path / "schedules")
-    monkeypatch.setattr(rules, "WINDOW_CATALOG", tmp_path / "catalog" / "windows.yaml")
-    monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: True)
-    app = AppTest.from_file(str(Path(graph_engine.__file__).parent / "app.py"), default_timeout=120).run()
-    return click(app, "schedule:Windows")
+    """The studio on a frozen project it may save in, with Windows open."""
+    return click(studio_page(monkeypatch, tmp_path, can_save=True), "schedule:Windows")
 
 
 def click(app, key):
@@ -293,7 +278,7 @@ def test_adding_a_window_saving_it_and_undoing(page, tmp_path):
     assert page.session_state["window_rows"]["windows"][0]["Sill"] == ""                # untouched: it follows the default
     click(page, "window_save")
     text = (tmp_path / "schedules" / "windows.yaml").read_text(encoding="utf-8")
-    assert text.startswith("# mine") and "[kitchen, outside_x1]" in text
+    assert text.startswith("# frozen") and "[kitchen, outside_x1]" in text
     click(page, "window_undo_step")
     assert page.session_state["window_rows"]["windows"] == []
 

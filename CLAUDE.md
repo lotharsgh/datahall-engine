@@ -90,7 +90,7 @@ Geometry that doors and windows share goes in `openings.py`; don't copy it into 
 
 The engine counts and measures; how many exits, how far apart and how big a load are inputs with a source. Never write a code requirement into Python.
 
-Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout.
+Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout. Tests of the studio page use `studio_page()` from the same file, which runs `app.py` on a frozen project in a temporary folder.
 
 Rules:
 

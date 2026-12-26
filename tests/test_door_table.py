@@ -9,7 +9,7 @@ from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_prob
                         neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
 from doors import Door, door_problem
 from rules import SCHEDULES_DIR, load_door_schedule, load_rules
-from sample_design import sample_graph
+from sample_design import sample_graph, studio_page
 from schedule_file import save_files, saving_allowed, update_entries
 from units import to_internal
 
@@ -307,6 +307,16 @@ def test_a_new_door_goes_after_the_last_one(tmp_path):
     assert new.startswith(FILE[:FILE.index("# the end")]) and new.endswith("# the end\n")
 
 
+@pytest.mark.parametrize("margin", ["", "  ", "    "])
+def test_a_new_door_lines_up_with_the_files_own(tmp_path, margin):
+    text = f"doors:\n{margin}- {{between: [a, b], width: 3 ft, height: 7 ft, source: test}}\n# the end\n"
+    doors = listed(text, tmp_path)
+    more = doors[0].model_copy(update={"between": ("b", "c")})
+    new = update_schedule(text, [*doors, more])
+    assert listed(new, tmp_path) == [*doors, more]
+    assert new.splitlines()[2].startswith(f"{margin}- {{between: [b, c]") and new.endswith("# the end\n")
+
+
 def test_all_the_doors_can_go_and_come_back(tmp_path):
     doors = listed(FILE, tmp_path)
     empty = update_schedule(FILE, [])
@@ -376,44 +386,46 @@ def test_a_bad_schedule_file_is_named(tmp_path):
 
 # ---------------------------------------------------------------- the studio page itself (needs streamlit)
 
-def run_page(monkeypatch, edit=None, schedule=True, adding=False):
-    """Run app.py without a browser, open Schedules > Doors and, with `adding`, its Add fields.
+@pytest.fixture
+def run_page(monkeypatch, tmp_path):
+    """A function that opens the studio on a frozen project, with Schedules > Doors open.
 
-    `edit` changes the door table's rows as a person would.
+    Its `edit` changes the door table's rows as a person would, `adding` opens the Add
+    fields, and `can_save` shows Save to project, which writes in tmp_path.
     """
-    pytest.importorskip("streamlit.testing.v1")
-    import pandas as pd
-    import streamlit as st
-    from pathlib import Path
-    from streamlit.testing.v1 import AppTest
+    def run(edit=None, schedule=True, adding=False, can_save=False):
+        """Open the page."""
+        pytest.importorskip("streamlit.testing.v1")
+        import pandas as pd
+        import streamlit as st
+        if edit:
+            def edited(table, **_):
+                """The table after the edit."""
+                rows = table.to_dict("records")
+                edit(rows)
+                return pd.DataFrame(rows, columns=COLUMNS)
+            monkeypatch.setattr(st, "data_editor", edited)
+        page = studio_page(monkeypatch, tmp_path, can_save)
+        for key in ["schedule:Doors"] * schedule + ["add_door"] * adding:
+            page.button(key=key).click().run()
+        assert not page.exception, page.exception
+        return page
+    return run
 
-    if edit:
-        def edited(table, **_):
-            """The table after the edit."""
-            rows = table.to_dict("records")
-            edit(rows)
-            return pd.DataFrame(rows, columns=COLUMNS)
-        monkeypatch.setattr(st, "data_editor", edited)
-    page = AppTest.from_file(str(Path(graph_engine.__file__).parent / "app.py"), default_timeout=120).run()
-    for key in ["schedule:Doors"] * schedule + ["add_door"] * adding:
-        page.button(key=key).click().run()
-    assert not page.exception, page.exception
-    return page
 
-
-def test_the_studio_page_runs(monkeypatch):
-    page = run_page(monkeypatch, schedule=False)
+def test_the_studio_page_runs(run_page):
+    page = run_page(schedule=False)
     assert not [b for b in page.button if b.key == "add_door"]                          # the schedule is closed at the start
     assert not page.error and len(page.metric) == 6
 
 
-def test_the_studio_page_survives_a_bad_row(monkeypatch):
-    page = run_page(monkeypatch, lambda rows: rows[0].update(Width="wide"))
+def test_the_studio_page_survives_a_bad_row(run_page):
+    page = run_page(lambda rows: rows[0].update(Width="wide"))
     assert "row 1: can't read 'wide'" in page.error[0].value and len(page.metric) == 6
 
 
-def test_the_studio_page_takes_an_edited_door(monkeypatch):
-    page = run_page(monkeypatch, lambda rows: rows[0].update(Width="11 ft"))
+def test_the_studio_page_takes_an_edited_door(run_page):
+    page = run_page(lambda rows: rows[0].update(Width="11 ft"))
     assert not page.error and len(page.metric) == 6
 
 
@@ -436,37 +448,37 @@ def press_add(page):
     return page
 
 
-def test_choosing_from_narrows_to(monkeypatch):
-    page = fill(run_page(monkeypatch, adding=True), "Mechanical")
+def test_choosing_from_narrows_to(run_page):
+    page = fill(run_page(adding=True), "Mechanical")
     assert set(page.selectbox(key="add_to:1:Mechanical").options) == {"High bay", "Corridor", "Storage", "Outside (x1 side)"}
 
 
-def test_a_width_that_does_not_fit_is_refused_at_the_field(monkeypatch):
-    page = fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="9 ft")
+def test_a_width_that_does_not_fit_is_refused_at_the_field(run_page):
+    page = fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", width="9 ft")
     assert any("at most 8'-0\" fits here" in c.value for c in page.caption)
     page = press_add(fill(page, height="7 ft"))
     assert "Not added." in page.error[0].value and not page.session_state["door_rows"]
 
 
-def test_adding_a_door(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
+def test_adding_a_door(run_page):
+    page = press_add(fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
     assert not page.error
     assert page.session_state["door_rows"][-1]["From"] == "Kitchen"
 
 
-def test_empty_fields_add_nothing_and_say_why(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), width="3 ft"))
+def test_empty_fields_add_nothing_and_say_why(run_page):
+    page = press_add(fill(run_page(adding=True), width="3 ft"))
     assert "Not added. Fill in From, To first." in page.error[0].value
     assert not page.session_state["door_rows"]
 
 
-def test_a_second_door_between_the_same_rooms_is_not_added_without_a_name(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Corridor", "Mechanical", width="3 ft", height="7 ft"))
+def test_a_second_door_between_the_same_rooms_is_not_added_without_a_name(run_page):
+    page = press_add(fill(run_page(adding=True), "Corridor", "Mechanical", width="3 ft", height="7 ft"))
     assert "give one a name" in page.error[0].value and not page.session_state["door_rows"]
 
 
-def test_the_add_fields_stay_hidden_until_asked_for(monkeypatch):
-    page = run_page(monkeypatch)
+def test_the_add_fields_stay_hidden_until_asked_for(run_page):
+    page = run_page()
     assert not [b for b in page.selectbox if (b.key or "").startswith("add_from")]
     page.button(key="add_door").click().run()
     assert [b for b in page.selectbox if (b.key or "").startswith("add_from")]
@@ -474,28 +486,28 @@ def test_the_add_fields_stay_hidden_until_asked_for(monkeypatch):
     assert not [b for b in page.selectbox if (b.key or "").startswith("add_from")]
 
 
-def test_closing_the_schedule_keeps_the_doors(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
+def test_closing_the_schedule_keeps_the_doors(run_page):
+    page = press_add(fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", width="3 ft", height="7 ft"))
     page.button(key="schedule:Doors").click().run()
     assert not page.exception and not [b for b in page.button if b.key == "add_door"]
     assert page.session_state["door_rows"][-1]["From"] == "Kitchen"
 
 
-def test_a_door_saved_without_touching_its_size_gets_the_default(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Mechanical", "Outside (x1 side)"))
+def test_a_door_saved_without_touching_its_size_gets_the_default(run_page):
+    page = press_add(fill(run_page(adding=True), "Mechanical", "Outside (x1 side)"))
     assert not page.error
     row = page.session_state["door_rows"][-1]
-    g = graph_engine.build_graph()
+    g = sample_graph()
     assert length_or_none(row["Width"]) == pytest.approx(g.get("default_door_width_m"), rel=1e-4)
 
 
-def test_undo_redo_and_undo_all_step_through_the_changes(monkeypatch):
+def test_undo_redo_and_undo_all_step_through_the_changes(run_page):
     def click(key):
         """Press a button by key."""
         page.button(key=key).click().run()
         assert not page.exception, page.exception
 
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+    page = press_add(fill(run_page(adding=True), "Kitchen", "Outside (x1 side)"))
     added = page.session_state["door_rows"]
     click("door_undo_step")
     assert page.session_state["door_rows"] is None
@@ -507,26 +519,20 @@ def test_undo_redo_and_undo_all_step_through_the_changes(monkeypatch):
     assert page.session_state["door_rows"] == added
 
 
-def test_save_to_project_writes_the_file_and_undo_still_works(monkeypatch, tmp_path):
-    import shutil
-
-    import rules
-    import schedule_file
-    shutil.copy(SCHEDULES_DIR / "doors.yaml", tmp_path)                                 # never the project's own file
-    monkeypatch.setattr(rules, "SCHEDULES_DIR", tmp_path)
-    monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: True)
-    count = len(load_door_schedule(tmp_path))
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+def test_save_to_project_writes_the_file_and_undo_still_works(run_page, tmp_path):
+    folder = tmp_path / "schedules"
+    page = press_add(fill(run_page(adding=True, can_save=True), "Kitchen", "Outside (x1 side)"))
+    count = len(load_door_schedule(folder))
     page.button(key="door_save").click().run()
     assert not page.exception and not page.error
     assert "Saved to schedules/doors.yaml" in page.success[0].value
-    assert load_door_schedule(tmp_path)[-1].between == ("kitchen", "outside_x1")
+    assert load_door_schedule(folder)[-1].between == ("kitchen", "outside_x1")
     assert page.session_state["door_rows"] is None                                      # the file is the new starting point
     page.button(key="door_undo_step").click().run()
     assert not page.exception and len(page.session_state["door_rows"]) == count
-    assert len(load_door_schedule(tmp_path)) == count + 1                               # undo changes the screen, not the file
+    assert len(load_door_schedule(folder)) == count + 1                               # undo changes the screen, not the file
 
 
-def test_there_is_no_save_button_without_permission(monkeypatch):
-    page = press_add(fill(run_page(monkeypatch, adding=True), "Kitchen", "Outside (x1 side)"))
+def test_there_is_no_save_button_without_permission(run_page):
+    page = press_add(fill(run_page(adding=True), "Kitchen", "Outside (x1 side)"))
     assert not [b for b in page.button if b.key == "door_save"]
