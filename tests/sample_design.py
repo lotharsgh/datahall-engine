@@ -1,4 +1,6 @@
 """The design the layout tests run on: the real rule files with a frozen building layout."""
+import json
+import re
 import tempfile
 from functools import lru_cache
 from pathlib import Path
@@ -10,7 +12,7 @@ from rules import RULES_DIR, load_rules
 from units import read_yaml
 
 LAYOUT = Path(__file__).parent / "data" / "sample_layout.yaml"
-LISTS = ("rooms", "walls", "room_rules", "doors", "exits", "routes")
+LISTS = ("rooms", "entrance", "walls", "room_rules", "doors", "exits", "routes")
 
 
 @lru_cache(maxsize=2)
@@ -68,6 +70,7 @@ def studio_page(monkeypatch, folder, can_save=False):
     Returns:
         Streamlit's AppTest, after its first run. Its `ticks` stands in for the mouse, which AppTest
         has no way to use in a table: {"doors:1": [0, 2]} ticks two rows of the table with that key.
+        Its `frames` holds the viewer pages drawn so far; see drawn().
     """
     import pytest
     pytest.importorskip("streamlit.testing.v1")
@@ -79,7 +82,12 @@ def studio_page(monkeypatch, folder, can_save=False):
     import rules
     import schedule_file
     project = frozen_project(folder)
-    ticks, real_table = {}, st.dataframe
+    ticks, frames, real_table, real_frame = {}, [], st.dataframe, st.iframe
+
+    def frame(page_html, **options):
+        """The real viewer frame, with its page kept."""
+        frames.append(page_html)
+        return real_frame(page_html, **options)
 
     def table(data, key=None, **options):
         """The real table, with the rows in `ticks` ticked."""
@@ -92,14 +100,22 @@ def studio_page(monkeypatch, folder, can_save=False):
         return load_rules(project / "rules", doors, project / "schedules", windows, catalog)
 
     monkeypatch.setattr(st, "dataframe", table)
+    monkeypatch.setattr(st, "iframe", frame)
     monkeypatch.setattr(graph_engine, "build_graph", build_graph)
     monkeypatch.setattr(rules, "SCHEDULES_DIR", project / "schedules")
     monkeypatch.setattr(rules, "WINDOW_CATALOG", project / "catalog" / "windows.yaml")
     monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: can_save)
     page = AppTest.from_file(str(Path(graph_engine.__file__).parent / "app.py"), default_timeout=120).run()
     assert not page.exception, page.exception
-    page.ticks = ticks
+    page.ticks, page.frames = ticks, frames
     return page
+
+
+def drawn(page, layer):
+    """What the studio's viewer shows of one layer now: its boxes or lines, or None when the layer isn't there."""
+    data = re.search(r"window\.SCENE = (.*?);</script>", page.frames[-1], re.S)[1]
+    found = [l for l in json.loads(data)["layers"] if l["name"] == layer]
+    return (found[0].get("boxes") or found[0].get("lines")) if found else None
 
 
 def sample_graph(doors=None, windows=None, catalog=None):

@@ -8,7 +8,7 @@ import math
 import webbrowser
 
 import graph_engine
-from doors import door_boxes
+from doors import door_boxes, open_boxes, swing_lines
 from windows import window_boxes
 from units import load_settings
 from standards import load_drawing
@@ -85,6 +85,7 @@ def layout_boxes(v):
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "rooms": v["rooms"],
             "doors": v["doors"],
+            "open_sides": v["open_sides"],
             "windows": v["windows"],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
 
@@ -285,6 +286,7 @@ def layout_lines(v):
         rebar_laps: where slab pieces overlap.
         corner_bars: the footing's added corner bars (L bars or U bars).
         footing_ties: closed loops round the footing bars at each corner.
+        door_swings: as doors.swing_lines() gives them.
     """
     L, W, c = v["slab_length_m"], v["slab_width_m"], v["slab_cover_m"]
     lap, reach = v["slab_lap_m"], v["slab_piece_reach_m"]
@@ -304,7 +306,7 @@ def layout_lines(v):
     footing = _footing_paths(v)
     return {"slab_rebar": bars, "footing_rebar": _segments(footing["footing_rebar"]),
             "rebar_laps": laps, "corner_bars": _segments(footing["corner_bars"]),
-            "footing_ties": _segments(footing["footing_ties"])}
+            "footing_ties": _segments(footing["footing_ties"]), "door_swings": v["door_swings"]}
 
 
 def _rounded(points, radius, segments, closed):
@@ -480,7 +482,8 @@ def scene(g):
     web/index.html (three.js) draws it, embedded by viewer_html() or read from
     the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
-    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g)}
+    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
+                                                     "door_swings": swing_lines(g), "open_sides": open_boxes(g)}
     shapes = {**layout_boxes(v), **layout_lines(v)}
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}

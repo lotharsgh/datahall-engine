@@ -18,7 +18,7 @@ import schedule_file
 import window_table as wt
 from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
                         rows_from_doors, wall_sketch)
-from doors import Door
+from doors import KINDS, Door, door_hand, swing_problems
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
 from rules import (SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_window_catalog, load_window_schedule,
@@ -113,7 +113,7 @@ def show_schedule(title):
 
 def restart(kind, rows):
     """Start a schedule's tables again from these rows, or from the file's with None, with its Add fields closed."""
-    keep(kind, version=state(kind, "version", 0) + 1, start=rows, adding=None)      # a new key drops old edits
+    keep(kind, version=state(kind, "version", 0) + 1, start=rows, adding=None, preview=None)      # a new key drops old edits
 
 
 UNDO_STEPS = 50
@@ -144,7 +144,31 @@ def adding(kind, what, chosen=()):
 
     `chosen` is the numbers of the rows ticked at that moment: a tick changed later doesn't change what is being edited or deleted.
     """
-    keep(kind, adding=what, chosen=list(chosen))
+    keep(kind, adding=what, chosen=list(chosen), preview=None)
+
+
+def editing(kind):
+    """True while a schedule's Add or Edit fields are open."""
+    return state(kind, "adding") in (kind, f"edit_{kind}", *(("size", "edit_size") if kind == "window" else ()))
+
+
+def settle(kind):
+    """Rerun the whole page once after fields open or close: the drawing and the buttons below depend on it."""
+    if state(kind, "adding") != state(kind, "drawn"):
+        st.rerun()
+
+
+def preview(kind, before, after):
+    """Have the drawing show a change before it is saved. It reruns the page, so call it after the buttons were read.
+
+    Args:
+        before: The schedule's lists as they are, as design() takes them.
+        after: The lists with the change; the same as before for nothing to show.
+    """
+    shown_now = None if after == before else after
+    if shown_now != state(kind, "preview"):
+        keep(kind, preview=shown_now)
+        st.rerun()
 
 
 values, bars = {}, {}
@@ -218,12 +242,18 @@ def renames(kind, rows):
     return {row_key(kind)(r): r["_was"] for r in rows if "_was" in r}
 
 
-def tick_table(kind, rows, columns, version):
+def tick_table(kind, rows, columns, version, extra=None):
     """The schedule as a table to tick rows in; returns the ticked rows' numbers.
+
+    `extra` is a column to show that isn't the person's to fill in: (its name, the column it follows, a value for each row).
 
     st.dataframe, because st.data_editor never tells Python which rows are ticked; the cost is that its cells can't be edited.
     """
-    table = st.dataframe(pd.DataFrame(rows, columns=columns), key=f"{kind}s:{version}", hide_index=True,
+    shown_rows = pd.DataFrame(rows, columns=columns)
+    if extra:
+        title, after, cells = extra
+        shown_rows.insert(columns.index(after) + 1, title, cells)
+    table = st.dataframe(shown_rows, key=f"{kind}s:{version}", hide_index=True,
                          on_select="rerun", selection_mode="multi-row")
     return sorted(i for i in table.selection.rows if i < len(rows))
 
@@ -277,7 +307,7 @@ def show_wall(current, names, wall, width, offset_text, near_end, bottom, height
 
 def refuse(problem, editing=False):
     """Say why nothing was added or changed."""
-    st.error(f"Not {'changed' if editing else 'added'}. {problem}")
+    st.error(f"Not {'changed, so the drawing still shows it as it was' if editing else 'added'}. {problem}")
 
 
 def open_buttons(kind, ticked, what=None):
@@ -368,22 +398,75 @@ def buttons(kind, version, what):
 def door_schedule(rows):
     """Draw the door table with its buttons and fields; return the table's rows."""
     st.subheader("Door schedule")
-    st.caption("Tick rows at their left edge to edit or delete them. Lengths need a unit: 3 ft, 90 in, 7'-6\". Leave the "
-               f"distance from the wall's near end empty to centre the door. {NEAR_END} "
-               f"One way means from the first room to the second. {HOW_KEPT}")
-    change_doors(rows, state("door", "version", 0))
+    if not editing("door"):                        # out of the way while the drawing below is what matters
+        st.caption("Tick rows at their left edge to edit or delete them. Lengths need a unit: 3 ft, 90 in, 7'-6\". Leave the "
+                   f"distance from the wall's near end empty to center the door. {NEAR_END} "
+                   "Doors open into the room you reach from the entrance, or to the outside, with the hinges nearer the side wall, unless you "
+                   "say otherwise. Hand is worked out: LH, RH, LHR or RHR as US drawings write it, with A for the active leaf of a pair. "
+                   f"One way means from the first room to the second. {HOW_KEPT}")
+    change_doors(rows, state("door", "version", 0), hands(rows))
     return rows
 
 
+def hands(rows):
+    """The hand of the door in each row; blank for all while the table doesn't work."""
+    try:
+        tried = design(**st.session_state.get("good_lists", {}) | {"doors": doors_from_rows(rows, FILES.access)[0]})
+        return [door_hand(tried, prefix("door", row)) for row in rows]
+    except (ValueError, ArithmeticError, KeyError):
+        return [""] * len(rows)
+
+
+def door_kind(old, start, end, near_end, version):
+    """The fields that say what kind of door it is and how it swings, as part of a table row."""
+    k, i, h = st.columns(3)
+    kind = k.selectbox("Kind", list(KINDS.values()), index=list(KINDS.values()).index(old.get("Kind") or "swing"), key=f"add_kind:{version}",
+                       help="Open means no door. Leave its width empty and the whole side is open.")
+    row = {"Kind": kind, "Opens into": "", "Hinges": ""}
+    if kind == "swing" and end is not None:
+        ways, ends = ["", start, end], ["", "near", "far"]
+        far_end = {"left": "right", "top": "bottom"}[near_end]
+        words = {"": "nearer the side wall", "near": f"near end ({near_end})", "far": f"far end ({far_end})"}
+        row["Opens into"] = i.selectbox("Opens into", ways, index=ways.index(old["Opens into"]) if old.get("Opens into") in ways else 0,
+                                        format_func=lambda p: p or "the usual way", key=f"add_into:{version}:{start}:{end}")
+        row["Hinges"] = h.selectbox("Hinges", ends, index=ends.index(old.get("Hinges") or ""), format_func=words.get, key=f"add_hinges:{version}",
+                                    help="Which end of the wall, in the plan view. For a pair, the side its active leaf hangs on.")
+    return row
+
+
+def try_door(rows, which, cells):
+    """The schedule with these fields as a door: (its rows, its doors, the design with them, the door's node prefix).
+
+    Raises:
+        ValueError: Saying what is wrong with the fields, as new_row() and doors_from_rows() do.
+    """
+    made = new_row(cells)
+    changed = put_row("door", rows, which, made)
+    doors = doors_from_rows(changed, FILES.access)[0]
+    return changed, doors, design(**st.session_state.get("good_lists", {}) | {"doors": doors}), prefix("door", made)
+
+
+def say_swing(tried, key):
+    """The door's hand and which way it opens, and what it would hit."""
+    if door_hand(tried, key):
+        st.caption(f"Hand: {door_hand(tried, key)}. It opens into {tried.access.label(tried.access.into[key])}.")
+    for doors, why in swing_problems(tried):
+        if key in doors:
+            st.caption(f":red[It can't open all the way: {why}.]")
+
+
 @st.fragment
-def change_doors(rows, version):
-    """The door table and what adds, edits or deletes a door. Each answer narrows the next, and only this part of the page reruns.
+def change_doors(rows, version, hands):
+    """The door table and what adds, edits or deletes a door. Each answer narrows the next, and the drawing follows.
 
     Args:
         rows: The table's rows.
         version: Part of every key, so the fields empty once a door is saved.
+        hands: The hand of the door in each row, to show.
     """
-    ticked, mode = tick_table("door", rows, COLUMNS, version), state("door", "adding")
+    settle("door")
+    mode = state("door", "adding")
+    ticked = [] if editing("door") else tick_table("door", rows, COLUMNS, version, ("Hand", "Hinges", hands))
     if mode is None:
         open_buttons("door", ticked)
         return
@@ -405,14 +488,17 @@ def change_doors(rows, version):
     near = neighbours(current)
     a, b, w, h, o = st.columns(5)
     start, end = pick_wall("", (a, b), near, "From", "To", list(near), version, old)
-    row = {"From": start, "To": end,
-           "Width": w.text_input("Width", value=old.get("Width") or shown(g.get("default_door_width_m")), key=f"add_width:{version}"),
-           "Height": h.text_input("Height", value=old.get("Height") or shown(g.get("default_door_height_m")), key=f"add_height:{version}"),
-           near_text: o.text_input(near_text, value=old.get(near_text) or "", placeholder="centred", key=f"add_offset:{version}")}
+    wide, tall, near_end = near[start][end] if end is not None else (0, 0, "left")
+    row = {"From": start, "To": end} | door_kind(old, start, end, near_end, version)
+    gap = row["Kind"] == "open"                      # its own fields: an opening's size can be left empty
+    size = lambda column, name: (old.get(column) or "") if gap else old.get(column) or shown(g.get(name))
+    tag = f"open:{version}" if gap else version
+    row |= {"Width": w.text_input("Width", value=size("Width", "default_door_width_m"), placeholder="the whole side", key=f"add_width:{tag}"),
+            "Height": h.text_input("Height", value=size("Height", "default_door_height_m"), placeholder="to the ceiling", key=f"add_height:{tag}"),
+            near_text: o.text_input(near_text, value=old.get(near_text) or "", placeholder="centered", key=f"add_offset:{version}")}
     if end is not None:
-        wide, tall, near_end = near[start][end]
-        width, height = length_or_none(row["Width"]) or 0, length_or_none(row["Height"]) or 0
-        margin = g.get("door_side_margin_m")
+        width, height = (length_or_none(row[c]) or (whole if gap and not row[c].strip() else 0) for c, whole in (("Width", wide), ("Height", tall)))
+        margin = 0 if gap else g.get("door_side_margin_m")
         most = wide - 2 * margin
         say_limits([(w, row["Width"], 0, most, old.get("Width")), (h, row["Height"], 0, tall, old.get("Height")),
                     (o, row[near_text], margin, wide - margin - width if width <= most else wide - margin, old.get(near_text))])
@@ -424,13 +510,20 @@ def change_doors(rows, version):
     row["Way out"] = d.checkbox("Way out", value=bool(old.get("Way out", True)), key=f"add_way_out:{version}")
     row["Name"] = n.text_input("Name (only for a second door between the same rooms)", value=old.get("Name") or "", key=f"add_name:{version}")
     row |= source_fields("", old, version)
+    problem = changed = doors = None
+    try:
+        changed, doors, tried, key = try_door(rows, which, old | row)
+        say_swing(tried, key)
+    except (ValueError, ArithmeticError) as e:
+        problem = e
     if not buttons("door", version, "door"):
+        if doors is not None:                        # while a field can't be read, the drawing stays as it was
+            preview("door", {"doors": doors_from_rows(rows, FILES.access)[0]}, {"doors": doors})
         return
     try:
-        made = new_row(old | row)
-        changed = put_row("door", rows, which, made)
-        tried = design(**st.session_state.get("good_lists", {}) | {"doors": doors_from_rows(changed, FILES.access)[0]})
-        check_new(tried, prefix("door", made))
+        if problem:
+            raise problem
+        check_new(tried, key)
     except (ValueError, ArithmeticError) as e:
         refuse(e, editing=which is not None)
         return
@@ -443,16 +536,21 @@ def change_doors(rows, version):
 def window_schedule(rows):
     """Draw the window table, the sizes to choose from, and the fields that add to them; return both tables' rows."""
     st.subheader("Window schedule")
-    st.caption("Tick rows at their left edge to edit or delete them. Type is a size from the list below. Sill is the height "
-               f"from the floor to the window's bottom; empty means {shown(g.get(SILL))}. Leave the distance from the wall's near "
-               f"end empty to centre the window. {NEAR_END} {HOW_KEPT}")
+    if not editing("window"):
+        st.caption("Tick rows at their left edge to edit or delete them. Type is a size from the list below. Sill is the height "
+                   f"from the floor to the window's bottom; empty means {shown(g.get(SILL))}. Leave the distance from the wall's near "
+                   f"end empty to center the window. {NEAR_END} {HOW_KEPT}")
     change_windows(rows, state("window", "version", 0))
     return rows
 
 
 @st.fragment
 def change_windows(tables, version):
-    """Both tables with their buttons and fields. One fragment, so opening the fields of one closes the other's."""
+    """Both tables with their buttons; while the fields of one are open, only those fields."""
+    settle("window")
+    if editing("window"):
+        (size_part if state("window", "adding") in ("size", "edit_size") else window_part)(tables, version)
+        return
     window_part(tables, version)
     st.markdown("**Window sizes to choose from**")
     st.caption("Tick rows at their left edge to edit or delete them. Changing a size changes every window of that type. "
@@ -463,7 +561,7 @@ def change_windows(tables, version):
 def window_part(tables, version):
     """The window table and what adds, edits or deletes a window: a wall, then only the sizes that fit it."""
     mode, rows = state("window", "adding"), tables["windows"]
-    ticked = tick_table("window", rows, wt.COLUMNS, version)
+    ticked = [] if editing("window") else tick_table("window", rows, wt.COLUMNS, version)
     if mode == "delete_window":
         left = confirm_delete("window", rows, version)
         if left is not None:
@@ -495,7 +593,7 @@ def window_part(tables, version):
                        placeholder="Choose a wall first" if end is None else "Choose a size" if offered else "No size fits; add one below")
     row = {"Room": start, "Other side": end, "Type": kind,
            "Sill": s.text_input("Sill", value=old.get("Sill") or shown(g.get(SILL)), key=f"add_window_sill:{version}"),
-           wt.NEAR: o.text_input(wt.NEAR, value=old.get(wt.NEAR) or "", placeholder="centred", key=f"add_window_offset:{version}")}
+           wt.NEAR: o.text_input(wt.NEAR, value=old.get(wt.NEAR) or "", placeholder="centered", key=f"add_window_offset:{version}")}
     if kind is not None:
         width, height = size[kind]
         say_limits([(s, row["Sill"], 0, tall - height, old.get("Sill")),
@@ -510,24 +608,36 @@ def window_part(tables, version):
                   margin, mine, where.get("offset"))
     row["Name"] = st.text_input("Name (only when the wall already has a window)", value=old.get("Name") or "", key=f"add_window_name:{version}")
     row |= source_fields("window_", old, version)
-    if not buttons("window", version, "window"):
-        return
+    if row["Sill"].strip() == shown(g.get(SILL)):
+        row["Sill"] = ""                           # left at the default: it follows the rule file's
+    made = {c: (old | row).get(c) or "" for c in wt.COLUMNS}
+    changed, problem = put_row("window", rows, which, made), None
     try:
         empty = [c for c in ("Room", "Other side", "Type") if not row[c]]
         if empty:
             raise ValueError(f"Fill in {', '.join(empty)} first.")
-        if row["Sill"].strip() == shown(g.get(SILL)):
-            row["Sill"] = ""                       # left at the default: it follows the rule file's
-        made = {c: (old | row).get(c) or "" for c in wt.COLUMNS}
-        changed = put_row("window", rows, which, made)
-        windows = wt.windows_from_rows(changed, FILES.layout, FILE_WINDOWS, catalog)[0]
-        tried = design(**st.session_state.get("good_lists", {}) | {"windows": windows, "catalog": catalog})
+        lists = window_lists(changed, catalog)
+        tried = design(**st.session_state.get("good_lists", {}) | lists)
+    except (ValueError, ArithmeticError) as e:
+        problem = e
+    if not buttons("window", version, "window"):
+        if not problem:
+            preview("window", window_lists(rows, catalog), lists)
+        return
+    try:
+        if problem:
+            raise problem
         check_new(tried, prefix("window", made))
     except (ValueError, ArithmeticError) as e:
         refuse(e, editing=which is not None)
         return
     restart("window", tables | {"windows": changed})
     st.rerun()
+
+
+def window_lists(rows, catalog):
+    """The window rows and a catalog, as design() takes them."""
+    return {"windows": wt.windows_from_rows(rows, FILES.layout, FILE_WINDOWS, catalog)[0], "catalog": catalog}
 
 
 def users(tables, types):
@@ -568,7 +678,7 @@ def check_size(tables, sizes, kind):
 def size_part(tables, version):
     """The table of sizes and what adds, edits or deletes one."""
     mode, rows = state("window", "adding"), tables["sizes"]
-    ticked = tick_table("size", rows, wt.SIZE_COLUMNS, version)
+    ticked = [] if editing("window") else tick_table("size", rows, wt.SIZE_COLUMNS, version)
     if mode == "delete_size":
         delete_sizes(tables, version)
         return
@@ -590,14 +700,20 @@ def size_part(tables, version):
            "Width": b.text_input("Width", value=old.get("Width") or "", placeholder="such as 3 ft", key=f"add_size_width:{version}"),
            "Height": c.text_input("Height", value=old.get("Height") or "", placeholder="such as 4 ft", key=f"add_size_height:{version}"),
            "Source": d.text_input("Source", value=old.get("Source") or "studio, not confirmed", key=f"add_size_source:{version}")}
+    row["Type"] = old.get("Type") or row["Type"].strip()
+    changed = [*rows, row] if which is None else [*rows[:which], row, *rows[which + 1:]]
     if not buttons("window", version, "size"):
+        try:
+            before, after = (window_lists(tables["windows"], wt.catalog_from_rows(r, FILE_CATALOG)) for r in (rows, changed))
+            design(**st.session_state.get("good_lists", {}) | after)
+        except (ValueError, ArithmeticError):        # not a size yet
+            return
+        preview("window", before, after)
         return
     try:
         empty = [k for k in ("Type", "Width", "Height") if not row[k].strip()]
         if empty:
             raise ValueError(f"Fill in {', '.join(empty)} first.")
-        row["Type"] = old.get("Type") or row["Type"].strip()
-        changed = [*rows, row] if which is None else [*rows[:which], row, *rows[which + 1:]]
         check_size(tables, changed, row["Type"])
     except (ValueError, ArithmeticError) as e:
         refuse(e, editing=which is not None)
@@ -682,9 +798,10 @@ def schedule_buttons(s):
     redo.button("Redo", key=f"{kind}_redo_step", disabled=not forward, on_click=step, args=(kind, "redo", "undo"))
     undo_all.button("Undo all", key=f"{kind}_undo_all", disabled=not s.changed, on_click=forget, args=(kind,),
                     help="Back to the project's own. Undo takes this back too.")
-    ready = s.changed and s.whole
+    ready = s.changed and s.whole and not editing(kind)
     if CAN_SAVE:
         out.button("Save to project", key=f"{kind}_save", type="primary", disabled=not ready, on_click=save,
+                   help="Save or cancel the fields first." if editing(kind) else None,
                    args=(kind, s.files(s.lists, s.renamed) if ready else [], s.listed))
     else:
         data, name, mime = download(s.files(s.lists, s.renamed)) if ready else ("", f"{kind}s.yaml", "text/yaml")
@@ -730,6 +847,7 @@ for s in schedules:
     rows = s.listed if before is None else before
     if st.session_state.get("schedule") == s.title:
         with panel:
+            keep(s.kind, drawn=state(s.kind, "adding"))
             start = state(s.kind, "start")
             rows = s.draw(s.listed if start is None else start)
     s.changed = rows != s.listed
@@ -768,8 +886,22 @@ with panel:
 with top:
     results(g)
 
-# The model: the three.js viewer, redrawn from scene(g) on every slider change.
-st.iframe(viewer_html(scene(g)), height=750)          # an HTML string or a URL
+# The model: the three.js viewer, redrawn from scene() on every slider change, and on every field that adds or edits an opening.
+drawn = g
+for s in schedules:
+    if st.session_state.get("schedule") == s.title and editing(s.kind):
+        change = state(s.kind, "preview")
+        st.caption("The drawing shows your change, which isn't saved yet." if change else "The drawing follows the fields: press Enter or Tab after typing. Lengths need a unit: 3 ft, 90 in, 7'-6\".")
+        if change:
+            try:
+                drawn = design(**st.session_state.get("good_lists", {}) | change)
+            except (ValueError, ArithmeticError):  # a slider moved and it no longer works: draw what is saved
+                continue
+            failing = {n.name for n in g.violations()}
+            for n in drawn.violations():
+                if n.name not in failing:
+                    st.caption(f":red[This change would fail a check. {drawn.failure(n.name)}]")
+st.iframe(viewer_html(scene(drawn)), height=750)      # an HTML string or a URL
 
 # The calculation package for exactly this scenario
 now = {name: n.value for name, n in g.nodes.items() if not n.formula}      # the door table can add and drop inputs

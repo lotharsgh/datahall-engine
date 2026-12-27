@@ -103,6 +103,7 @@ class RuleFile(Strict):
     walls: list[Wall] = []
     room_rules: list[RoomRule] = []
     doors: list[Door] = []                           # doors, ways out and delivery routes: see doors.py
+    entrance: str | None = None                      # the room inside doors open away from
     exits: list[Exit] = []
     routes: list[Route] = []
     examples: list[Example] = []
@@ -299,7 +300,7 @@ def _layout(g, rf, windows, catalog):
     if g.layout:
         raise ValueError("another rule file already has rooms; one discipline places every room")
     layout = Layout(rf.rooms, rf.walls, rf.room_rules)
-    access = Access(layout, rf.doors, rf.exits, rf.routes) if rf.doors or rf.exits or rf.routes else None
+    access = Access(layout, rf.doors, rf.exits, rf.routes, rf.entrance) if rf.doors or rf.exits or rf.routes else None
     glazing = Glazing(layout, windows, catalog or load_window_catalog(WINDOW_CATALOG)) if windows else None
     made = layout_nodes(layout) + (access_nodes(access) if access else []) + (window_nodes(glazing) if glazing else [])
 

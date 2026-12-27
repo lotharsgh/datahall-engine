@@ -90,7 +90,7 @@ def test_every_drawn_layer_has_a_style_and_every_style_is_drawn():
 def test_layer_checks_name_real_checks():
     g = build_graph()
     for name, style in DRAWING.layers.items():
-        if style.check and (name not in ("doors", "windows") or style.check in g.nodes):   # no check without any
+        if style.check and (name not in ("doors", "door_swings", "windows") or style.check in g.nodes):   # no check without any
             assert g.nodes[style.check].category == "check", f"{name}: '{style.check}' is not a check"
 
 

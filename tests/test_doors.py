@@ -1,7 +1,7 @@
 """Doors, ways out and delivery routes, on a small layout worked out by hand."""
 import pytest
 
-from doors import access_section, door_boxes, door_problem, is_double
+from doors import access_section, door_boxes, door_hand, door_problem, is_double, open_boxes, swing_lines
 from graph_engine import shared_wall, turn_spare, wall_axis
 from rules import load_rules
 from sample_design import sample_graph
@@ -300,3 +300,98 @@ def test_the_report_lists_doors_exits_and_routes(tmp_path):
     assert any("Data hall to outside" in line and "single, one way" in line for line in lines)
     assert any(line.startswith("| Data hall | 2: ") for line in lines)
     assert any(line.startswith("| UPS gear |") and "PASS | PASS" in line for line in lines)
+
+
+# ---------------------------------------------------------------- swings
+
+def test_doors_open_away_from_the_entrance_and_outside_doors_open_out():
+    a = sample_graph().access
+    into = {a.door_label(k): a.label(a.into[k]) for k in a.swinging()}
+    assert into["Corridor to Mechanical"] == "Mechanical" and into["Hall entry to Data hall"] == "Data hall"
+    assert into["Corridor to Lobby"] == "Corridor"                             # you come from the lobby
+    assert into["Lobby to outside (x1 side)"] == "outside (x1 side)"
+    assert "outside (x1 side) to High bay" not in into                         # a roll-up door doesn't swing
+
+
+def test_a_door_can_say_otherwise(tmp_path):
+    g = build(tmp_path, IN + AB + door("a", "c", more=", swing_into: a, hinge: far"), "entrance: a\n")
+    assert g.access.into["door_a_c"] == "a" and g.get("door_a_c_hinge") == 1 and g.access.into["door_a_b"] == "b"
+
+
+@pytest.mark.parametrize("more, why", [
+    (", swing_into: c", "not one of the two places"), (", kind: roll_up, hinge: near", "only a swing door"),
+    (", kind: sliding", "kind"), (", hinge: left", "hinge")])
+def test_a_wrong_swing_is_rejected(tmp_path, more, why):
+    with pytest.raises(ValueError, match=why):
+        build(tmp_path, IN + door("a", "b", more=more))
+
+
+@pytest.mark.parametrize("a, b, more, hand", [
+    # b is past a along x. From a you face +x, so the near end (small y) is on your right.
+    ("a", "b", "hinge: near", "RH"), ("a", "b", "hinge: far", "LH"),
+    ("a", "b", "hinge: near, swing_into: a", "RHR"), ("a", "b", "hinge: far, swing_into: a", "LHR"),
+    ("b", "a", "hinge: near", "RH"),                                           # the order they are listed in doesn't matter
+    # c is past a along y. From a you face +y, so the near end (small x) is on your left.
+    ("a", "c", "hinge: near", "LH"), ("a", "c", "hinge: far, swing_into: a", "RHR"),
+    # from outside x1 you face -x, so the near end is on your left; it opens toward you
+    ("b", "outside_x1", "hinge: near", "LHR"), ("b", "outside_x1", "hinge: far, swing_into: b", "RH")])
+def test_the_hand_is_read_from_the_side_you_come_from(tmp_path, a, b, more, hand):
+    g = build(tmp_path, IN + door(a, b, more=", " + more), "entrance: a\n")
+    assert door_hand(g, f"door_{a}_{b}") == hand
+
+
+def test_a_pair_is_named_for_its_active_leaf(tmp_path):
+    hand = lambda more: door_hand(build(tmp_path, IN + door("a", "b", 1.5, more=more), "entrance: a\n"), "door_a_b")
+    assert (hand(""), hand(", swing_into: a"), hand(", hinge: far")) == ("RHA", "RHRA", "LHA")
+
+
+def test_hinges_go_on_the_side_nearer_a_side_wall(tmp_path):
+    hinge = lambda offset: build(tmp_path, IN + door("a", "b", more=f", offset: {offset}")).get("door_a_b_hinge")
+    assert (hinge(0.5), hinge(1.5), hinge(2.0)) == (0, 0, 1)                    # a 4 m wall and a 1 m door: 1.5 is centred
+
+
+def test_doors_that_hit_each_other_fail_by_name(tmp_path):
+    # both open into a: b's door is in a's far wall in x, c's in its far wall in y, so they share a corner
+    both = lambda offset: build(tmp_path, IN + door("a", "b", more=f", swing_into: a, hinge: far, offset: {offset}")
+                                + door("a", "c", more=", swing_into: a, hinge: far, offset: 5"), "entrance: b\n")
+    assert failed(both(3.0)) == {"doors_swing_ok": "A door can't open all the way: Room A to Room B hits Room A to Room C"}
+    assert failed(both(0.5)) == {}
+    apart = build(tmp_path, IN + door("a", "b", more=", hinge: far, offset: 3.0") + door("a", "c", more=", hinge: far, offset: 5"), "entrance: a\n")
+    assert failed(apart) == {}                                                 # in different rooms, so a wall is between them
+
+
+def test_a_door_wider_than_its_room_is_deep_cannot_open(tmp_path):
+    g = build(tmp_path, IN + AB + door("a", "c", 1.1))
+    assert failed(g) == {}
+    g.set("c_width_m", 1.0)
+    assert "Room A to Room C hits the far wall of Room C" in failed(g)["doors_swing_ok"]
+
+
+def _kitchen_open():
+    """The frozen doors, with the kitchen open to the corridor."""
+    return [d if "kitchen" not in d.between else type(d)(between=d.between, kind="open", source="test") for d in sample_graph().access.doors.values()]
+
+
+def test_an_open_side_has_no_door_and_still_leads_out(tmp_path):
+    g = build(tmp_path, IN + AB + "  - {between: [a, c], kind: open, source: test}\n")
+    g.set("door_side_margin_m", 0.2)
+    assert failed(g) == {}                                                     # c is not shut in, and nothing to keep clear
+    assert (g.get("door_a_c_width_m"), g.get("door_a_c_height_m"), g.get("door_a_c_offset_m")) == pytest.approx((6, 3, 0))
+    assert door_hand(g, "door_a_c") == "" and "door_a_c_hinge" not in g.nodes and len(door_boxes(g)) == 4        # two pairs, and nothing for c
+    wall, mat = open_boxes(g)                                                  # the wall's whole length and thickness, and a mat
+    assert wall[2:] == pytest.approx((0, 6, 0.2, 3)) and mat[2:] == pytest.approx((0, 6, 1.4, 0.03))
+    assert mat[1] + 0.6 == pytest.approx(wall[1])                              # as far into both rooms
+    assert next(l for l in scene(sample_graph(doors=_kitchen_open()))["layers"] if l["name"] == "open_sides")["boxes"]
+    assert "| Room A to Room C |" in "\n".join(access_section(g)[1])
+    with pytest.raises(ValueError, match="needs a width and a height"):
+        build(tmp_path, "  - {between: [a, c], source: test}\n")
+
+
+def test_the_swing_is_drawn_from_the_hinge(tmp_path):
+    lines = swing_lines(build(tmp_path, IN + door("a", "b", more=", hinge: near"), "entrance: a\n"))
+    *arc, leaf = lines[-17:]                                                   # the last door listed
+    # a ends at x 6.1, the wall is 0.2 thick, and the 1 m opening is y 1.6 to 2.6; it opens into b
+    assert leaf[3:5] == pytest.approx((6.3, 1.6)) and leaf[:2] == pytest.approx((7.3, 1.6))
+    assert arc[0][:2] == pytest.approx((6.3, 2.6))                             # shut: the leaf fills the opening
+    layer = next(l for l in scene(sample_graph())["layers"] if l["name"] == "door_swings")
+    assert layer["group"] == "Architectural" and not layer["failed"]

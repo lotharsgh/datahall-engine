@@ -73,6 +73,18 @@ layers:
     color: "#B5793A"
     outline: {color: "#5E3B17", width: 2}
     check: doors_fit_ok
+  door_swings:                  # each leaf standing open and the arc it sweeps, on the floor
+    kind: lines
+    label: Door swings
+    group: Architectural
+    color: "#5E3B17"
+    check: doors_swing_ok
+  open_sides:                   # an opening with no door in it, from floor to top
+    label: Open sides
+    group: Architectural
+    color: "#2FA866"
+    opacity: 0.7
+    outline: {color: "#2F7A4D", width: 2}
   windows:                      # from the sill up, filling their walls
     label: Windows
     group: Architectural
@@ -118,7 +130,7 @@ wireframe:                      # dark, glowing edges, ground grid: same design,
   panel: "#0A1A10"
   edges: "#46E07F"
   accent: "#FFB020"             # amber: the building outline (Data Hall 3)
-  fill_opacity: 0.12            # faces barely there; floor markings keep their colour
+  fill_opacity: 0.12            # faces barely there; floor markings keep their color
   dimension_color: "#CFEFD9"
   label_background: "#06160D"
   label_border: "#2F7A4A"

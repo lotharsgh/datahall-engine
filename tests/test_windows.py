@@ -10,7 +10,7 @@ from door_table import measurement, neighbours, wall_sketch
 from doors import Door
 from openings import clashes, in_wall, opening_problem, overlap_problem
 from rules import WINDOW_CATALOG, load_window_catalog, load_window_schedule
-from sample_design import sample_graph, studio_page
+from sample_design import drawn, sample_graph, studio_page
 from schedule_file import save_files, update_entries
 from view import DRAWING, scene
 from windows import Window, WindowCatalog, WindowSize, window_boxes, windows_section
@@ -384,7 +384,7 @@ def test_a_size_cannot_outgrow_the_walls_its_windows_are_in(page):
     assert any("1 window of this type" in c.value for c in page.caption)
     page.text_input(key=f"add_size_width:{tag}").set_value("60 ft").run()
     click(page, f"add_size_save:{tag}")
-    assert "Not changed. Kitchen to Outside (x1 side):" in page.error[0].value
+    assert "as it was. Kitchen to Outside (x1 side):" in page.error[0].value
     assert page.session_state["window_rows"]["sizes"][0]["Width"] == "3 ft"
 
 
@@ -404,10 +404,34 @@ def test_deleting_a_size_asks_first_and_refuses_one_in_use(page):
     assert len(page.session_state["window_rows"]["sizes"]) == 2
 
 
+def test_the_drawing_shows_a_window_before_it_is_saved(page):
+    kind = choose_wall(page, "Kitchen", "Outside (x1 side)")
+    assert drawn(page, "windows") is None
+    kind.select_index(0).run()
+    (x, y, z, dx, dy, dz), = drawn(page, "windows")
+    assert not page.session_state["window_rows"]
+    page.text_input(key="add_window_sill:1").set_value("4 ft").run()
+    page.text_input(key="add_window_offset:1").set_value("2 ft").run()
+    now, = drawn(page, "windows")
+    assert now[1] < y and now[2] == pytest.approx(4 * 0.3048, abs=1e-3)
+    click(page, "add_window_cancel:1")
+    assert drawn(page, "windows") is None
+
+
+def test_the_drawing_shows_a_size_before_it_is_saved(page):
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    click(page, "add_window_save:1")
+    tag = edit_size(page, 2, 0)
+    page.text_input(key=f"add_size_width:{tag}").set_value("4 ft").run()
+    assert drawn(page, "windows")[0][4] == pytest.approx(4 * 0.3048, abs=1e-3)
+    assert page.session_state["window_rows"]["sizes"][0]["Width"] == "3 ft"
+
+
 def test_opening_one_tables_fields_closes_the_others(page):
     click(page, "add_size")
-    click(page, "add_window")
-    assert not [t for t in page.text_input if (t.key or "").startswith("add_size")]
+    assert not [b for b in page.button if b.key in ("add_window", "edit_window")]
+    click(page, "add_size_cancel:1")
+    assert [b for b in page.button if b.key == "add_window"]
 
 
 def test_every_size_can_be_deleted(page):

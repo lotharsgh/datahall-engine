@@ -9,6 +9,8 @@ about data centers: the rule files in rules/ define the nodes (see rules.py).
 import math
 import ast
 
+from swings import swing_gap, wall_side
+
 
 def grid_gap(a0, da, na, b0, db, nb):
     """Smallest distance between two rows of evenly spaced points.
@@ -105,7 +107,8 @@ def turn_spare(axis1, x1, y1, w1, axis2, x2, y2, w2, room_l, room_w, load_w, loa
 
 FUNCS = {"ceil": math.ceil, "sqrt": math.sqrt, "min": min, "max": max,   # names formulas may use
          "grid_gap": grid_gap, "room_gap": room_gap,
-         "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare}
+         "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare,
+         "swing_gap": swing_gap, "wall_side": wall_side}
 
 CATEGORY_ORDER = {"constant": 0, "criterion": 1, "requirement": 2, "check": 3}
 

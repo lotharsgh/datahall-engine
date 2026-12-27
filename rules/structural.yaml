@@ -110,14 +110,14 @@ inputs:
     value: 6 in
     units: m
     category: criterion
-    assumption: from the footing's top surface (the top of the slab) down to the top bar's centre
+    assumption: from the footing's top surface (the top of the slab) down to the top bar's center
     source: "TBD: structural engineer"
 
   - name: footing_top_bar_offset_m
     value: 6 in
     units: m
     category: criterion
-    assumption: from the outer edge of the slab and footing in to the top bar's centre; set by the anchor bolt line in the wall section, so the J-bolts hook under it
+    assumption: from the outer edge of the slab and footing in to the top bar's center; set by the anchor bolt line in the wall section, so the J-bolts hook under it
     source: "TBD: wall section and anchor bolt layout"
 
   - name: corner_detail
@@ -336,7 +336,7 @@ calculations:
   - name: footing_rebar_length_m
     formula: (footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)
     units: m
-    assumption: bars on the footing centreline, no laps or hooks
+    assumption: bars on the footing centerline, no laps or hooks
 
   - name: slab_lap_m
     formula: lap_diameters * slab_bar_dia_m
@@ -376,7 +376,7 @@ calculations:
   - name: slab_pieces_x
     formula: ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))
     units: pieces
-    assumption: every other bar starts half a piece earlier, so neighbouring laps don't line up; its first piece is cut short
+    assumption: every other bar starts half a piece earlier, so neighboring laps don't line up; its first piece is cut short
 
   - name: slab_pieces_y
     formula: ceil(slab_bars_y / 2) * max(1, ceil((slab_bar_run_y_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_y - ceil(slab_bars_y / 2)) * max(1, ceil((slab_bar_run_y_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))
@@ -395,7 +395,7 @@ calculations:
   - name: footing_bottom_pieces
     formula: footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))
     units: pieces
-    assumption: "bars on the footing centreline; each side's bar is lapped separately along its run, the corners being made by the corner detail"
+    assumption: "bars on the footing centerline; each side's bar is lapped separately along its run, the corners being made by the corner detail"
 
   - name: footing_top_pieces
     formula: footing_bars_top * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))
@@ -447,7 +447,7 @@ calculations:
   - name: footing_bottom_corner_steel_m
     formula: footing_bottom_corner_bars * footing_bottom_corner_bar_m + footing_bottom_turned_ends * footing_bottom_corner_lap_m
     units: m
-    assumption: steel added at the corners for the bottom layer; straight runs are counted on the centreline elsewhere
+    assumption: steel added at the corners for the bottom layer; straight runs are counted on the centerline elsewhere
 
   - name: footing_top_corner_steel_m
     formula: footing_top_corner_bars * footing_top_corner_bar_m + footing_top_turned_ends * footing_top_corner_lap_m
@@ -484,7 +484,7 @@ calculations:
   - name: footing_bottom_bar_first_m
     formula: (footing_bars_bottom >= 2) * footing_side_cover_m + (footing_bars_bottom == 1) * footing_width_m / 2
     units: m
-    assumption: from the footing's outer edge to the first bottom bar's centre; a single bar sits mid-width
+    assumption: from the footing's outer edge to the first bottom bar's center; a single bar sits mid-width
 
   - name: footing_bottom_bar_pitch_m
     formula: (footing_width_m - 2 * footing_side_cover_m) / max(1, footing_bars_bottom - 1)
@@ -504,7 +504,7 @@ calculations:
   - name: tie_bend_radius_m
     formula: (tie_bend_diameters + 1) * tie_bar_dia_m / 2
     units: m
-    assumption: radius of a tie bend to the bar's centreline
+    assumption: radius of a tie bend to the bar's centerline
 
   - name: tie_hook_135_ext_m
     formula: max(tie_hook_diameters * tie_bar_dia_m, tie_hook_min_m)
@@ -519,7 +519,7 @@ calculations:
   - name: tie_hook_135_m
     formula: 0.75 * pi * tie_bend_radius_m + tie_hook_135_ext_m
     units: m
-    assumption: steel in one 135 degree hook past the corner it wraps; the bend on the centreline plus the tail
+    assumption: steel in one 135 degree hook past the corner it wraps; the bend on the centerline plus the tail
 
   - name: tie_hook_90_m
     formula: 0.5 * pi * tie_bend_radius_m + tie_hook_90_ext_m
@@ -529,17 +529,17 @@ calculations:
   - name: footing_tie_width_m
     formula: footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m
     units: m
-    assumption: across a loop, U stirrup or cap tie on the tie's centreline, wrapped tight round the outside of the bars (bottom bars at the side covers)
+    assumption: across a loop, U stirrup or cap tie on the tie's centerline, wrapped tight round the outside of the bars (bottom bars at the side covers)
 
   - name: footing_tie_height_m
     formula: footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m
     units: m
-    assumption: up a loop or U stirrup on the tie's centreline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
+    assumption: up a loop or U stirrup on the tie's centerline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
 
   - name: tie_loop_m
     formula: 2 * (footing_tie_width_m + footing_tie_height_m) + 2 * tie_hook_135_m
     units: m
-    assumption: one closed stirrup, cut length; sharp-corner centreline plus its two 135 degree hooks, the bends at the other corners not deducted
+    assumption: one closed stirrup, cut length; sharp-corner centerline plus its two 135 degree hooks, the bends at the other corners not deducted
 
   - name: tie_u_m
     formula: footing_tie_width_m + 2 * footing_tie_height_m + 2 * tie_hook_135_m
@@ -617,12 +617,12 @@ calculations:
   - name: footing_bottom_rebar_weight_kg
     formula: footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m
     units: kg
-    assumption: bars on the footing centreline, without laps
+    assumption: bars on the footing centerline, without laps
 
   - name: footing_top_rebar_weight_kg
     formula: footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m
     units: kg
-    assumption: bars on the footing centreline, without laps
+    assumption: bars on the footing centerline, without laps
 
   - name: rebar_total_kg
     formula: slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg
@@ -768,7 +768,7 @@ examples:
   - node: footing_rebar_length_m
     given: {footing_bars_bottom: 2, footing_bars_top: 1, slab_length_m: 15.0, slab_width_m: 35.4, footing_width_m: 0.6}
     expect: 295.2
-    note: centreline perimeter 2 x (15.0 + 35.4 - 1.2) = 98.4 m; (2 + 1) bars x 98.4 = 295.2 m
+    note: centerline perimeter 2 x (15.0 + 35.4 - 1.2) = 98.4 m; (2 + 1) bars x 98.4 = 295.2 m
 
   - node: slab_lap_m
     given: {lap_diameters: 40, slab_bar_dia_m: 0.0127}
@@ -1273,7 +1273,7 @@ examples:
   - node: tie_bend_radius_m
     given: {tie_bend_diameters: 4, tie_bar_dia_m: 0.009525}
     expect: 0.0238125
-    note: "#3: inside diameter 4 x 3/8 = 1.5 in, plus one bar to the centreline: (4 + 1) x 3/8 / 2 = 15/16 in (0.0238125 m)"
+    note: "#3: inside diameter 4 x 3/8 = 1.5 in, plus one bar to the centerline: (4 + 1) x 3/8 / 2 = 15/16 in (0.0238125 m)"
 
   - node: tie_hook_135_ext_m
     given: {tie_hook_diameters: 6, tie_bar_dia_m: 0.009525, tie_hook_min_m: 0.0762}
@@ -1305,12 +1305,12 @@ examples:
   - node: footing_tie_width_m
     given: {footing_width_m: 0.6096, footing_side_cover_m: 0.0762, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525}
     expect: 0.4826
-    note: "24 - 2 x 3 + 5/8 + 3/8 = 19 in (0.4826 m): bar centres 18 in apart, plus half a bar and half a tie each side"
+    note: "24 - 2 x 3 + 5/8 + 3/8 = 19 in (0.4826 m): bar centers 18 in apart, plus half a bar and half a tie each side"
 
   - node: footing_tie_height_m
     given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525}
     expect: 0.574675
-    note: "30 - 3 - 6 = 21 in between bar centres, + 5/16 + 1.5 x 5/8 + 3/8 = 21 + 0.3125 + 0.9375 + 0.375 = 22.625 in (0.574675 m)"
+    note: "30 - 3 - 6 = 21 in between bar centers, + 5/16 + 1.5 x 5/8 + 3/8 = 21 + 0.3125 + 0.9375 + 0.375 = 22.625 in (0.574675 m)"
 
   - node: tie_loop_m
     given: {footing_tie_width_m: 0.4826, footing_tie_height_m: 0.574675, tie_hook_135_m: 0.1323069}
@@ -1399,7 +1399,7 @@ examples:
   - node: footing_bar_layers_clear_m
     given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 1, corner_tie_on_top_flag: 1, corner_tie_levels_used: 2}
     expect: 0.50165
-    note: "loops wrap outside, nothing between the layers: 30 - 3 - 6 = 21 in between centres, - 1.5 x 5/8 - 5/8 / 2 = 21 - 0.9375 - 0.3125 = 19.75 in (0.50165 m)"
+    note: "loops wrap outside, nothing between the layers: 30 - 3 - 6 = 21 in between centers, - 1.5 x 5/8 - 5/8 / 2 = 21 - 0.9375 - 0.3125 = 19.75 in (0.50165 m)"
 
   - node: footing_bar_layers_clear_m
     given: {footing_depth_m: 0.762, footing_bottom_cover_m: 0.0762, footing_top_bar_depth_used_m: 0.1524, footing_bottom_bar_dia_m: 0.015875, footing_top_bar_dia_m: 0.015875, tie_bar_dia_m: 0.009525, corner_tie_type: 2, corner_tie_on_top_flag: 1, corner_tie_levels_used: 2}

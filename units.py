@@ -19,6 +19,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, field_validator
 
 from graph_engine import door_x, door_y, grid_gap, room_gap, shared_wall, turn_spare, wall_axis
+from swings import swing_gap, wall_side
 
 UREG = pint.UnitRegistry()
 UREG.define("psf = pound_force / foot ** 2")      # pressure, as US structural drawings give it
@@ -140,8 +141,15 @@ def _q_grid_gap(a0, da, na, b0, db, nb):
     return grid_gap(a0, da, count(na), b0, db, count(nb))
 
 
+def _q_swing_gap(*numbers):
+    """swing_gap() on quantities: the centre, width and wall of each door are lengths, the rest plain numbers."""
+    plain = [v.to("m").magnitude if i % 8 in (1, 2, 3, 4) else getattr(v, "magnitude", v) for i, v in enumerate(numbers)]
+    return UREG.Quantity(swing_gap(*plain), "m")
+
+
 QFUNCS = {"ceil": _q_ceil, "sqrt": lambda x: x ** 0.5, "min": min, "max": max, "grid_gap": _q_grid_gap, "room_gap": room_gap,
-          "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare}
+          "wall_axis": wall_axis, "shared_wall": shared_wall, "door_x": door_x, "door_y": door_y, "turn_spare": turn_spare,
+          "swing_gap": _q_swing_gap, "wall_side": wall_side}
 
 
 class _Switches(ast.NodeTransformer):

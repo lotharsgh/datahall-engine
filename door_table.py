@@ -10,13 +10,13 @@ from html import escape
 
 from pydantic import ValidationError
 
-from doors import Door
+from doors import KINDS, Door
 from graph_engine import room_gap, shared_wall, wall_axis
 from rooms import SIDES, TOLERANCE, room_rect
 from schedule_file import written
 from units import to_internal
 
-COLUMNS = ["From", "To", "Width", "Height", "From wall's near end", "One way", "Way out", "Name", "Source", "Assumption"]
+COLUMNS = ["From", "To", "Width", "Height", "From wall's near end", "Kind", "Opens into", "Hinges", "One way", "Way out", "Name", "Source", "Assumption"]
 MOST_DOORS = 100                                     # a public page: keep one visitor from stalling it
 UNITS = r"(ft|in|m|cm|mm)"
 _NUMBER = r"\d{1,6}(?:\.\d{1,6})?"
@@ -115,7 +115,7 @@ def wall_sketch(wall, width, offset, end, shown, others=()):
         return ""
     left, scale = 20, 400 / wall
     a, b = left + start * scale, left + (start + width) * scale
-    label = f"{shown(start)}{' (centred)' if offset is None else ''}"
+    label = f"{shown(start)}{' (centered)' if offset is None else ''}"
     there = "".join(f'<rect x="{left + o * scale:.1f}" y="38" width="{w * scale:.1f}" height="16" fill="#6E6E6E"/>' for o, w in others)
     line = 'stroke="#808080" stroke-width="1"'
     return (f'<svg xmlns="http://www.w3.org/2000/svg" width="440" height="96" viewBox="0 0 440 96" font-family="sans-serif" '
@@ -128,7 +128,7 @@ def wall_sketch(wall, width, offset, end, shown, others=()):
             f'<text x="{left}" y="13">{escape(label)}</text>'
             f'<text x="{left}" y="72">near end ({end} in the plan view)</text>'
             f'<text x="420" y="72" text-anchor="end">far end</text>'
-            f'<text x="{left}" y="90">shared wall {escape(shown(wall))}{"; grey: already there" if others else ""}</text></svg>')
+            f'<text x="{left}" y="90">shared wall {escape(shown(wall))}{"; gray: already there" if others else ""}</text></svg>')
 
 
 def table_rows(records):
@@ -158,7 +158,8 @@ def rows_from_doors(access):
     rows = []
     for d in access.doors.values():
         rows.append(dict(zip(COLUMNS, [text[d.between[0]], text[d.between[1]], written(d.width), written(d.height),
-                                       written(d.offset), d.one_way, d.egress, d.name or "", d.source, d.assumption])))
+                                       written(d.offset), KINDS[d.kind], text.get(d.swing_into, ""), d.hinge or "",
+                                       d.one_way, d.egress, d.name or "", d.source, d.assumption])))
     return rows
 
 
@@ -225,29 +226,38 @@ def doors_from_rows(rows, access):
     formulas = {v for d in access.doors.values() for v in (d.width, d.height, d.offset) if isinstance(v, str)}
     doors, waiting = [], []
     for i, row in enumerate(rows, 1):
-        if not all(_cell(row, c) for c in ("From", "To", "Width", "Height")):
+        kind = _cell(row, "Kind") or "swing"
+        if not all(_cell(row, c) for c in _needed(kind)):
             if any(_cell(row, c) for c in ("From", "To", "Width", "Height")):
                 waiting.append(i)
             continue
         try:
-            for c in ("From", "To"):
-                if _cell(row, c) not in known:
+            for c in ("From", "To", "Opens into"):
+                if _cell(row, c) not in known and (c != "Opens into" or _cell(row, c)):
                     raise ValueError(f"'{_cell(row, c)[:40]}' is not a room or an outside edge")
-            size = {}
+            if kind not in KINDS.values():
+                raise ValueError(f"'{kind[:40]}' is not a kind of door ({', '.join(KINDS.values())})")
+            size = {"kind": next(k for k, words in KINDS.items() if words == kind)}
             for field, c in (("width", "Width"), ("height", "Height"), ("offset", "From wall's near end")):
                 text = _cell(row, c)
                 if text:                             # the rule file's own text is safe; anything typed must be a length
                     size[field] = text if text in formulas else measurement(text)
             doors.append(Door(between=(known[_cell(row, "From")], known[_cell(row, "To")]), name=_cell(row, "Name") or None,
+                              swing_into=known.get(_cell(row, "Opens into")), hinge=_cell(row, "Hinges") or None,
                               one_way=_flag(row, "One way", False), egress=_flag(row, "Way out", True),
                               source=_cell(row, "Source") or "studio table, not confirmed",
                               assumption=_cell(row, "Assumption"), **size))
         except ValidationError as e:
             problem = e.errors()[0]
-            raise ValueError(f"door table, row {i}: {problem['loc'][0]}: {problem['msg']}") from e
+            raise ValueError(f"door table, row {i}: {problem['loc'][0] if problem['loc'] else 'door'}: {problem['msg']}") from e
         except ValueError as e:
             raise ValueError(f"door table, row {i}: {e}") from e
     return doors, waiting
+
+
+def _needed(kind):
+    """The columns a row can't do without: an open side needs no size."""
+    return ("From", "To") if kind == "open" else ("From", "To", "Width", "Height")
 
 
 def new_row(cells):
@@ -262,7 +272,7 @@ def new_row(cells):
     Raises:
         ValueError: Naming the cells still empty.
     """
-    empty = [c for c in ("From", "To", "Width", "Height") if not _cell(cells, c)]
+    empty = [c for c in _needed(_cell(cells, "Kind")) if not _cell(cells, c)]
     if empty:
         raise ValueError(f"Fill in {', '.join(empty)} first.")
     row = {c: _cell(cells, c) for c in COLUMNS}

@@ -9,7 +9,7 @@ from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_prob
                         neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
 from doors import Door, door_problem
 from rules import SCHEDULES_DIR, load_door_schedule, load_rules
-from sample_design import sample_graph, studio_page
+from sample_design import drawn, sample_graph, studio_page
 from schedule_file import save_files, saving_allowed, update_entries
 from units import to_internal
 
@@ -99,7 +99,7 @@ def test_the_sketch_draws_the_door_where_it_will_go():
     shown = lambda m: f"{m:g} m"
     placed = wall_sketch(8, 2, 1, "left", shown)                                        # 400 px for 8 m, from x = 20
     assert '<rect x="70.0" y="38" width="100.0"' in placed and ">1 m<" in placed and "near end (left" in placed
-    assert '<rect x="170.0"' in wall_sketch(8, 2, None, "top", shown) and "3 m (centred)" in wall_sketch(8, 2, None, "top", shown)
+    assert '<rect x="170.0"' in wall_sketch(8, 2, None, "top", shown) and "3 m (centered)" in wall_sketch(8, 2, None, "top", shown)
     assert wall_sketch(8, 9, None, "left", shown) == wall_sketch(8, 2, 7, "left", shown) == wall_sketch(8, 0, None, "left", shown) == ""
 
 
@@ -480,16 +480,16 @@ def test_choosing_from_narrows_to(run_page):
 
 def test_a_width_that_does_not_fit_is_refused_at_the_field(run_page):
     page = fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", width="9 ft")
-    assert any("at most 7'-0\" fits here" in c.value for c in page.caption)
+    assert any("at most 6'-8\" fits here" in c.value for c in page.caption)
     page = press_add(fill(page, height="7 ft"))
     assert "Not added." in page.error[0].value and not page.session_state["door_rows"]
 
 
 def test_a_door_too_close_to_the_side_wall_is_refused(run_page):
     page = fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", offset="5 in")
-    assert any("at least 6\"" in c.value for c in page.caption)
+    assert any("at least 8\"" in c.value for c in page.caption)
     page = press_add(page)
-    assert "5\" from a side wall, and it needs 6\"" in page.error[0].value and not page.session_state["door_rows"]
+    assert "5\" from a side wall, and it needs 8\"" in page.error[0].value and not page.session_state["door_rows"]
 
 
 def test_adding_a_door(run_page):
@@ -563,6 +563,69 @@ def test_save_to_project_writes_the_file_and_undo_still_works(run_page, tmp_path
     page.button(key="door_undo_step").click().run()
     assert not page.exception and len(page.session_state["door_rows"]) == count
     assert len(load_door_schedule(folder)) == count + 1                               # undo changes the screen, not the file
+
+
+def test_a_kitchen_without_a_door_is_open(run_page, tmp_path):
+    page = run_page(can_save=True)
+    tag = edit_row(page, "Corridor to Kitchen")
+    page.selectbox(key=f"add_kind:{tag}").set_value("open").run()
+    for size in ("width", "height"):
+        page.text_input(key=f"add_{size}:open:{tag}").set_value("").run()
+    press(page, f"add_save:{tag}")
+    assert not page.error
+    press(page, "door_save")
+    door = next(d for d in load_door_schedule(tmp_path / "schedules") if "kitchen" in d.between)
+    assert (door.kind, door.width, door.height) == ("open", None, None)
+    assert "kind: open" in (tmp_path / "schedules" / "doors.yaml").read_text(encoding="utf-8")
+
+
+def test_the_page_says_the_hand_and_what_a_door_would_hit(run_page):
+    page = run_page()
+    tag = edit_row(page, "Corridor to Kitchen")
+    says = lambda words: any(words in c.value for c in page.caption)
+    assert says("Hand: RH. It opens into Kitchen.")
+    page.selectbox(key=f"add_hinges:{tag}").set_value("far").run()
+    assert says("Hand: LH.")
+    page.selectbox(key=f"add_into:{tag}:Corridor:Kitchen").set_value("Corridor").run()
+    assert says("Hand: LHR. It opens into Corridor.") and not says("can't open")
+    page.text_input(key=f"add_width:{tag}").set_value("13 ft").run()
+    page.selectbox(key=f"add_from:{tag}").set_value("Mechanical").run()
+    page.selectbox(key=f"add_to:{tag}:Mechanical").set_value("Corridor").run()
+    page.text_input(key=f"add_name:{tag}").set_value("wide").run()
+    assert says("Hand: ") and not page.exception
+
+
+def test_the_drawing_follows_the_fields_before_a_door_is_saved(run_page):
+    page = run_page(can_save=True)
+    saved = drawn(page, "door_swings"), drawn(page, "doors")
+    tag = edit_row(page, "Corridor to Kitchen")
+    assert (drawn(page, "door_swings"), drawn(page, "doors")) == saved                  # nothing changed yet
+    page.selectbox(key=f"add_hinges:{tag}").set_value("far").run()
+    assert drawn(page, "door_swings") != saved[0] and drawn(page, "doors") == saved[1]
+    page.text_input(key=f"add_offset:{tag}").set_value("1 ft").run()
+    moved = drawn(page, "doors")
+    assert moved != saved[1] and not page.session_state["door_rows"]                    # shown, not kept
+    page.text_input(key=f"add_offset:{tag}").set_value("1 f").run()
+    assert drawn(page, "doors") == moved                                                # can't read it: as it was
+    press(page, f"add_cancel:{tag}")
+    assert (drawn(page, "door_swings"), drawn(page, "doors")) == saved
+
+
+def test_a_change_that_fails_a_check_says_so_before_it_is_saved(run_page):
+    page = run_page()
+    tag = edit_row(page, "Corridor to Kitchen")
+    page.text_input(key=f"add_offset:{tag}").set_value("2 in").run()
+    assert any("This change would fail a check. A door is too close" in c.value for c in page.caption)
+    assert not any("FAIL" in m.value for m in page.markdown)                            # the results are still the saved design's
+
+
+def test_save_to_project_waits_for_open_fields(run_page):
+    page = press_add(fill(run_page(adding=True, can_save=True), "Kitchen", "Outside (x1 side)"))
+    assert not page.button(key="door_save").disabled
+    press(page, "add_door")
+    assert page.button(key="door_save").disabled
+    press(page, "add_cancel:2")
+    assert not page.button(key="door_save").disabled
 
 
 def test_there_is_no_save_button_without_permission(run_page):
@@ -670,4 +733,4 @@ def test_an_edit_that_cannot_work_changes_nothing(run_page):
     tag = edit_row(page, "Corridor to Kitchen")
     page.text_input(key=f"add_width:{tag}").set_value("20 ft").run()
     page.button(key=f"add_save:{tag}").click().run()
-    assert "Not changed." in page.error[0].value and not page.session_state["door_rows"]
+    assert "Not changed, so" in page.error[0].value and not page.session_state["door_rows"]

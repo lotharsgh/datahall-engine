@@ -3,8 +3,12 @@
 # between: two rooms, or a room and an outside edge (outside_x0, outside_x1, outside_y0, outside_y1).
 # Widths and heights are clear openings. Optional: offset (from the shared wall's near end),
 # name (for a second door between the same rooms), one_way (first to second only), egress: false.
-doors:                          # clear openings; centred on the shared wall unless offset is given
-  - {between: [outside_x1, high_bay], width: 12 ft, height: 14 ft, egress: false, source: "TBD: architect", assumption: "placeholder; roll-up truck door, not counted as a way out"}
+# kind: swing (the default), roll_up, or open: no door; without a width the whole side is open.
+# A swing door opens into the room you reach from the entrance, or to the outside, with its hinges
+# nearer the side wall. swing_into (one of the two places) and hinge (near or far end of the wall;
+# for a double door, the active leaf's) say otherwise.
+doors:                          # clear openings; centered on the shared wall unless offset is given
+  - {between: [outside_x1, high_bay], width: 12 ft, height: 14 ft, kind: roll_up, egress: false, source: "TBD: architect", assumption: "placeholder; roll-up truck door, not counted as a way out"}
   - {between: [high_bay, corridor], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, hall_entry], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [hall_entry, data_hall], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
@@ -16,12 +20,12 @@ doors:                          # clear openings; centred on the shared wall unl
   - {between: [corridor, ups_battery], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, janitor], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [corridor, janitor], width: 32 in, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, restrooms], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, kitchen], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, office_1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, office_2], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, control], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, lobby], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [lobby, outside_x1], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [lobby, outside_x1], width: 3 ft, height: 7 ft, hinge: near, offset: 60 in, source: 'TBD: architect', assumption: placeholder}
 

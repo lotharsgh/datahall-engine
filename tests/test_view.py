@@ -32,7 +32,7 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 clear_height_m=4.2, slab_thickness_m=0.2,
                 hall_length_m=L, hall_width_m=W, slab_length_m=L, slab_width_m=W,
                 data_hall_x_m=0.0, data_hall_y_m=0.0, rooms=[(0.0, 0.0, 0.0, L, W, 4.2)], doors=[(-0.1, 1.0, 0.0, 0.1, 0.9, 2.1)],
-                windows=[(-0.1, 4.0, 0.9, 0.1, 0.9, 1.2)])
+                windows=[(-0.1, 4.0, 0.9, 0.1, 0.9, 1.2)], open_sides=[(-0.1, 6.0, 0.0, 0.1, 2.0, 4.2)], door_swings=[(0.0, 1.0, 0.03, 0.9, 1.0, 0.03)])
 
 
 def test_one_box_per_rack_and_aisle():

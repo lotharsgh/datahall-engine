@@ -30,7 +30,7 @@ Generated 2026-12-27 by graph_engine.py.
 | `default_door_height_m` | 7'-0" | 2.134 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `default_door_width_m` | 3'-0" | 0.914 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `default_window_sill_m` | 3'-0" | 0.914 m | floor to the bottom of a window, unless the window has its own | criterion | TBD: architect |
-| `door_side_margin_m` | 6" | 0.152 m | least distance from a door's clear opening to a side wall: room for the trim and a strip of finished wall | criterion | TBD: architect |
+| `door_side_margin_m` | 8" | 0.203 m | least distance from a door's clear opening to a side wall: the trim, a strip of finished wall, and room for the handle to clear the opening | criterion | TBD: architect |
 | `double_door_over_m` | 4'-0" | 1.219 m | a door with a wider clear opening is a double door | criterion | TBD: architect |
 | `end_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `exterior_wall_m` | 4" | 0.102 m | default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab | criterion | TBD: architect |
@@ -42,9 +42,9 @@ Generated 2026-12-27 by graph_engine.py.
 | `footing_bottom_cover_m` | 3" | 0.076 m | cover to the bottom bars, concrete cast against earth; may be less if cast on rigid insulation | criterion | TBD: structural engineer |
 | `footing_depth_m` | 2'-6" | 0.762 m | top of slab to bottom of footing; top of slab at finished grade | criterion | TBD: structural engineer |
 | `footing_side_cover_m` | 3" | 0.076 m | cover from the footing's sides, cast against earth; may be less if cast against rigid insulation | criterion | TBD: structural engineer |
-| `footing_top_bar_depth_m` | 6" | 0.152 m | from the footing's top surface (the top of the slab) down to the top bar's centre | criterion | TBD: structural engineer |
+| `footing_top_bar_depth_m` | 6" | 0.152 m | from the footing's top surface (the top of the slab) down to the top bar's center | criterion | TBD: structural engineer |
 | `footing_top_bar_dia_m` | 5/8" | 0.016 m | #5 bar | criterion | TBD: structural engineer; #5 per catalog/rebar_us.yaml (ASTM A615 nominal) |
-| `footing_top_bar_offset_m` | 6" | 0.152 m | from the outer edge of the slab and footing in to the top bar's centre; set by the anchor bolt line in the wall section, so the J-bolts hook under it | criterion | TBD: wall section and anchor bolt layout |
+| `footing_top_bar_offset_m` | 6" | 0.152 m | from the outer edge of the slab and footing in to the top bar's center; set by the anchor bolt line in the wall section, so the J-bolts hook under it | criterion | TBD: wall section and anchor bolt layout |
 | `footing_top_bar_weight_kg_per_m` | 1.043 lb/ft | 1.552 kg/m | #5 bar | criterion | TBD: structural engineer; #5 per catalog/rebar_us.yaml (ASTM A615 nominal) |
 | `footing_width_m` | 2'-0" | 0.61 m | width of the thickened edge, measured in from the slab edge | criterion | TBD: structural engineer |
 | `frost_depth_m` | 2'-0" | 0.61 m | typical for the area | criterion | TBD: local building department |
@@ -192,7 +192,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `(footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m)
-- **Assumption:** bars on the footing centreline, no laps or hooks
+- **Assumption:** bars on the footing centerline, no laps or hooks
 
 ### 21. `slab_lap_m` = 1'-8" (0.508 m)
 
@@ -241,7 +241,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
 - **Inputs:** `slab_bars_x` = 118 bars, `slab_bar_run_x_m` = 103'-1/2" (31.408 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
-- **Assumption:** every other bar starts half a piece earlier, so neighbouring laps don't line up; its first piece is cut short
+- **Assumption:** every other bar starts half a piece earlier, so neighboring laps don't line up; its first piece is cut short
 
 ### 30. `slab_pieces_y` = 735 pieces
 
@@ -264,7 +264,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 116'-9 3/4" (35.603 m)
-- **Assumption:** bars on the footing centreline; each side's bar is lapped separately along its run, the corners being made by the corner detail
+- **Assumption:** bars on the footing centerline; each side's bar is lapped separately along its run, the corners being made by the corner detail
 
 ### 34. `footing_top_pieces` = 26 pieces
 
@@ -327,7 +327,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `footing_bottom_corner_bars * footing_bottom_corner_bar_m + footing_bottom_turned_ends * footing_bottom_corner_lap_m`
 - **Inputs:** `footing_bottom_corner_bars` = 4 bars, `footing_bottom_corner_bar_m` = 5'-2 1/2" (1.587 m), `footing_bottom_turned_ends` = 8 bars, `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
-- **Assumption:** steel added at the corners for the bottom layer; straight runs are counted on the centreline elsewhere
+- **Assumption:** steel added at the corners for the bottom layer; straight runs are counted on the centerline elsewhere
 
 ### 45. `footing_top_corner_steel_m` = 20'-10" (6.35 m)
 
@@ -372,7 +372,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `(footing_bars_bottom >= 2) * footing_side_cover_m + (footing_bars_bottom == 1) * footing_width_m / 2`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `footing_side_cover_m` = 3" (0.076 m), `footing_width_m` = 2'-0" (0.61 m)
-- **Assumption:** from the footing's outer edge to the first bottom bar's centre; a single bar sits mid-width
+- **Assumption:** from the footing's outer edge to the first bottom bar's center; a single bar sits mid-width
 
 ### 53. `footing_bottom_bar_pitch_m` = 1'-6" (0.457 m)
 
@@ -396,7 +396,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `(tie_bend_diameters + 1) * tie_bar_dia_m / 2`
 - **Inputs:** `tie_bend_diameters` = 4 bar diameters, `tie_bar_dia_m` = 3/8" (0.01 m)
-- **Assumption:** radius of a tie bend to the bar's centreline
+- **Assumption:** radius of a tie bend to the bar's centerline
 
 ### 57. `tie_hook_135_ext_m` = 3" (0.076 m)
 
@@ -414,7 +414,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `0.75 * pi * tie_bend_radius_m + tie_hook_135_ext_m`
 - **Inputs:** `pi` = 3.142, `tie_bend_radius_m` = 7/8" (0.024 m), `tie_hook_135_ext_m` = 3" (0.076 m)
-- **Assumption:** steel in one 135 degree hook past the corner it wraps; the bend on the centreline plus the tail
+- **Assumption:** steel in one 135 degree hook past the corner it wraps; the bend on the centerline plus the tail
 
 ### 60. `tie_hook_90_m` = 3 3/4" (0.095 m)
 
@@ -426,7 +426,7 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `footing_width_m - 2 * footing_side_cover_m + max(footing_bottom_bar_dia_m, footing_top_bar_dia_m) + tie_bar_dia_m`
 - **Inputs:** `footing_width_m` = 2'-0" (0.61 m), `footing_side_cover_m` = 3" (0.076 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m)
-- **Assumption:** across a loop, U stirrup or cap tie on the tie's centreline, wrapped tight round the outside of the bars (bottom bars at the side covers)
+- **Assumption:** across a loop, U stirrup or cap tie on the tie's centerline, wrapped tight round the outside of the bars (bottom bars at the side covers)
 
 ### 62. `corner_tie_levels_used` = 1
 
@@ -450,13 +450,13 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `footing_depth_m - footing_bottom_cover_m - footing_top_bar_depth_used_m + footing_bottom_bar_dia_m / 2 + 1.5 * footing_top_bar_dia_m + tie_bar_dia_m`
 - **Inputs:** `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m)
-- **Assumption:** up a loop or U stirrup on the tie's centreline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
+- **Assumption:** up a loop or U stirrup on the tie's centerline, from under the bottom bars to over the top bars at the depth used (the y-side ones a diameter higher)
 
 ### 66. `tie_loop_m` = 7'-9 5/8" (2.379 m)
 
 - **Formula:** `2 * (footing_tie_width_m + footing_tie_height_m) + 2 * tie_hook_135_m`
 - **Inputs:** `footing_tie_width_m` = 1'-7" (0.483 m), `footing_tie_height_m` = 1'-10 5/8" (0.575 m), `tie_hook_135_m` = 5 1/4" (0.132 m)
-- **Assumption:** one closed stirrup, cut length; sharp-corner centreline plus its two 135 degree hooks, the bends at the other corners not deducted
+- **Assumption:** one closed stirrup, cut length; sharp-corner centerline plus its two 135 degree hooks, the bends at the other corners not deducted
 
 ### 67. `tie_u_m` = 6'-2 5/8" (1.897 m)
 
@@ -535,13 +535,13 @@ Generated 2026-12-27 by graph_engine.py.
 
 - **Formula:** `footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
-- **Assumption:** bars on the footing centreline, without laps
+- **Assumption:** bars on the footing centerline, without laps
 
 ### 81. `footing_top_rebar_weight_kg` = 450.967 lb (204.555 kg)
 
 - **Formula:** `footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
 - **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
-- **Assumption:** bars on the footing centreline, without laps
+- **Assumption:** bars on the footing centerline, without laps
 
 ### 82. `rebar_total_kg` = 21,578.728 lb (9,787.946 kg)
 
@@ -573,6 +573,7 @@ Generated 2026-12-27 by graph_engine.py.
 | `doors_join_ok` | `max(door_outside_x1_high_bay_gap_m, door_high_bay_corridor_gap_m, door_corridor_hall_entry_gap_m, door_hall_entry_data_hall_gap_m, door_data_hall_outside_x0_gap_m, door_high_bay_electrical_gap_m, door_electrical_outside_y0_gap_m, door_corridor_mechanical_gap_m, door_corridor_ups_battery_gap_m, door_corridor_telecom_gap_m, door_corridor_storage_gap_m, door_corridor_janitor_gap_m, door_corridor_restrooms_gap_m, door_corridor_kitchen_gap_m, door_corridor_office_1_gap_m, door_corridor_office_2_gap_m, door_corridor_control_gap_m, door_corridor_lobby_gap_m, door_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
 | `doors_fit_ok` | `min(door_outside_x1_high_bay_spare_m, door_high_bay_corridor_spare_m, door_corridor_hall_entry_spare_m, door_hall_entry_data_hall_spare_m, door_data_hall_outside_x0_spare_m, door_high_bay_electrical_spare_m, door_electrical_outside_y0_spare_m, door_corridor_mechanical_spare_m, door_corridor_ups_battery_spare_m, door_corridor_telecom_spare_m, door_corridor_storage_spare_m, door_corridor_janitor_spare_m, door_corridor_restrooms_spare_m, door_corridor_kitchen_spare_m, door_corridor_office_1_spare_m, door_corridor_office_2_spare_m, door_corridor_control_spare_m, door_corridor_lobby_spare_m, door_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
 | `doors_side_ok` | `min(door_outside_x1_high_bay_side_m, door_high_bay_corridor_side_m, door_corridor_hall_entry_side_m, door_hall_entry_data_hall_side_m, door_data_hall_outside_x0_side_m, door_high_bay_electrical_side_m, door_electrical_outside_y0_side_m, door_corridor_mechanical_side_m, door_corridor_ups_battery_side_m, door_corridor_telecom_side_m, door_corridor_storage_side_m, door_corridor_janitor_side_m, door_corridor_restrooms_side_m, door_corridor_kitchen_side_m, door_corridor_office_1_side_m, door_corridor_office_2_side_m, door_corridor_control_side_m, door_corridor_lobby_side_m, door_lobby_outside_x1_side_m) >= door_side_margin_m - layout_tolerance_m` | PASS |  |
+| `doors_swing_ok` | `min(door_high_bay_corridor_swing_spare_m, door_corridor_hall_entry_swing_spare_m, door_hall_entry_data_hall_swing_spare_m, door_high_bay_electrical_swing_spare_m, door_corridor_mechanical_swing_spare_m, door_corridor_ups_battery_swing_spare_m, door_corridor_telecom_swing_spare_m, door_corridor_storage_swing_spare_m, door_corridor_janitor_swing_spare_m, door_corridor_restrooms_swing_spare_m, door_corridor_kitchen_swing_spare_m, door_corridor_office_1_swing_spare_m, door_corridor_office_2_swing_spare_m, door_corridor_control_swing_spare_m, door_corridor_lobby_swing_spare_m) >= -layout_tolerance_m` | PASS |  |
 | `rooms_way_out_ok` | `rooms_without_way_out < 1` | PASS |  |
 | `data_hall_exits_ok` | `data_hall_exits >= data_hall_exits_min` | PASS |  |
 | `data_hall_exits_apart_ok` | `data_hall_exits_apart_m >= data_hall_exits_apart_fraction * sqrt(data_hall_length_m ** 2 + data_hall_width_m ** 2)` | PASS |  |
@@ -583,9 +584,9 @@ Generated 2026-12-27 by graph_engine.py.
 | `route_electrical_gear_turns_ok` | `route_electrical_gear_turn_m >= -layout_tolerance_m` | PASS |  |
 | `route_ups_gear_fits_ok` | `route_ups_gear_spare_m >= -layout_tolerance_m` | PASS |  |
 | `route_ups_gear_turns_ok` | `route_ups_gear_turn_m >= -layout_tolerance_m` | PASS |  |
-| `windows_join_ok` | `max(window_kitchen_outside_x1_gap_m, window_office_1_outside_x1_gap_m, window_office_2_outside_x1_gap_m, window_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
-| `windows_fit_ok` | `min(window_kitchen_outside_x1_spare_m, window_office_1_outside_x1_spare_m, window_office_2_outside_x1_spare_m, window_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
-| `windows_side_ok` | `min(window_kitchen_outside_x1_side_m, window_office_1_outside_x1_side_m, window_office_2_outside_x1_side_m, window_lobby_outside_x1_side_m) >= window_side_margin_m - layout_tolerance_m` | FAIL | A window is too close to a side wall: Lobby to outside (x1 side), 6" from a side wall, and it needs 1'-6" |
+| `windows_join_ok` | `max(window_kitchen_outside_x1_gap_m, window_office_1_outside_x1_gap_m, window_office_2_outside_x1_gap_m, window_lobby_outside_x1_gap_m, window_corridor_outside_y1_gap_m) <= layout_tolerance_m` | PASS |  |
+| `windows_fit_ok` | `min(window_kitchen_outside_x1_spare_m, window_office_1_outside_x1_spare_m, window_office_2_outside_x1_spare_m, window_lobby_outside_x1_spare_m, window_corridor_outside_y1_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `windows_side_ok` | `min(window_kitchen_outside_x1_side_m, window_office_1_outside_x1_side_m, window_office_2_outside_x1_side_m, window_lobby_outside_x1_side_m, window_corridor_outside_y1_side_m) >= window_side_margin_m - layout_tolerance_m` | PASS |  |
 | `openings_apart_ok` | `door_lobby_outside_x1_clear_of_window_lobby_outside_x1_m >= -layout_tolerance_m` | PASS |  |
 | `slab_ok` | `floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `slab_bar_spacing_ok` | `max(slab_bar_pitch_x_m, slab_bar_pitch_y_m) <= max_bar_spacing_m` | PASS |  |
@@ -664,29 +665,29 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 
 ## Doors, exits and routes
 
-Clear openings. A door wider than 4'-0" is a double door. A door works both ways unless it says one way, which is from the first room to the second.
+Clear openings. A swing door wider than 4'-0" is a double door. A door works both ways unless it says one way, which is from the first room to the second. The hand is read from the outside, or from the side nearer the entrance: LH or RH for where the hinges are, R (reverse) when it opens toward you, A for the active leaf of a pair.
 
-| Door | Width | Height | Type | Shared wall | From its near end | Way out | Assumption | Source |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| outside (x1 side) to High bay | 12'-0" | 14'-0" | double | 28'-0" | 8'-0" | no | placeholder; roll-up truck door, not counted as a way out | TBD: architect |
-| High bay to Corridor | 7'-6" | 9'-0" | double | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
-| Corridor to Hall entry | 7'-6" | 9'-0" | double | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
-| Hall entry to Data hall | 7'-6" | 9'-0" | double | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
-| Data hall to outside (x0 side) | 3'-0" | 7'-0" | single, one way | 116'-1 3/4" | 108'-2 5/8" | yes | placeholder; out only, for security, at the far end from the hall entry | TBD: architect |
-| High bay to Electrical | 7'-6" | 9'-0" | double | 28'-0" | 10'-3" | yes | placeholder | TBD: architect |
-| Electrical to outside (y0 side) | 3'-0" | 7'-0" | single | 20'-0" | 8'-6" | yes | placeholder | TBD: architect |
-| Corridor to Mechanical | 7'-6" | 9'-0" | double | 20'-0" | 6'-3" | yes | placeholder | TBD: architect |
-| Corridor to UPS / battery | 7'-6" | 9'-0" | double | 44'-0" | 18'-3" | yes | placeholder | TBD: architect |
-| Corridor to Telecom | 3'-0" | 7'-0" | single | 30'-0" | 13'-6" | yes | placeholder | TBD: architect |
-| Corridor to Storage | 3'-0" | 7'-0" | single | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
-| Corridor to Janitor | 3'-0" | 7'-0" | single | 4'-0" | 6" | yes | placeholder | TBD: architect |
-| Corridor to Restrooms | 3'-0" | 7'-0" | single | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
-| Corridor to Kitchen | 3'-0" | 7'-0" | single | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
-| Corridor to Office 1 | 3'-0" | 7'-0" | single | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
-| Corridor to Office 2 | 3'-0" | 7'-0" | single | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
-| Corridor to Control room | 3'-0" | 7'-0" | single | 9'-0" | 3'-0" | yes | placeholder | TBD: architect |
-| Corridor to Lobby | 3'-0" | 7'-0" | single | 9'-0" | 3'-0" | yes | placeholder | TBD: architect |
-| Lobby to outside (x1 side) | 3'-0" | 7'-0" | single | 9'-0" | 3'-0" | yes | placeholder | TBD: architect |
+| Door | Width | Height | Type | Opens into | Hand | Shared wall | From its near end | Way out | Assumption | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| outside (x1 side) to High bay | 12'-0" | 14'-0" | roll-up |  |  | 28'-0" | 8'-0" | no | placeholder; roll-up truck door, not counted as a way out | TBD: architect |
+| High bay to Corridor | 7'-6" | 9'-0" | double | High bay | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
+| Corridor to Hall entry | 7'-6" | 9'-0" | double | Hall entry | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
+| Hall entry to Data hall | 7'-6" | 9'-0" | double | Data hall | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
+| Data hall to outside (x0 side) | 3'-0" | 7'-0" | single, one way | outside (x0 side) | LHR | 116'-1 3/4" | 108'-2 5/8" | yes | placeholder; out only, for security, at the far end from the hall entry | TBD: architect |
+| High bay to Electrical | 7'-6" | 9'-0" | double | Electrical | RHA | 28'-0" | 10'-3" | yes | placeholder | TBD: architect |
+| Electrical to outside (y0 side) | 3'-0" | 7'-0" | single | outside (y0 side) | LHR | 20'-0" | 8'-6" | yes | placeholder | TBD: architect |
+| Corridor to Mechanical | 7'-6" | 9'-0" | double | Mechanical | RHA | 20'-0" | 6'-3" | yes | placeholder | TBD: architect |
+| Corridor to UPS / battery | 7'-6" | 9'-0" | double | UPS / battery | RHA | 44'-0" | 18'-3" | yes | placeholder | TBD: architect |
+| Corridor to Telecom | 3'-0" | 7'-0" | single | Telecom | LH | 30'-0" | 13'-6" | yes | placeholder | TBD: architect |
+| Corridor to Storage | 3'-0" | 7'-0" | single | Storage | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
+| Corridor to Janitor | 2'-8" | 7'-0" | single | Janitor | RH | 4'-0" | 8" | yes | placeholder | TBD: architect |
+| Corridor to Restrooms | 3'-0" | 7'-0" | single | Restrooms | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
+| Corridor to Kitchen | 3'-0" | 7'-0" | single | Kitchen | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
+| Corridor to Office 1 | 3'-0" | 7'-0" | single | Office 1 | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
+| Corridor to Office 2 | 3'-0" | 7'-0" | single | Office 2 | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
+| Corridor to Control room | 3'-0" | 7'-0" | single | Control room | RH | 9'-0" | 3'-0" | yes | placeholder | TBD: architect |
+| Corridor to Lobby | 3'-0" | 7'-0" | single | Corridor | LH | 9'-0" | 3'-0" | yes | placeholder | TBD: architect |
+| Lobby to outside (x1 side) | 3'-0" | 7'-0" | single | outside (x1 side) | LHR | 9'-0" | 5'-0" | yes | placeholder | TBD: architect |
 
 **Ways out.** A door counts when it leads outside, directly or through other rooms, without coming back through the room. A PASS means the entered numbers are met, not that the building meets a code.
 
@@ -710,7 +711,7 @@ Types in use. catalog/windows.yaml has every size there is to choose from.
 | Type | Width | Height | How many | Source |
 | --- | --- | --- | --- | --- |
 | W2 | 2'-0" | 4'-0" | 1 | TBD: window manufacturer (placeholder sizes) |
-| W4 | 3'-0" | 4'-0" | 1 | TBD: window manufacturer (placeholder sizes) |
+| W4 | 3'-0" | 4'-0" | 2 | TBD: window manufacturer (placeholder sizes) |
 | W6 | 5'-0" | 4'-0" | 2 | TBD: window manufacturer (placeholder sizes) |
 
 | Window | Type | Sill | Shared wall | From its near end | Assumption | Source |
@@ -718,4 +719,5 @@ Types in use. catalog/windows.yaml has every size there is to choose from.
 | Kitchen to outside (x1 side) | W4 | 3'-0" | 8'-0" | 2'-6" | placeholder | TBD: architect |
 | Office 1 to outside (x1 side) | W6 | 3'-0" | 8'-0" | 1'-6" | placeholder | TBD: architect |
 | Office 2 to outside (x1 side) | W6 | 3'-0" | 8'-0" | 1'-6" | placeholder | TBD: architect |
-| Lobby to outside (x1 side) | W2 | 3'-0" | 9'-0" | 6" | placeholder; beside the outside door | TBD: architect |
+| Lobby to outside (x1 side) | W2 | 3'-0" | 9'-0" | 1'-6" | placeholder; beside the outside door | TBD: architect |
+| Corridor to outside (y1 side) | W4 | 3'-0" | 12'-0" | 4'-6" |  | studio table, not confirmed |

@@ -138,6 +138,8 @@ def _overlaps(g):
 
 def side_problem(g, key):
     """How close an opening is to a side wall when that is too close, in words; "" when it isn't."""
+    if key.startswith("door_") and g.access.doors[key].kind == "open":
+        return ""                                    # no frame, so nothing to keep clear
     side, least_side = g.get(f"{key}_side_m"), g.get(side_margin(key))
     if side >= least_side - g.get(TOLERANCE):
         return ""
