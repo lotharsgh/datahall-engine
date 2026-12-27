@@ -17,6 +17,7 @@ inputs:
   - {name: exterior_wall_m, value: 0.1, units: m, category: criterion, source: test}
   - {name: partition_wall_m, value: 0.2, units: m, category: criterion, source: test}
   - {name: layout_tolerance_m, value: 0.001, units: m, category: constant, source: test}
+  - {name: door_side_margin_m, value: 0, units: m, category: criterion, source: test}
   - {name: clear_height_m, value: 4.0, units: m, category: criterion, source: test}
   - {name: slab_capacity_kpa, value: 12.0, units: kPa, category: criterion, source: test}
   - {name: slab_length_m, value: 20.0, units: m, category: criterion, source: test}

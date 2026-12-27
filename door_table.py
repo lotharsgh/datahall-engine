@@ -68,13 +68,14 @@ def neighbours(g):
     return {place: near for place, near in found.items() if near}
 
 
-def entry_problem(typed, most, shown):
+def entry_problem(typed, most, shown, least=0):
     """What is wrong with a length as soon as it is typed; "" when it is fine or still empty.
 
     Args:
         typed: The text in the field.
         most: The largest length that fits, in m.
         shown: A function giving a length in m as display text.
+        least: The smallest length allowed, in m.
     """
     if not typed or not typed.strip():
         return ""
@@ -82,7 +83,9 @@ def entry_problem(typed, most, shown):
         value = to_internal(measurement(typed), "m")
     except ValueError as e:
         return str(e)
-    return f"at most {shown(most)} fits here" if value > most + 1e-3 else ""
+    if value > most + 1e-3:
+        return f"at most {shown(most)} fits here"
+    return f"at least {shown(least)}, to stay clear of the side wall" if value < least - 1e-3 else ""
 
 
 def length_or_none(typed):

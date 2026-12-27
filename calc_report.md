@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-24 by graph_engine.py.
+Generated 2026-12-27 by graph_engine.py.
 
 ## Inputs
 
@@ -30,6 +30,7 @@ Generated 2026-12-24 by graph_engine.py.
 | `default_door_height_m` | 7'-0" | 2.134 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `default_door_width_m` | 3'-0" | 0.914 m | clear opening the studio offers for a new door | criterion | TBD: architect |
 | `default_window_sill_m` | 3'-0" | 0.914 m | floor to the bottom of a window, unless the window has its own | criterion | TBD: architect |
+| `door_side_margin_m` | 6" | 0.152 m | least distance from a door's clear opening to a side wall: room for the trim and a strip of finished wall | criterion | TBD: architect |
 | `double_door_over_m` | 4'-0" | 1.219 m | a door with a wider clear opening is a double door | criterion | TBD: architect |
 | `end_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `exterior_wall_m` | 4" | 0.102 m | default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab | criterion | TBD: architect |
@@ -75,6 +76,7 @@ Generated 2026-12-24 by graph_engine.py.
 | `tie_bend_diameters` | 4 bar diameters | 4 bar diameters | inside diameter of tie and stirrup bends and hooks, as a multiple of the tie bar diameter | criterion | TBD: structural engineer, per the governing concrete code (4 is typical for #3 to #5 ties) |
 | `tie_hook_diameters` | 6 bar diameters | 6 bar diameters | straight extension past the bend of a tie hook (90 or 135 degrees), as a multiple of the tie bar diameter | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #5 ties) |
 | `tie_hook_min_m` | 3" | 0.076 m | least straight extension of a 135 degree tie hook | criterion | TBD: structural engineer, per the governing concrete code |
+| `window_side_margin_m` | 1'-6" | 0.457 m | least distance from a window to a side wall | criterion | TBD: architect |
 | `density_kw` | 40 kW/rack | 40 kW/rack |  | requirement | project requirement |
 | `it_load_kw` | 10,000 kW | 10,000 kW |  | requirement | project requirement |
 
@@ -570,6 +572,7 @@ Generated 2026-12-24 by graph_engine.py.
 | `office_2_away_from_electrical_ok` | `office_2_to_electrical_m >= office_2_to_electrical_min_m` | PASS |  |
 | `doors_join_ok` | `max(door_outside_x1_high_bay_gap_m, door_high_bay_corridor_gap_m, door_corridor_hall_entry_gap_m, door_hall_entry_data_hall_gap_m, door_data_hall_outside_x0_gap_m, door_high_bay_electrical_gap_m, door_electrical_outside_y0_gap_m, door_corridor_mechanical_gap_m, door_corridor_ups_battery_gap_m, door_corridor_telecom_gap_m, door_corridor_storage_gap_m, door_corridor_janitor_gap_m, door_corridor_restrooms_gap_m, door_corridor_kitchen_gap_m, door_corridor_office_1_gap_m, door_corridor_office_2_gap_m, door_corridor_control_gap_m, door_corridor_lobby_gap_m, door_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
 | `doors_fit_ok` | `min(door_outside_x1_high_bay_spare_m, door_high_bay_corridor_spare_m, door_corridor_hall_entry_spare_m, door_hall_entry_data_hall_spare_m, door_data_hall_outside_x0_spare_m, door_high_bay_electrical_spare_m, door_electrical_outside_y0_spare_m, door_corridor_mechanical_spare_m, door_corridor_ups_battery_spare_m, door_corridor_telecom_spare_m, door_corridor_storage_spare_m, door_corridor_janitor_spare_m, door_corridor_restrooms_spare_m, door_corridor_kitchen_spare_m, door_corridor_office_1_spare_m, door_corridor_office_2_spare_m, door_corridor_control_spare_m, door_corridor_lobby_spare_m, door_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `doors_side_ok` | `min(door_outside_x1_high_bay_side_m, door_high_bay_corridor_side_m, door_corridor_hall_entry_side_m, door_hall_entry_data_hall_side_m, door_data_hall_outside_x0_side_m, door_high_bay_electrical_side_m, door_electrical_outside_y0_side_m, door_corridor_mechanical_side_m, door_corridor_ups_battery_side_m, door_corridor_telecom_side_m, door_corridor_storage_side_m, door_corridor_janitor_side_m, door_corridor_restrooms_side_m, door_corridor_kitchen_side_m, door_corridor_office_1_side_m, door_corridor_office_2_side_m, door_corridor_control_side_m, door_corridor_lobby_side_m, door_lobby_outside_x1_side_m) >= door_side_margin_m - layout_tolerance_m` | PASS |  |
 | `rooms_way_out_ok` | `rooms_without_way_out < 1` | PASS |  |
 | `data_hall_exits_ok` | `data_hall_exits >= data_hall_exits_min` | PASS |  |
 | `data_hall_exits_apart_ok` | `data_hall_exits_apart_m >= data_hall_exits_apart_fraction * sqrt(data_hall_length_m ** 2 + data_hall_width_m ** 2)` | PASS |  |
@@ -582,6 +585,7 @@ Generated 2026-12-24 by graph_engine.py.
 | `route_ups_gear_turns_ok` | `route_ups_gear_turn_m >= -layout_tolerance_m` | PASS |  |
 | `windows_join_ok` | `max(window_kitchen_outside_x1_gap_m, window_office_1_outside_x1_gap_m, window_office_2_outside_x1_gap_m, window_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
 | `windows_fit_ok` | `min(window_kitchen_outside_x1_spare_m, window_office_1_outside_x1_spare_m, window_office_2_outside_x1_spare_m, window_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `windows_side_ok` | `min(window_kitchen_outside_x1_side_m, window_office_1_outside_x1_side_m, window_office_2_outside_x1_side_m, window_lobby_outside_x1_side_m) >= window_side_margin_m - layout_tolerance_m` | FAIL | A window is too close to a side wall: Lobby to outside (x1 side), 6" from a side wall, and it needs 1'-6" |
 | `openings_apart_ok` | `door_lobby_outside_x1_clear_of_window_lobby_outside_x1_m >= -layout_tolerance_m` | PASS |  |
 | `slab_ok` | `floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `slab_bar_spacing_ok` | `max(slab_bar_pitch_x_m, slab_bar_pitch_y_m) <= max_bar_spacing_m` | PASS |  |

@@ -13,6 +13,7 @@ inputs:
   - {name: exterior_wall_m, value: 0.1, units: m, category: criterion, source: test}
   - {name: partition_wall_m, value: 0.2, units: m, category: criterion, source: test}
   - {name: layout_tolerance_m, value: 0.001, units: m, category: constant, source: test}
+  - {name: door_side_margin_m, value: 0, units: m, category: criterion, source: test}
   - {name: clear_height_m, value: 3.0, units: m, category: criterion, source: test}
   - {name: slab_capacity_kpa, value: 12.0, units: kPa, category: criterion, source: test}
   - {name: double_door_over_m, value: 1.2, units: m, category: criterion, source: test}
@@ -88,12 +89,23 @@ def test_shared_wall_and_axis():
 
 def test_a_door_wider_than_its_wall_fails(tmp_path):
     g = build(tmp_path, IN + door("a", "b", 4.5) + AC)
-    assert failed(g) == {"doors_fit_ok": "A door doesn't fit in its wall: Room A to Room B"}
+    assert failed(g).pop("doors_fit_ok") == "A door doesn't fit in its wall: Room A to Room B"
+    assert set(failed(g)) == {"doors_fit_ok", "doors_side_ok"}                # past both ends is also too close to them
 
 
 def test_a_door_taller_than_its_room_or_past_the_wall_end_fails(tmp_path):
     assert set(failed(build(tmp_path, IN + door("a", "b", 1, 3.5) + AC))) == {"doors_fit_ok"}
-    assert set(failed(build(tmp_path, IN + door("a", "b", 1, more=", offset: 3.5") + AC))) == {"doors_fit_ok"}
+    assert set(failed(build(tmp_path, IN + door("a", "b", 1, more=", offset: 3.5") + AC))) == {"doors_fit_ok", "doors_side_ok"}
+
+
+def test_a_door_keeps_its_distance_from_the_side_walls(tmp_path):
+    g = build(tmp_path, IN + AB + AC + door("b", "outside_x1", 1, more=", offset: 0.3"))
+    assert failed(g) == {}
+    g.set("door_side_margin_m", 0.3)
+    assert failed(g) == {}                                                    # exactly enough
+    g.set("door_side_margin_m", 0.4)
+    assert set(failed(g)) == {"doors_side_ok"} and "Room B to outside (x1 side), " in failed(g)["doors_side_ok"]
+    assert "too close to a side wall" in door_problem(g, "door_b_outside_x1") and door_problem(g, "door_a_c") == ""
 
 
 def test_a_door_between_rooms_that_do_not_touch_fails(tmp_path):

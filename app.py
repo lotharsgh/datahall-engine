@@ -16,8 +16,8 @@ import streamlit as st
 import graph_engine
 import schedule_file
 import window_table as wt
-from door_table import (COLUMNS, LENGTH, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
-                        rows_from_doors, table_rows, wall_sketch)
+from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
+                        rows_from_doors, wall_sketch)
 from doors import Door
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
@@ -218,14 +218,6 @@ def renames(kind, rows):
     return {row_key(kind)(r): r["_was"] for r in rows if "_was" in r}
 
 
-def edit_table(key, rows, columns, locked=(), lengths=()):
-    """An editable table; returns its rows."""
-    cells = {c: st.column_config.TextColumn(c, disabled=c in locked) for c in columns}
-    cells |= {c: st.column_config.TextColumn(c, validate=LENGTH) for c in lengths}
-    table = st.data_editor(pd.DataFrame(rows, columns=columns), key=key, num_rows="delete", hide_index=True, column_config=cells)
-    return table_rows(table.to_dict("records"))
-
-
 def tick_table(kind, rows, columns, version):
     """The schedule as a table to tick rows in; returns the ticked rows' numbers.
 
@@ -253,19 +245,20 @@ def is_kept(typed, old):
 
 
 def say_limits(fields):
-    """Under each field, the most that fits, or what is wrong: fields is [(field, typed text, most in m, text before), ...]."""
-    for field, typed, most, old in fields:
+    """Under each field, what fits, or what is wrong: fields is [(field, typed text, least in m, most in m, text before), ...]."""
+    for field, typed, least, most, old in fields:
         if is_kept(typed, old):
             field.caption("a formula from the file; type a length to replace it")
             continue
-        problem = entry_problem(typed, most, shown)
-        field.caption(f":red[{problem}]" if problem else f"up to {shown(max(most, 0))}")
+        problem = entry_problem(typed, most, shown, least)
+        fits = f"{shown(least)} to {shown(most)}" if 0 < least < most else f"up to {shown(max(most, 0))}"
+        field.caption(f":red[{problem}]" if problem else fits)
 
 
-def show_wall(current, names, wall, width, offset_text, near_end, bottom, height, skip=None, kept=None):
+def show_wall(current, names, wall, width, offset_text, near_end, bottom, height, margin, skip=None, kept=None):
     """The wall with this opening and the ones already there, and where there is room when they overlap.
 
-    `skip` is the prefix of the opening being edited, and `kept` where a formula puts it.
+    `margin` is how far it stays from the side walls, `skip` is the prefix of the opening being edited, and `kept` where a formula puts it.
     """
     offset = length_or_none(offset_text) if kept is None else kept
     if offset is None and (offset_text or "").strip():
@@ -277,6 +270,7 @@ def show_wall(current, names, wall, width, offset_text, near_end, bottom, height
     at = (wall - width) / 2 if offset is None else offset
     free = wt.free_stretches(current, *names, wall, bottom, height, skip)
     if others and width > 0 and not any(lo <= at + 1e-3 and at + width <= hi + 1e-3 for lo, hi in free):
+        free = wt.free_stretches(current, *names, wall, bottom, height, skip, margin)
         room = [f"{shown(lo)} to {shown(hi)}" for lo, hi in free if hi - lo >= width - 1e-3]
         st.caption(f":red[It overlaps an opening already in this wall.] Free from the near end: {', '.join(room) or 'nowhere this wide'}.")
 
@@ -286,44 +280,52 @@ def refuse(problem, editing=False):
     st.error(f"Not {'changed' if editing else 'added'}. {problem}")
 
 
-def open_buttons(kind, ticked):
-    """Add, Edit and Delete, side by side; Edit and Delete wait until a row is ticked."""
+def open_buttons(kind, ticked, what=None):
+    """Add, Edit and Delete, side by side; Edit and Delete wait until a row is ticked. `what` is "size" for the table of sizes."""
+    what = what or kind
     add, change, drop, _ = st.columns([1, 1, 1, 4])
     hint = None if ticked else "Tick a row in the table first."
-    add.button(f"Add {kind}", key=f"add_{kind}", on_click=adding, args=(kind, kind))
-    change.button(f"Edit {kind}", key=f"edit_{kind}", disabled=not ticked, help=hint, on_click=adding, args=(kind, f"edit_{kind}", ticked))
-    drop.button(f"Delete {kind}{'s' if len(ticked) > 1 else ''}", key=f"delete_{kind}", disabled=not ticked, help=hint, on_click=adding,
-                args=(kind, f"delete_{kind}", ticked))
+    add.button(f"Add {what}", key=f"add_{what}", on_click=adding, args=(kind, what))
+    change.button(f"Edit {what}", key=f"edit_{what}", disabled=not ticked, help=hint, on_click=adding, args=(kind, f"edit_{what}", ticked))
+    drop.button(f"Delete {what}{'s' if len(ticked) > 1 else ''}", key=f"delete_{what}", disabled=not ticked, help=hint, on_click=adding,
+                args=(kind, f"delete_{what}", ticked))
 
 
-def row_title(kind, row):
-    """What a row is called in words, such as "Corridor to Kitchen"."""
-    first, second = PLACE_COLUMNS[kind]
+def row_title(what, row):
+    """What a row is called in words, such as "Corridor to Kitchen" or "W1: 3 ft x 4 ft"."""
+    if what == "size":
+        return f"{row['Type']}: {row['Width']} x {row['Height']}"
+    first, second = PLACE_COLUMNS[what]
     return f"{row[first]} to {row[second]}" + (f" ({row['Name']})" if row.get("Name") else "")
 
 
-def confirm_delete(kind, rows, version):
+def chosen_rows(kind, rows):
+    """The numbers of the rows that were ticked when Edit or Delete was pressed."""
+    return [i for i in state(kind, "chosen", []) if i < len(rows)]
+
+
+def confirm_delete(kind, rows, version, what=None):
     """Name the rows about to go and ask; returns the rows that are left once the answer is yes, else None."""
-    going = [i for i in state(kind, "chosen", []) if i < len(rows)]
+    what, going = what or kind, chosen_rows(kind, rows)
     several = len(going) > 1
-    st.warning(f"Delete {f'these {len(going)} {kind}s' if several else f'this {kind}'}?\n\n"
-               + "\n".join(f"- {row_title(kind, rows[i])}" for i in going) + "\n\nUndo can bring back what you delete.")
+    st.warning(f"Delete {f'these {len(going)} {what}s' if several else f'this {what}'}?\n\n"
+               + "\n".join(f"- {row_title(what, rows[i])}" for i in going) + "\n\nUndo can bring back what you delete.")
     yes, no, _ = st.columns([1, 1, 4])
-    no.button("Cancel", key=f"delete_{kind}_cancel:{version}", on_click=adding, args=(kind, None))
-    if yes.button(f"Yes, delete {len(going) if several else ''}".strip(), key=f"delete_{kind}_yes:{version}", type="primary"):
+    no.button("Cancel", key=f"delete_{what}_cancel:{version}", on_click=adding, args=(kind, None))
+    if yes.button(f"Yes, delete {len(going) if several else ''}".strip(), key=f"delete_{what}_yes:{version}", type="primary"):
         return [row for i, row in enumerate(rows) if i not in going]
     return None
 
 
-def pick_row(kind, rows, version):
+def pick_row(kind, rows, version, what=None):
     """The number of the ticked row to edit. With several ticked it asks which, and gives None until there is an answer."""
-    chosen = [i for i in state(kind, "chosen", []) if i < len(rows)]
+    what, chosen = what or kind, chosen_rows(kind, rows)
     if len(chosen) == 1:
         return chosen[0]
-    which = st.selectbox(f"Which {kind}", chosen, index=None, format_func=lambda i: row_title(kind, rows[i]), placeholder=f"Choose a {kind}",
-                         key=f"edit_{kind}_pick:{version}")
+    which = st.selectbox(f"Which {what}", chosen, index=None, format_func=lambda i: row_title(what, rows[i]), placeholder=f"Choose a {what}",
+                         key=f"edit_{what}_pick:{version}")
     if which is None:
-        st.button("Cancel", key=f"edit_{kind}_cancel:{version}", on_click=adding, args=(kind, None))
+        st.button("Cancel", key=f"edit_{what}_cancel:{version}", on_click=adding, args=(kind, None))
     return which
 
 
@@ -332,6 +334,11 @@ def put_row(kind, rows, which, row):
     if which is None:
         return [*rows, row]
     return [*rows[:which], follow(rows[which], row, row_key(kind)), *rows[which + 1:]]
+
+
+def placing_problem(design, key):
+    """Why an opening can't be where it is, in words; "" when it can."""
+    return opening_problem(design, key) or overlap_problem(design, key)
 
 
 def source_fields(kind, old, version):
@@ -344,7 +351,7 @@ def source_fields(kind, old, version):
 
 def check_new(tried, key):
     """Raise when a new opening can't be built where it was put."""
-    problem = opening_problem(tried, key) or overlap_problem(tried, key)
+    problem = placing_problem(tried, key)
     if problem:
         raise ValueError(f"{problem[0].upper()}{problem[1:]}.")
 
@@ -405,11 +412,13 @@ def change_doors(rows, version):
     if end is not None:
         wide, tall, near_end = near[start][end]
         width, height = length_or_none(row["Width"]) or 0, length_or_none(row["Height"]) or 0
-        say_limits([(w, row["Width"], wide, old.get("Width")), (h, row["Height"], tall, old.get("Height")),
-                    (o, row[near_text], wide - width if width <= wide else wide, old.get(near_text))])
+        margin = g.get("door_side_margin_m")
+        most = wide - 2 * margin
+        say_limits([(w, row["Width"], 0, most, old.get("Width")), (h, row["Height"], 0, tall, old.get("Height")),
+                    (o, row[near_text], margin, wide - margin - width if width <= most else wide - margin, old.get(near_text))])
         mine = prefix("door", old) if old else None
         kept = current.get(f"{mine}_offset_m") if is_kept(row[near_text], old.get(near_text)) and f"{mine}_offset_m" in current.nodes else None
-        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[near_text], near_end, 0.0, height, mine, kept)
+        show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[near_text], near_end, 0.0, height, margin, mine, kept)
     c, d, n = st.columns([1, 1, 3])
     row["One way"] = c.checkbox("One way", value=bool(old.get("One way", False)), key=f"add_one_way:{version}")
     row["Way out"] = d.checkbox("Way out", value=bool(old.get("Way out", True)), key=f"add_way_out:{version}")
@@ -437,21 +446,21 @@ def window_schedule(rows):
     st.caption("Tick rows at their left edge to edit or delete them. Type is a size from the list below. Sill is the height "
                f"from the floor to the window's bottom; empty means {shown(g.get(SILL))}. Leave the distance from the wall's near "
                f"end empty to centre the window. {NEAR_END} {HOW_KEPT}")
-    version = state("window", "version", 0)
-    tables = {"windows": rows["windows"], "sizes": rows["sizes"]}
-    fields = st.container()                        # the windows go above the sizes, but need them read first
-    st.markdown("**Window sizes to choose from**")
-    st.caption("Double-click a cell to change it. Changing a size changes every window of that type. "
-               "The calculation package lists only the types in use.")
-    tables["sizes"] = edit_table(f"sizes:{version}", rows["sizes"], wt.SIZE_COLUMNS, locked=("Type",), lengths=("Width", "Height"))
-    with fields:
-        change_windows(tables, version)
-    add_size(tables, version)
-    return tables
+    change_windows(rows, state("window", "version", 0))
+    return rows
 
 
 @st.fragment
 def change_windows(tables, version):
+    """Both tables with their buttons and fields. One fragment, so opening the fields of one closes the other's."""
+    window_part(tables, version)
+    st.markdown("**Window sizes to choose from**")
+    st.caption("Tick rows at their left edge to edit or delete them. Changing a size changes every window of that type. "
+               "The calculation package lists only the types in use.")
+    size_part(tables, version)
+
+
+def window_part(tables, version):
     """The window table and what adds, edits or deletes a window: a wall, then only the sizes that fit it."""
     mode, rows = state("window", "adding"), tables["windows"]
     ticked = tick_table("window", rows, wt.COLUMNS, version)
@@ -476,13 +485,10 @@ def change_windows(tables, version):
     near = neighbours(current)
     a, b, t, s, o = st.columns(5)
     start, end = pick_wall("window_", (a, b), near, "Room", "Other side", wt.rooms_first(near), version, old)
-    try:
-        catalog = wt.catalog_from_rows(tables["sizes"], FILE_CATALOG)
-    except ValueError as e:                        # a size being edited: say so, and use the file's
-        st.caption(f":red[{e}]")
-        catalog = FILE_CATALOG
+    catalog = wt.catalog_from_rows(tables["sizes"], FILE_CATALOG)
     wide, tall, near_end = near[start][end] if end is not None else (0, 0, "")
-    offered = wt.fitting(catalog, wide, tall)
+    margin = g.get("window_side_margin_m")
+    offered = wt.fitting(catalog, wide - 2 * margin, tall)
     size = {k: (length_or_none(schedule_file.written(v.width)), length_or_none(schedule_file.written(v.height))) for k, v in catalog.sizes.items()}
     kind = t.selectbox("Type", offered, index=offered.index(old["Type"]) if old.get("Type") in offered else None, disabled=end is None, key=f"add_window_type:{version}:{start}:{end}",
                        format_func=lambda k: f"{k}: {shown(size[k][0])} x {shown(size[k][1])}",
@@ -492,7 +498,8 @@ def change_windows(tables, version):
            wt.NEAR: o.text_input(wt.NEAR, value=old.get(wt.NEAR) or "", placeholder="centred", key=f"add_window_offset:{version}")}
     if kind is not None:
         width, height = size[kind]
-        say_limits([(s, row["Sill"], tall - height, old.get("Sill")), (o, row[wt.NEAR], wide - width, old.get(wt.NEAR))])
+        say_limits([(s, row["Sill"], 0, tall - height, old.get("Sill")),
+                    (o, row[wt.NEAR], margin, wide - margin - width, old.get(wt.NEAR))])
         mine = prefix("window", old) if old else None
         where = {}                                 # what formulas in the file make of the sill and the position
         for part, column in (("sill", "Sill"), ("offset", wt.NEAR)):
@@ -500,7 +507,7 @@ def change_windows(tables, version):
                 where[part] = current.get(f"{mine}_{part}_m")
         sill = where.get("sill", length_or_none(row["Sill"]))
         show_wall(current, [PLACES[start], PLACES[end]], wide, width, row[wt.NEAR], near_end, g.get(SILL) if sill is None else sill, height,
-                  mine, where.get("offset"))
+                  margin, mine, where.get("offset"))
     row["Name"] = st.text_input("Name (only when the wall already has a window)", value=old.get("Name") or "", key=f"add_window_name:{version}")
     row |= source_fields("window_", old, version)
     if not buttons("window", version, "window"):
@@ -523,31 +530,79 @@ def change_windows(tables, version):
     st.rerun()
 
 
-@st.fragment
-def add_size(tables, version):
-    """The fields that add a size to choose from."""
-    if state("window", "adding") != "size":
-        st.button("Add size", key="add_size", on_click=adding, args=("window", "size"))
+def users(tables, types):
+    """The windows that use one of these types."""
+    return [w for w in tables["windows"] if w["Type"] in types]
+
+
+def delete_sizes(tables, version):
+    """Ask before sizes go. A size some window still uses stays."""
+    rows = tables["sizes"]
+    used = users(tables, [rows[i]["Type"] for i in chosen_rows("window", rows)])
+    if used:
+        st.error("Not deleted. Windows still use what you ticked. Delete them or give them another type first:\n\n"
+                 + "\n".join(f"- {row_title('window', w)}: {w['Type']}" for w in used))
+        st.button("OK", key=f"delete_size_ok:{version}", on_click=adding, args=("window", None))
         return
-    st.markdown("**Add size**")
+    left = confirm_delete("window", rows, version, "size")
+    if left is not None:
+        restart("window", tables | {"sizes": left})
+        st.rerun()
+
+
+def check_size(tables, sizes, kind):
+    """Raise when a size can't be read, or when a window of this type that was fine would stop fitting its wall."""
+    catalog = wt.catalog_from_rows(sizes, FILE_CATALOG)
+    used = users(tables, [kind])
+    if not used:
+        return
+    windows = wt.windows_from_rows(tables["windows"], FILES.layout, FILE_WINDOWS, catalog)[0]
+    before, tried = last_good(), design(**st.session_state.get("good_lists", {}) | {"windows": windows, "catalog": catalog})
+    for row in used:
+        key = prefix("window", row)
+        problem = placing_problem(tried, key)
+        if problem and not (f"{key}_gap_m" in before.nodes and placing_problem(before, key)):
+            raise ValueError(f"{row_title('window', row)}: {problem}.")
+
+
+def size_part(tables, version):
+    """The table of sizes and what adds, edits or deletes one."""
+    mode, rows = state("window", "adding"), tables["sizes"]
+    ticked = tick_table("size", rows, wt.SIZE_COLUMNS, version)
+    if mode == "delete_size":
+        delete_sizes(tables, version)
+        return
+    if mode not in ("size", "edit_size"):
+        open_buttons("window", ticked, "size")
+        return
+    st.markdown(f"**{'Add' if mode == 'size' else 'Edit'} size**")
+    which, old = None, {}
+    if mode == "edit_size":
+        which = pick_row("window", rows, version, "size")
+        if which is None:
+            return
+        old, version = rows[which], f"{version}-{which}"
+        count = len(users(tables, [old["Type"]]))
+        st.caption(f"{row_title('size', old)}. {f'{count} window' + 's' * (count > 1) if count else 'No window'} of this type.")
     a, b, c, d = st.columns(4)
-    taken = {r["Type"].lower() for r in tables["sizes"]}
-    row = {"Type": a.text_input("Type", value=wt.next_type(taken), key=f"add_size_type:{version}"),
-           "Width": b.text_input("Width", placeholder="such as 3 ft", key=f"add_size_width:{version}"),
-           "Height": c.text_input("Height", placeholder="such as 4 ft", key=f"add_size_height:{version}"),
-           "Source": d.text_input("Source", value="studio, not confirmed", key=f"add_size_source:{version}")}
+    row = {"Type": a.text_input("Type", value=old.get("Type") or wt.next_type({r["Type"].lower() for r in rows}), disabled=bool(old),
+                                key=f"add_size_type:{version}"),      # windows name their size by type, so it stays
+           "Width": b.text_input("Width", value=old.get("Width") or "", placeholder="such as 3 ft", key=f"add_size_width:{version}"),
+           "Height": c.text_input("Height", value=old.get("Height") or "", placeholder="such as 4 ft", key=f"add_size_height:{version}"),
+           "Source": d.text_input("Source", value=old.get("Source") or "studio, not confirmed", key=f"add_size_source:{version}")}
     if not buttons("window", version, "size"):
         return
     try:
         empty = [k for k in ("Type", "Width", "Height") if not row[k].strip()]
         if empty:
             raise ValueError(f"Fill in {', '.join(empty)} first.")
-        added = tables["sizes"] + [row | {"Type": row["Type"].strip()}]
-        wt.catalog_from_rows(added, FILE_CATALOG)
-    except ValueError as e:
-        refuse(e)
+        row["Type"] = old.get("Type") or row["Type"].strip()
+        changed = [*rows, row] if which is None else [*rows[:which], row, *rows[which + 1:]]
+        check_size(tables, changed, row["Type"])
+    except (ValueError, ArithmeticError) as e:
+        refuse(e, editing=which is not None)
         return
-    restart("window", tables | {"sizes": added})
+    restart("window", tables | {"sizes": changed})
     st.rerun()
 
 

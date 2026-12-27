@@ -4,6 +4,7 @@ import math
 import pytest
 
 from graph_engine import build_graph
+from sample_design import sample_graph
 from view import DRAWING, VIEW_NODES, _footing_paths, layout_boxes, layout_lines, layout_tubes, scene
 from test_view import layout_values
 
@@ -258,7 +259,7 @@ def test_drawn_loop_is_the_rules_tie_length(tie):
 
 
 def test_two_piece_tie_is_an_open_u_and_a_cap_tie_with_their_hooks():
-    g = build_graph()
+    g = sample_graph()
     g.set("corner_tie_type", 3)
     ties = _footing_paths({n: g.get(n) for n in VIEW_NODES})["footing_ties"]
     assert len(ties) == 6 * g.get("footing_ties")                       # U, 2 tails, cap, 2 tails per position

@@ -115,12 +115,19 @@ def test_beside_or_above_is_clear(more, clear):
 
 
 def test_two_windows_and_two_doors_in_one_wall():
-    pair = [window(offset="0 ft"), window(offset="4 ft", name="second")]
+    pair = [window("mechanical", offset="2 ft"), window("mechanical", offset="6 ft", name="second")]
     assert failed(sample_graph(windows=pair, catalog=CATALOG)) == {}
-    close = [pair[0], pair[1].model_copy(update={"offset": "2 ft"})]
+    close = [pair[0], pair[1].model_copy(update={"offset": "4 ft"})]
     assert "(second)" in failed(sample_graph(windows=close, catalog=CATALOG))["openings_apart_ok"]
     doors = [*sample_graph().access.doors.values(), Door(between=("corridor", "mechanical"), name="side", width="3 ft", height="7 ft", source="t")]
     assert "openings_apart_ok" in failed(sample_graph(doors))                           # doors are checked against each other too
+
+
+def test_a_window_keeps_its_distance_from_the_side_walls():
+    margin = {k: sample_graph(windows=[window(offset=k)], catalog=CATALOG) for k in ("18 in", "17 in")}
+    assert failed(margin["18 in"]) == {}                                                # exactly enough
+    assert failed(margin["17 in"]) == {"windows_side_ok": "A window is too close to a side wall: Kitchen to outside (x1 side), "
+                                                          "1'-5\" from a side wall, and it needs 1'-6\""}
 
 
 def test_free_stretches_say_where_there_is_room():
@@ -129,6 +136,8 @@ def test_free_stretches_say_where_there_is_room():
     free = lambda bottom, height: wt.free_stretches(g, "lobby", "outside_x1", ft(9), ft(bottom), ft(height))
     assert free(3, 4) == [pytest.approx((0, ft(3))), pytest.approx((ft(6), ft(9)))]     # either side of the door
     assert free(7, 2) == [pytest.approx((0, ft(9)))]                                    # over it
+    clear = wt.free_stretches(g, "lobby", "outside_x1", ft(9), ft(3), ft(4), margin=ft(1.5))
+    assert clear == [pytest.approx((ft(1.5), ft(3))), pytest.approx((ft(6), ft(7.5)))]  # and off the side walls
     assert [k for k, *_ in in_wall(g, "outside_x1", "lobby")] == ["door_lobby_outside_x1"]
 
 
@@ -330,9 +339,9 @@ def test_a_window_being_edited_does_not_overlap_itself(page):
     page.ticks["windows:2"] = [0]
     click(page.run(), "edit_window")
     assert not [c for c in page.caption if "overlaps" in c.value]
-    page.text_input(key="add_window_offset:2-0").set_value("1 ft").run()
+    page.text_input(key="add_window_offset:2-0").set_value("2 ft").run()
     click(page, "add_window_save:2-0")
-    assert not page.error and page.session_state["window_rows"]["windows"][0]["From wall's near end"] == "1 ft"
+    assert not page.error and page.session_state["window_rows"]["windows"][0]["From wall's near end"] == "2 ft"
 
 
 def test_deleting_a_window_asks_first(page):
@@ -347,3 +356,66 @@ def test_deleting_a_window_asks_first(page):
     assert page.session_state["window_rows"] is None                                    # as in the file again: no windows
     click(page, "window_undo_step")
     assert len(page.session_state["window_rows"]["windows"]) == 1
+
+
+def edit_size(app, version, which):
+    """Tick a size and press Edit; returns the key ending its fields use."""
+    app.ticks[f"sizes:{version}"] = [which]
+    click(app.run(), "edit_size")
+    return f"{version}-{which}"
+
+
+def test_editing_a_size_keeps_its_type_and_its_place(page, tmp_path):
+    assert page.button(key="edit_size").disabled and page.button(key="delete_size").disabled
+    tag = edit_size(page, 1, 0)
+    assert page.text_input(key=f"add_size_type:{tag}").disabled and page.text_input(key=f"add_size_width:{tag}").value == "3 ft"
+    page.text_input(key=f"add_size_width:{tag}").set_value("4 ft").run()
+    click(page, f"add_size_save:{tag}")
+    assert not page.error
+    assert [(r["Type"], r["Width"]) for r in page.session_state["window_rows"]["sizes"]] == [("W1", "4 ft"), ("W2", "5 ft")]
+    click(page, "window_save")
+    assert yaml.safe_load((tmp_path / "catalog" / "windows.yaml").read_text(encoding="utf-8"))["sizes"]["W1"]["width"] == "4 ft"
+
+
+def test_a_size_cannot_outgrow_the_walls_its_windows_are_in(page):
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    click(page, "add_window_save:1")
+    tag = edit_size(page, 2, 0)
+    assert any("1 window of this type" in c.value for c in page.caption)
+    page.text_input(key=f"add_size_width:{tag}").set_value("60 ft").run()
+    click(page, f"add_size_save:{tag}")
+    assert "Not changed. Kitchen to Outside (x1 side):" in page.error[0].value
+    assert page.session_state["window_rows"]["sizes"][0]["Width"] == "3 ft"
+
+
+def test_deleting_a_size_asks_first_and_refuses_one_in_use(page):
+    choose_wall(page, "Kitchen", "Outside (x1 side)").select_index(0).run()
+    click(page, "add_window_save:1")
+    page.ticks["sizes:2"] = [0]
+    click(page.run(), "delete_size")
+    assert "Kitchen to Outside (x1 side): W1" in page.error[0].value and not page.warning
+    click(page, "delete_size_ok:2")
+    page.ticks["sizes:2"] = [1]
+    click(page.run(), "delete_size")
+    assert "W2: 5 ft x 4 ft" in page.warning[0].value
+    click(page, "delete_size_yes:2")
+    assert not page.error and [r["Type"] for r in page.session_state["window_rows"]["sizes"]] == ["W1"]
+    click(page, "window_undo_step")
+    assert len(page.session_state["window_rows"]["sizes"]) == 2
+
+
+def test_opening_one_tables_fields_closes_the_others(page):
+    click(page, "add_size")
+    click(page, "add_window")
+    assert not [t for t in page.text_input if (t.key or "").startswith("add_size")]
+
+
+def test_every_size_can_be_deleted(page):
+    page.ticks["sizes:1"] = [0, 1]
+    click(page.run(), "delete_size")
+    click(page, "delete_size_yes:1")
+    assert not page.error and page.session_state["window_rows"]["sizes"] == []
+    click(page, "add_window")
+    click(page, "add_window_cancel:2")
+    click(page, "window_save")
+    assert not page.error

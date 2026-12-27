@@ -10,7 +10,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from openings import listed_openings, opening_box, place_label, place_nodes
+from openings import listed_openings, opening_box, place_label, place_nodes, side_problem, side_rule
 from rooms import TOLERANCE, Value, item_node, least, most
 from units import to_internal
 
@@ -127,6 +127,7 @@ def window_nodes(glazing):
               "A window is between places that don't share a wall", _apart)
         check("windows_fit_ok", f"{least([f'{k}_spare_m' for k in glazing.windows])} >= -{TOLERANCE}",
               "A window doesn't fit in its wall", _too_big)
+        check("windows_side_ok", side_rule(list(glazing.windows)), "A window is too close to a side wall", _crowded)
     return made
 
 
@@ -151,6 +152,11 @@ def _apart(g):
 def _too_big(g):
     """Which windows fail windows_fit_ok."""
     return "; ".join(window_label(g, k) for k in g.glazing.windows if g.get(f"{k}_spare_m") < -g.get(TOLERANCE))
+
+
+def _crowded(g):
+    """Which windows fail windows_side_ok, and by how much."""
+    return "; ".join(f"{window_label(g, k)}, {side_problem(g, k)}" for k in g.glazing.windows if side_problem(g, k))
 
 
 def windows_section(g):

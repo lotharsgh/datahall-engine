@@ -9,7 +9,8 @@ counts and measures, and the architect decides.
 from pydantic import BaseModel, ConfigDict, Field
 
 from graph_engine import evaluate, names_in
-from openings import check_place, listed_openings, opening_box, opening_problem, place_label, place_nodes
+from openings import (check_place, listed_openings, opening_box, opening_problem, place_label, place_nodes, side_problem,
+                      side_rule)
 from rooms import SIDES, TOLERANCE, Value, item_node, least, most
 
 SECTION = "Doors, exits and routes"                  # the report section that lists the nodes made here
@@ -170,6 +171,7 @@ def access_nodes(access):
               "A door joins rooms that don't share a wall", _apart)
         check("doors_fit_ok", f"{least([f'{k}_spare_m' for k in access.doors])} >= -{TOLERANCE}",
               "A door doesn't fit in its wall", _too_big)
+        check("doors_side_ok", side_rule(list(access.doors)), "A door is too close to a side wall", _crowded)
         node("rooms_without_way_out", None, "rooms", formula=str(len(access.trapped())))
         check("rooms_way_out_ok", "rooms_without_way_out < 1", "A room has no door that leads outside", _trapped)
 
@@ -243,6 +245,11 @@ def _apart(g):
 def _too_big(g):
     """Which doors fail doors_fit_ok."""
     return _named(g, [k for k in g.access.doors if g.get(f"{k}_spare_m") < -g.get(TOLERANCE)])
+
+
+def _crowded(g):
+    """Which doors fail doors_side_ok, and by how much."""
+    return "; ".join(f"{g.access.door_label(k)}, {side_problem(g, k)}" for k in g.access.doors if side_problem(g, k))
 
 
 def _trapped(g):

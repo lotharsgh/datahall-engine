@@ -75,7 +75,8 @@ def test_the_to_list_holds_only_rooms_that_touch():
 
 def test_the_biggest_door_offered_really_fits(access):
     walls = {frozenset((a, b)): size for a, others in neighbours(sample_graph()).items() for b, size in others.items()}
-    rows = [new_row({"From": a, "To": b, "Width": f"{wide:.4f} m", "Height": f"{tall:.4f} m", "Name": f"biggest_{i}"})
+    margin = sample_graph().get("door_side_margin_m")
+    rows = [new_row({"From": a, "To": b, "Width": f"{wide - 2 * margin:.4f} m", "Height": f"{tall:.4f} m", "Name": f"biggest_{i}"})
             for i, ((a, b), (wide, tall, _)) in enumerate(walls.items())]                  # each wall once
     g = sample_graph(doors_from_rows([*rows_from_doors(access), *rows], access)[0])      # all of them in one design
     assert len(rows) > 20
@@ -123,6 +124,8 @@ def test_a_length_is_checked_as_it_is_typed():
     assert entry_problem("", 2.4, shown) == entry_problem("  ", 2.4, shown) == entry_problem("2.4 m", 2.4, shown) == ""
     assert entry_problem("2.5 m", 2.4, shown) == "at most 2.4 m fits here"
     assert "can't read" in entry_problem("wide", 2.4, shown)
+    assert entry_problem("0.4 m", 2.4, shown, 0.5) == "at least 0.5 m, to stay clear of the side wall"
+    assert entry_problem("0.5 m", 2.4, shown, 0.5) == ""
 
 
 # ---------------------------------------------------------------- rows and doors
@@ -477,9 +480,16 @@ def test_choosing_from_narrows_to(run_page):
 
 def test_a_width_that_does_not_fit_is_refused_at_the_field(run_page):
     page = fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", width="9 ft")
-    assert any("at most 8'-0\" fits here" in c.value for c in page.caption)
+    assert any("at most 7'-0\" fits here" in c.value for c in page.caption)
     page = press_add(fill(page, height="7 ft"))
     assert "Not added." in page.error[0].value and not page.session_state["door_rows"]
+
+
+def test_a_door_too_close_to_the_side_wall_is_refused(run_page):
+    page = fill(run_page(adding=True), "Kitchen", "Outside (x1 side)", offset="5 in")
+    assert any("at least 6\"" in c.value for c in page.caption)
+    page = press_add(page)
+    assert "5\" from a side wall, and it needs 6\"" in page.error[0].value and not page.session_state["door_rows"]
 
 
 def test_adding_a_door(run_page):

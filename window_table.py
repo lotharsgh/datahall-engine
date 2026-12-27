@@ -111,7 +111,7 @@ def fitting(catalog, wide, tall):
 
     Args:
         catalog: The WindowCatalog.
-        wide: The shared wall's length, in m.
+        wide: The longest stretch a window may fill, in m.
         tall: The lower room's height, in m.
     """
     size = {t: (to_internal(s.width, "m"), to_internal(s.height, "m")) for t, s in catalog.sizes.items()}
@@ -123,7 +123,7 @@ def next_type(taken):
     return next(f"W{n}" for n in range(1, len(taken) + 2) if f"w{n}" not in taken)
 
 
-def free_stretches(g, a, b, wall, bottom, height, skip=None):
+def free_stretches(g, a, b, wall, bottom, height, skip=None, margin=0):
     """Where a shared wall is clear for an opening of this height at this sill: [(from, to), ...] in m from the near end.
 
     Args:
@@ -132,14 +132,15 @@ def free_stretches(g, a, b, wall, bottom, height, skip=None):
         wall: The shared wall's length, in m.
         bottom, height: The new opening's sill and height, in m.
         skip: The prefix of an opening to leave out, such as the one being edited.
+        margin: How far the opening must stay from both ends of the wall, in m.
     """
     taken = sorted((o, o + w) for _, o, w, low, tall in in_wall(g, a, b, skip) if low < bottom + height - 1e-3 and bottom < low + tall - 1e-3)
-    free, at = [], 0.0
+    free, at = [], margin
     for start, end in taken:
-        if start > at + 1e-3:
-            free.append((at, start))
+        if min(start, wall - margin) > at + 1e-3:
+            free.append((at, min(start, wall - margin)))
         at = max(at, end)
-    return free + [(at, wall)] * (wall > at + 1e-3)
+    return free + [(at, wall - margin)] * (wall - margin > at + 1e-3)
 
 
 def rooms_first(near):

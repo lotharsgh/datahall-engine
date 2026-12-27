@@ -12,6 +12,11 @@ def place_rect(name):
             "outside_y0": "0, 0, slab_length_m, 0", "outside_y1": "0, slab_width_m, slab_length_m, 0"}.get(name) or rect(name)
 
 
+def side_margin(key):
+    """The input that says how far this kind of opening stays from a side wall: door_side_margin_m or window_side_margin_m."""
+    return f"{key.split('_')[0]}_side_margin_m"
+
+
 def place_label(layout, place):
     """A room's label, or an outside edge in words."""
     return f"outside ({place[-2:]} side)" if place in SIDES else layout.rooms[place].label
@@ -57,7 +62,8 @@ def place_nodes(layout, key, item, node, sill=False):
     <key>_wall_m is the shared stretch of wall, <key>_offset_m the distance along it,
     <key>_x_m and <key>_y_m the opening's centre, <key>_axis 0 when you look through it
     along x and 1 along y, <key>_gap_m what is between the rooms besides their wall, and
-    <key>_spare_m the least room left beside, above or below it.
+    <key>_spare_m the least room left beside, above or below it. <key>_side_m is the
+    shorter of its distances to the two ends of that stretch, where the side walls are.
 
     Args:
         layout: The rooms.Layout.
@@ -75,9 +81,16 @@ def place_nodes(layout, key, item, node, sill=False):
         node(f"{key}_{axis}_m", f"door_{axis}({pair}, {key}_offset_m, {key}_width_m)", "m")
     node(f"{key}_axis", f"wall_axis({pair})")
     node(f"{key}_gap_m", f"room_gap({pair}) - {layout.wall(room, other)}", "m")
+    ends = [f"{key}_offset_m", f"{key}_wall_m - {key}_offset_m - {key}_width_m"]
+    node(f"{key}_side_m", least(ends), "m")
     top = f"{key}_height_m" if not sill else f"{key}_sill_m - {key}_height_m"
     heights = [f"{p}_height_m - {top}" for p in (a, b) if p not in SIDES] + [f"{key}_sill_m"] * sill
-    node(f"{key}_spare_m", least([f"{key}_offset_m", f"{key}_wall_m - {key}_offset_m - {key}_width_m", *heights]), "m")
+    node(f"{key}_spare_m", least([*ends, *heights]), "m")
+
+
+def side_rule(keys):
+    """The rule that openings of one kind keep their distance from the side walls."""
+    return f"{least([f'{k}_side_m' for k in keys])} >= {side_margin(keys[0])} - {TOLERANCE}"
 
 
 def clash_nodes(openings, node, check):
@@ -123,6 +136,14 @@ def _overlaps(g):
     return "; ".join(f"{opening_label(g, p)} and {opening_label(g, q)}" for p, q in clashes(g))
 
 
+def side_problem(g, key):
+    """How close an opening is to a side wall when that is too close, in words; "" when it isn't."""
+    side, least_side = g.get(f"{key}_side_m"), g.get(side_margin(key))
+    if side >= least_side - g.get(TOLERANCE):
+        return ""
+    return f"{g.shown(side, 'm')} from a side wall, and it needs {g.shown(least_side, 'm')}"
+
+
 def opening_problem(g, key):
     """Why one opening can't be built, in words; "" when it can.
 
@@ -137,7 +158,8 @@ def opening_problem(g, key):
         return f"{a} and {b} don't share a wall"
     if g.get(f"{key}_spare_m") < -tol:
         return f"{a} to {b} doesn't fit: the wall they share is {g.shown(g.get(f'{key}_wall_m'), 'm')} long, or a room is too low"
-    return ""
+    close = side_problem(g, key)
+    return f"{a} to {b} is too close to a side wall: {close}" if close else ""
 
 
 def overlap_problem(g, key):

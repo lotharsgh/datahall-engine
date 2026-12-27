@@ -4,6 +4,7 @@ import pytest
 
 import graph_engine
 from graph_engine import Graph, build_graph, fmt, names_in, evaluate
+from sample_design import sample_graph
 
 
 # ---------------------------------------------------------------- fixtures
@@ -176,7 +177,8 @@ def test_cannot_set_constant(g):
 
 # ---------------------------------------------------------------- checks
 
-def test_slab_check_passes_for_normal_racks(g):
+def test_slab_check_passes_for_normal_racks():
+    g = sample_graph()                            # every other check passes here, whatever the layout is today
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
     g.set("rack_weight_kg", 1200)
@@ -185,7 +187,8 @@ def test_slab_check_passes_for_normal_racks(g):
     assert g.violations() == []
 
 
-def test_heavy_racks_fail_slab_check(g):
+def test_heavy_racks_fail_slab_check():
+    g = sample_graph()
     g.set("it_load_kw", 10_000)
     g.set("density_kw", 40)
     g.set("rack_weight_kg", 10_000)
