@@ -41,8 +41,9 @@ def layout_boxes(v):
     """Turn computed values into boxes (x0, y0, z0, dx, dy, dz), grouped by layer.
 
     x runs along the rows, y across them. Rows come in front-to-front pairs
-    across a cold aisle; hot aisles sit between pairs. Everything is measured from
-    the slab's corner; the racks and aisles start from the data hall's.
+    across a cold aisle; hot aisles sit between pairs. The first row, and the last when
+    its pair is complete, blow at the side wall, so the clearance there is hot too.
+    Everything is measured from the slab's corner; the racks and aisles start from the data hall's.
     """
     w, d, h = v["rack_width_m"], v["rack_depth_m"], v["rack_height_m"]
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
@@ -68,6 +69,10 @@ def layout_boxes(v):
     cold_aisles = [(x0, pair_y(p) + d, 0.0, row_len, cold, cold_t) for p in range(pairs)]
     hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, hot_t)
                   for p in range(pairs - 1)]
+    side = v["side_clearance_m"]
+    hot_aisles.insert(0, (x0, v["data_hall_y_m"], 0.0, row_len, side, hot_t))
+    if int(v["rows"]) == 2 * pairs:                   # with an odd number of rows, no row backs onto the far wall
+        hot_aisles.append((x0, pair_y(pairs - 1) + 2 * d + cold, 0.0, row_len, side, hot_t))
 
     L, W = v["slab_length_m"], v["slab_width_m"]
     slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]

@@ -119,11 +119,10 @@ def test_failing_check_draws_its_layer_in_the_fail_style():
 
 
 def test_empty_layer_is_not_drawn():
+    from sample_design import sample_graph
     from view import scene
-    g = build_graph()
-    g.set("it_load_kw", 400)                         # 10 racks: one row pair, no hot aisle
-    names = [l["name"] for l in scene(g)["layers"]]
-    assert "hot_aisles" not in names
+    names = [l["name"] for l in scene(sample_graph())["layers"]]      # the frozen layout has no open side
+    assert "open_sides" not in names and "hot_aisles" in names
 
 
 def test_layer_panel_groups_are_the_studios_sections():

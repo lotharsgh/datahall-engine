@@ -39,7 +39,9 @@ def test_one_box_per_rack_and_aisle():
     b = layout_boxes(layout_values(250, 20, 13, 7))
     assert len(b["racks"]) == 250
     assert len(b["cold_aisles"]) == 7          # one per row pair
-    assert len(b["hot_aisles"]) == 6           # between pairs
+    assert len(b["hot_aisles"]) == 7           # between pairs, and behind row 1; row 13 has nothing behind it
+    even = layout_boxes(layout_values(280, 20, 14, 7))["hot_aisles"]
+    assert len(even) == 8 and even[-1][1] + even[-1][4] == pytest.approx(layout_values(280, 20, 14, 7)["hall_width_m"])
 
 
 def test_racks_fit_inside_the_hall():
@@ -55,7 +57,8 @@ def test_paired_rows_face_across_the_cold_aisle():
     row_y = sorted({round(y, 6) for _, y, *_ in b["racks"]})
     assert row_y == pytest.approx([1.5, 3.9])  # 1.5 + 1.2 deep + 1.2 cold aisle
     assert b["cold_aisles"][0][1] == pytest.approx(2.7)
-    assert b["hot_aisles"] == []               # a single pair has no hot aisle
+    # a single pair has no hot aisle between pairs, but blows at both side walls
+    assert [(a[1], a[4]) for a in b["hot_aisles"]] == [pytest.approx((0, 1.5)), pytest.approx((5.1, 1.5))]
 
 
 def test_slab_and_shell_come_from_the_rules():
