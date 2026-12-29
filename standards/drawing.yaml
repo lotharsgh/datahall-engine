@@ -98,12 +98,7 @@ layers:
     color: "#D3D1C7"
     opacity: 0.3
     outline: {color: "#8A887F", width: 2}
-  gravel:                       # the site layout, from schedules/site.yaml
-    label: Gravel, for trucks
-    group: Architectural
-    color: "#C9C0AC"
-    opacity: 0.35
-  yards:
+  yards:                        # the site layout, from schedules/site.yaml
     label: Yards
     group: Architectural
     color: "#7FA37A"

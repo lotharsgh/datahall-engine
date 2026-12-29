@@ -14,11 +14,11 @@ from view import scene
 FT, IN = 0.3048, 0.0254
 SITE = {
     "source": "test",
-    "gravel": {"width": "40 ft", "cover_under": "48 in"},
+    "gravel": {"cover_under": "48 in"},
     "yards": [{"name": "gens", "label": "Generator yard", "side": "outside_y0", "beside": "electrical", "length": "60 ft", "width": "50 ft",
-               "clear_around": "12 ft"},
+               "from_building": "40 ft", "clear_around": "12 ft"},
               {"name": "chillers", "label": "Chiller yard", "side": "outside_y0", "next_to": "gens", "toward": "outside_x1", "apart": "100 ft",
-               "length": "60 ft", "width": "50 ft", "clear_around": "12 ft"}],
+               "length": "60 ft", "width": "50 ft", "from_building": "40 ft", "clear_around": "12 ft"}],
     "keep_clear": [{"name": "apron", "label": "Truck apron", "side": "outside_x1", "beside": "high_bay", "length": "40 ft", "width": "60 ft"}],
     "routes": [{"name": "power", "from": "gens", "to": "electrical", "enters": "outside_y0", "from_building": "6 ft", "inside": "4 ft",
                 "side_by_side": ["duct bank"], "assumed_width": "24 in"},
@@ -54,7 +54,7 @@ def test_no_file_means_no_site(tmp_path):
     assert load_site(tmp_path / "site.yaml", {}, load_template()) is None and sample_graph().site is None
 
 
-def test_yards_stand_beyond_the_gravel_beside_their_room(tmp_path):
+def test_yards_stand_off_the_building_beside_their_room(tmp_path):
     g = graph(tmp_path)
     plan = SitePlan(g)
     gens, chillers, apron = plan.yards["gens"], plan.yards["chillers"], plan.clear["apron"]
@@ -74,14 +74,6 @@ def test_the_site_moves_with_the_building(tmp_path):
     longer = 10 * g.get("rack_width_m")
     assert after.yards["gens"].x - before.yards["gens"].x == pytest.approx(longer)
     assert after.lanes("power")[0].points[-1][0] - was == pytest.approx(longer)
-
-
-def test_gravel_goes_all_the_way_round(tmp_path):
-    g = graph(tmp_path)
-    L, W, w = g.get("slab_length_m"), g.get("slab_width_m"), 40 * FT
-    plan = SitePlan(g)
-    assert sum(r.dx * r.dy for r in plan.gravel) == pytest.approx((L + 2 * w) * (W + 2 * w) - L * W)
-    assert all(a.overlap(b) <= 1e-9 for i, a in enumerate(plan.gravel) for b in [*plan.gravel[i + 1:], plan.building])
 
 
 def test_a_route_beside_its_yard_goes_straight_in(tmp_path):
@@ -120,10 +112,11 @@ def test_a_yard_too_short_to_line_up_sends_its_route_along_the_building(tmp_path
     assert lane.points[-1][0] == pytest.approx((g.get("electrical_x_m") + g.get("electrical_x_end_m")) / 2)
 
 
-def test_buried_services_go_deeper_under_the_gravel(tmp_path):
+def test_buried_services_go_deeper_where_trucks_drive(tmp_path):
     plan = SitePlan(graph(tmp_path))
     lane, = plan.lanes("power")
     assert plan.depth("duct bank", lane.points) == pytest.approx(48 * IN)
+    assert plan.depth("duct bank", [(5, 5), (9, 5)]) == pytest.approx(36 * IN)                              # all under the building: its own cover
     bare = SitePlan(graph(tmp_path, lambda d: d.pop("gravel")))
     assert bare.depth("duct bank", bare.lanes("power")[0].points) == pytest.approx(36 * IN)                 # its own cover
     assert bare.depth("chilled water supply", bare.lanes("water")[0].points) == pytest.approx(bare.g.get("footing_depth_m"))
@@ -150,7 +143,7 @@ def test_a_layout_that_does_not_work_says_why(tmp_path, change, why):
     (lambda d: d["routes"][0].update(enters="outside_y1"), "outside_y1 is on the far side of the building from gens"),
     (lambda d: d["routes"][0].update(side_by_side=["steam"]), "'steam' is not a kind under made_of"),
     (lambda d: d["routes"][0].update(side_by_side=["duct bank"] * 2), "the same thing twice"),
-    (lambda d: d["gravel"].update(width="slab_length_m"), "can't read 'slab_length_m' as a length")])                                # never a formula
+    (lambda d: d["gravel"].update(cover_under="slab_length_m"), "can't read 'slab_length_m' as a length")])                                # never a formula
 def test_a_mistake_in_the_file_is_named(tmp_path, change, why):
     with pytest.raises(ValueError) as e:
         graph(tmp_path, change)
@@ -178,7 +171,7 @@ def test_a_design_names_a_route_and_gets_its_path(tmp_path):
         Joined([pair], sample_graph())
 
 
-def test_equipment_keeps_off_the_gravel_and_inside_its_yard(tmp_path):
+def test_equipment_outside_stands_in_a_yard_with_its_space(tmp_path):
     g = graph(tmp_path)
     r = SitePlan(g).yards["gens"]
     gen = lambda x, y, **more: design("electrical", [{"id": "G-1", "type": "generator", "position": {"x": x, "y": y},
@@ -186,26 +179,26 @@ def test_equipment_keeps_off_the_gravel_and_inside_its_yard(tmp_path):
     assert found(g, gen(r.x + 12 * FT, r.y + 12 * FT, room="gens")) == {}
     assert found(g, gen(r.x + 6 * FT, r.y + 12 * FT, room="gens")) == {
         "outside its yard": ["G-1 (generator) is 6'-0\" from the edge of Generator yard; it needs 12'-0\" round it"]}
-    assert found(g, gen(r.x + 20 * FT, "-20 ft")) == {"in the way": ["G-1 (generator) stands 10'-0\" into the gravel round the building"]}
+    assert found(g, gen(-30, -30)) == {"in the way": ["G-1 (generator) isn't in a room or a yard"]}
     on = found(g, gen(g.get("slab_length_m") + 5, g.get("high_bay_y_m") + 1))["in the way"]
     assert len(on) == 2 and "Truck apron" in on[1]
 
 
-def test_a_hand_drawn_run_needs_the_deeper_cover_under_gravel(tmp_path):
+def test_a_hand_drawn_run_needs_the_deeper_cover_outside(tmp_path):
     g = graph(tmp_path)
     run = lambda y: design("electrical", runs=[{"id": "DB", "type": "duct bank", "from": "gens", "to": "chillers", "width": "2 ft", "height": "2 ft",
-                                                "top": "40 in below ground", "path": [{"x": 0, "y": y}, {"x": "30 ft", "y": y}]}])
+                                                "top": "40 in below ground", "path": [{"x": "10 ft", "y": y}, {"x": "30 ft", "y": y}]}])
     assert found(g, run("-20 ft")) == {"too shallow": ["DB (duct bank) has 3'-4\" of cover; it needs 4'-0\""]}
-    assert found(g, run("-60 ft")) == {}                                                                    # beyond the gravel, 36 in is enough
+    assert found(g, run("20 ft")) == {}                                                                     # under the building, 36 in is enough
 
 
 def test_the_drawing_shows_the_site(tmp_path):
     drawn = scene(graph(tmp_path))
     layers = {l["name"]: l for l in drawn["layers"]}
-    assert [len(layers[n]["boxes"]) for n in ("gravel", "yards", "keep_clear", "routes")] == [4, 2, 1, 2 + 3 + 3]
+    assert [len(layers[n]["boxes"]) for n in ("yards", "keep_clear", "routes")] == [2, 1, 2 + 3 + 3]
     assert [y["label"] for y in drawn["yards"]] == ["Generator yard", "Chiller yard", "Truck apron"]
     bare = scene(sample_graph())
-    assert bare["yards"] == [] and "gravel" not in {l["name"] for l in bare["layers"]}
+    assert bare["yards"] == [] and "yards" not in {l["name"] for l in bare["layers"]}
 
 
 def test_overlap_is_how_deep():

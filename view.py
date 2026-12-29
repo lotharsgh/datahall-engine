@@ -99,7 +99,7 @@ def layout_boxes(v):
             "open_sides": v["open_sides"],
             "windows": v["windows"],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)],
-            **{name: v.get("site", {}).get(name, []) for name in ("gravel", "yards", "keep_clear", "routes")}}
+            **{name: v.get("site", {}).get(name, []) for name in ("yards", "keep_clear", "routes")}}
 
 
 def room_boxes(g):

@@ -29,7 +29,7 @@ disciplines:                    # assume: what to work with until the real thing
       - doors
       - windows
       - building_outline
-      - site_layout             # yards, gravel, areas to keep clear, and routes
+      - site_layout             # yards, areas to keep clear, and routes
 
   mechanical:
     reads:

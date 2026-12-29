@@ -5,15 +5,15 @@
 #   outside_x0 = top     outside_x1 = bottom     outside_y0 = left     outside_y1 = right
 source: "TBD: architect with civil engineer"
 
-gravel:                         # all the way round the building, so trucks can drive wherever they need to
-  width: 40 ft
-  cover_under: 48 in            # least depth to the top of anything buried under it
+gravel:                         # everywhere outside, so trucks can turn and drive wherever they need to; it has no
+  cover_under: 48 in            # edge here. cover_under: least depth to the top of anything buried outside
 
-yards:                          # beyond the gravel. length runs along the building, width away from it
+yards:                          # the only places equipment may stand outside. length runs along the building, width away from it
   - name: generator_yard
     label: Generator yard
     side: outside_x0
     beside: electrical          # centered on this room
+    from_building: 40 ft        # room to drive between
     length: 120 ft
     width: 70 ft
     clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
@@ -24,19 +24,19 @@ yards:                          # beyond the gravel. length runs along the build
     next_to: generator_yard
     toward: outside_y0          # which way from it
     apart: 20 ft
+    from_building: 40 ft
     length: 112 ft
     width: 64 ft
     clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
     walls: 3
 
 keep_clear:                     # nothing may stand here
-  - name: truck_apron
-    label: Truck apron
+  - name: truck_pad
+    label: Concrete pad
     side: outside_x1
     beside: high_bay
     length: 40 ft
-    width: 40 ft                # concrete, for trucks to back up and forklifts to work
-    cover_under: 48 in
+    width: 60 ft                # room to park a 53 ft trailer, and for forklifts to work round it
 
 routes:                         # buried, one trench each. The engine works out the path from the yard to the room
   - name: power

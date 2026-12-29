@@ -104,12 +104,12 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 
 ## The site
 
-`schedules/site.yaml` is the architect's: the gravel round the building, yards beyond it, areas to keep clear, and buried routes. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
+`schedules/site.yaml` is the architect's: yards for outdoor equipment, areas to keep clear, and buried routes. Everywhere else outside is gravel that trucks may drive on, with no edge given. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
 
 - **The architect says where, the discipline says how big.** A run names a `route` and gives its own size; `SitePlan.path()` works out where it goes. Don't write coordinates for a run the site layout has a route for.
 - **Services in one route keep their order and working space through every turn**, so they can't cross. The first in `side_by_side` is on the left, going from the yard to the room.
 - **Edges are `outside_x0`, `outside_x1`, `outside_y0`, `outside_y1`**, as in the door schedule. In the studio's plan view they are top, bottom, left and right.
-- **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand on the gravel.
+- **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand outside a yard. Anything buried outside gets the gravel's `cover_under`.
 
 ## A discipline's design
 

@@ -1,4 +1,4 @@
-"""The site: the gravel round the building, the yards for outdoor equipment, areas to keep clear, and buried routes.
+"""The site: the ground outside, the yards for outdoor equipment, areas to keep clear, and buried routes.
 
 schedules/site.yaml says where each goes, by the building's edges and rooms, so everything here
 moves when the building does. A route gives its two ends and what runs in it, side by side; this
@@ -30,8 +30,7 @@ class Strict(BaseModel):
 
 
 class Gravel(Strict):
-    """Ground trucks can drive on, all the way round the building."""
-    width: Length = Field(gt=0)
+    """The ground everywhere outside, which trucks may drive on. It has no edge."""
     cover_under: Length = Field(ge=0)
     assumption: str = ""
 
@@ -65,14 +64,14 @@ class Area(Strict):
 
 
 class Yard(Area):
-    """Where outdoor equipment stands, beyond the gravel."""
+    """Where outdoor equipment stands."""
+    from_building: Length = Field(ge=0)              # to its near edge
     clear_around: Length = Field(default=0.0, ge=0)
     walls: int = Field(default=0, ge=0, le=4)
 
 
 class KeepClear(Area):
     """Where nothing may stand, against the building."""
-    cover_under: Length | None = Field(default=None, ge=0)
 
 
 class Route(Strict):
@@ -182,7 +181,6 @@ class SitePlan:
     Attributes:
         site: The Site.
         yards, clear: {name: Rect}.
-        gravel: The gravel's four strips; empty without any.
         building: The building's Rect.
     """
 
@@ -197,11 +195,8 @@ class SitePlan:
         self.ground = self.project.value("ground_level")
         L, W = g.get("slab_length_m"), g.get("slab_width_m")
         self.building, self._extent = Rect(0.0, 0.0, L, W), {"x": L, "y": W}
-        beyond = self.site.gravel.width if self.site.gravel else 0.0
-        self.gravel = [Rect(-beyond, -beyond, L + 2 * beyond, beyond), Rect(-beyond, W, L + 2 * beyond, beyond),
-                       Rect(-beyond, 0.0, beyond, W), Rect(L, 0.0, beyond, W)] if beyond else []
-        self._spans, self._beyond = {}, beyond       # {area: (its start along the building, its length)}
-        self.yards = {y.name: self._area(y, beyond) for y in self.site.yards}
+        self._spans = {}                             # {area: (its start along the building, its length)}
+        self.yards = {y.name: self._area(y, y.from_building) for y in self.site.yards}
         self.clear = {k.name: self._area(k, 0.0) for k in self.site.keep_clear}
 
     def _room_span(self, room, side):
@@ -239,11 +234,11 @@ class SitePlan:
         if route.enters == yard.side:
             at = leave(target)
             turns = [] if abs(at - target) < TOUCH else [self._point(yard.side, between, at), self._point(yard.side, between, target)]
-            return [self._point(yard.side, self._beyond, at), *turns, self._point(yard.side, -route.inside, target)]
+            return [self._point(yard.side, yard.from_building, at), *turns, self._point(yard.side, -route.inside, target)]
         axis, end = SIDES[route.enters]
         level = leave(self._extent[axis] + between if end else -between)                  # it runs straight out, then turns in once
         out = -level if not end else level - self._extent[axis]
-        return [self._point(yard.side, self._beyond, level), self._point(route.enters, out, target),
+        return [self._point(yard.side, yard.from_building, level), self._point(route.enters, out, target),
                 self._point(route.enters, -route.inside, target)]
 
     def lanes(self, name, widths=None):
@@ -262,17 +257,17 @@ class SitePlan:
             edge -= w + route.working_space
         return lanes
 
-    def paved(self):
-        """What a buried run passes under, and the cover it needs there: [(Rect, m), ...]."""
-        return [(r, self.site.gravel.cover_under) for r in self.gravel] + [(self.clear[k.name], k.cover_under) for k in self.site.keep_clear if k.cover_under is not None]
+    def cover_outside(self, rects):
+        """The cover a buried run needs because trucks may drive over it, in m: 0 when it stays under the building."""
+        inside = lambda r: min(r.x, r.y, self.building.dx - r.x - r.dx, self.building.dy - r.y - r.dy) >= -TOUCH
+        return self.site.gravel.cover_under if self.site.gravel and not all(inside(r) for r in rects) else 0.0
 
     def depth(self, kind, points):
-        """How deep a service's top has to be below the ground: its own cover, the gravel's, and clear of the footing."""
+        """How deep a service's top has to be below the ground: its own cover, enough for trucks, and clear of the footing."""
         rule = self.project.template.buried.get(kind)
         own = self.project.value(rule.cover) if rule and rule.cover else 0.0
         legs = [Rect(min(a[0], b[0]), min(a[1], b[1]), abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(points, points[1:])]
-        under = [cover for r, cover in self.paved() if any(leg.overlap(r) >= 0 for leg in legs)]
-        return max(own, self.g.get("footing_depth_m") + self.ground, *under)
+        return max(own, self.g.get("footing_depth_m") + self.ground, self.cover_outside(legs))
 
     def path(self, name, kind, wide, high, widths=None):
         """A service's centerline: along the trench, then up through the room's floor: [(x, y, z), ...]."""
@@ -292,7 +287,7 @@ class SitePlan:
                                    abs(a[0] - b[0]) + lane.wide, abs(a[1] - b[1]) + lane.wide, lane.wide))
                 x, y = lane.points[-1]
                 routes.append((x - half, y - half, deep, lane.wide, lane.wide, RISER - deep))
-        return {"gravel": [r.box(z, thin) for r in self.gravel], "yards": [r.box(z, thin) for r in self.yards.values()],
+        return {"yards": [r.box(z, thin) for r in self.yards.values()],
                 "keep_clear": [r.box(z, thin * 1.5) for r in self.clear.values()], "routes": routes}
 
     def problems(self):
@@ -305,9 +300,6 @@ class SitePlan:
                 if r.overlap(s) > TOUCH:
                     found.append(f"{label[a]} and {label[b]} overlap by {shown(r.overlap(s))}")
         for y in self.site.yards:
-            hit = max((self.yards[y.name].overlap(r) for r in [*self.gravel, self.building]), default=0.0)
-            if hit > TOUCH:
-                found.append(f"{y.label} reaches {shown(hit)} into the gravel or the building")
             if min(y.length, y.width) <= 2 * y.clear_around:
                 found.append(f"{y.label} has no room for equipment inside its {shown(y.clear_around)} of clear space")
         trenches = {}

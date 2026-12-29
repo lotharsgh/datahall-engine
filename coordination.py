@@ -415,9 +415,9 @@ class Joined:
         found = []
         for r in self.runs:
             cover = self.buried_rule(r.type, "cover")
-            paved = self._under_paving(r)
-            if paved is not None and (cover is None or paved > cover):
-                cover = paved
+            trucks = self._truck_cover(r)
+            if trucks is not None and (cover is None or trucks > cover):
+                cover = trucks
             if cover is None or not (self.buried(r.id) or r.route):
                 continue
             legs = self.solids[r.id][:-1] if r.route else self.solids[r.id]       # a route's last leg comes up through the floor
@@ -447,36 +447,34 @@ class Joined:
                                                                                     f"outside {self.label(item.room)}", item.corner(self.ground)))
         return found
 
-    def _under_paving(self, run):
-        """The cover a buried run needs where trucks drive over it, in m; None when none do."""
+    def _truck_cover(self, run):
+        """The cover a buried run needs because trucks may drive over it, in m; None without a site layout."""
         if self.plan is None:
             return None
         flat = [s.bounds() for s in (self.solids[run.id][:-1] if run.route else self.solids[run.id])]
-        return max((cover for r, cover in self.plan.paved() for low, high in flat
-                    if r.overlap(Rect(low[0], low[1], high[0] - low[0], high[1] - low[1])) > TOUCH), default=None)
+        return self.plan.cover_outside([Rect(low[0], low[1], high[0] - low[0], high[1] - low[1]) for low, high in flat])
 
     def _site(self):
-        """Items on ground that has to stay clear, or not inside their yard with its working space."""
+        """Items outside that aren't in a yard, or are too near its edge, or stand where it has to stay clear."""
         if self.plan is None:
             return []
         found, yards = [], {y.name: y for y in self.plan.site.yards}
-        kept = [(r, "the gravel round the building") for r in self.plan.gravel]
-        kept += [(self.plan.clear[k.name], k.label) for k in self.plan.site.keep_clear]
         for item in self.items:
             foot = Rect(item.position.x, item.position.y, item.size.length, item.size.width)
-            on = {}
-            if item.room not in self.rooms:
-                for r, name in kept:
-                    on[name] = max(on.get(name, 0.0), foot.overlap(r))
-            found += [self.finding("in the way", (item.id,), f"{self.label(item.id)} stands {self.shown(deep)} into {name}", item.corner(self.ground))
-                      for name, deep in on.items() if deep > TOUCH]
+            where = item.corner(self.ground)
+            if item.room is None:
+                found.append(self.finding("in the way", (item.id,), f"{self.label(item.id)} isn't in a room or a yard", where))
+            for k in self.plan.site.keep_clear:
+                deep = foot.overlap(self.plan.clear[k.name])
+                if deep > TOUCH and item.room not in self.rooms:
+                    found.append(self.finding("in the way", (item.id,), f"{self.label(item.id)} stands {self.shown(deep)} into {k.label}", where))
             if item.room in yards:
                 yard, r = yards[item.room], self.plan.yards[item.room]
                 left = min(foot.x - r.x, foot.y - r.y, r.x + r.dx - foot.x - foot.dx, r.y + r.dy - foot.y - foot.dy)
                 if left < yard.clear_around - TOUCH:
                     has = f"is {self.shown(left)} from the edge of" if left >= 0 else f"reaches {self.shown(-left)} outside"
                     found.append(self.finding("outside its yard", (item.id,), f"{self.label(item.id)} {has} {yard.label}; it needs "
-                                                                              f"{self.shown(yard.clear_around)} round it", item.corner(self.ground)))
+                                                                              f"{self.shown(yard.clear_around)} round it", where))
         return found
 
     def _ends(self):
