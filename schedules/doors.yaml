@@ -14,9 +14,9 @@ doors:                          # clear openings; centered on the shared wall un
   - {between: [hall_entry, data_hall], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [data_hall, outside_x0], width: 3 ft, height: 7 ft, one_way: true, offset: door_data_hall_outside_x0_wall_m - door_data_hall_outside_x0_width_m - side_clearance_m,
      source: "TBD: architect", assumption: "placeholder; out only, for security, at the far end from the hall entry"}
-  - {between: [high_bay, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [mechanical, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [high_bay, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, ups_battery], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}

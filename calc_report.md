@@ -127,10 +127,10 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 3'-11 1/4" (1.2 m), `hot_aisle_m` = 3'-11 1/4" (1.2 m), `side_clearance_m` = 4'-11" (1.5 m)
 - **Assumption:** what the racks need across the rows, side clearances included
 
-### 9. `slab_width_m` = 116'-9 3/4" (35.603 m)
+### 9. `slab_width_m` = 145'-5 3/4" (44.341 m)
 
 - **Formula:** `slab_fixed_flag * slab_fixed_width_m + (1 - slab_fixed_flag) * rooms_width_m`
-- **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_width_m` = 120'-0" (36.576 m), `rooms_width_m` = 116'-9 3/4" (35.603 m)
+- **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_width_m` = 120'-0" (36.576 m), `rooms_width_m` = 145'-5 3/4" (44.341 m)
 - **Assumption:** final concrete size across the rows; what the rooms and exterior walls need, unless the slab is fixed
 
 ### 10. `facility_kw` = 13,000 kW
@@ -150,10 +150,10 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 2,645.547 lb (1,200 kg), `g_accel` = 32.185 ft/s² (9.81 m/s²), `newtons_per_kilonewton` = 1,000 N/kN, `hall_area_m2` = 5,715.636 ft² (531 m²)
 - **Assumption:** weight spread evenly over the hall floor
 
-### 13. `slab_bars_x` = 118 bars
+### 13. `slab_bars_x` = 147 bars
 
 - **Formula:** `ceil((slab_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
-- **Inputs:** `slab_width_m` = 116'-9 3/4" (35.603 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
+- **Inputs:** `slab_width_m` = 145'-5 3/4" (44.341 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
 - **Assumption:** bars running along the slab, spread across its width; rounding up keeps spacing at or under the target
 
 ### 14. `slab_bars_y` = 105 bars
@@ -162,10 +162,10 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
 - **Assumption:** bars running across the slab, spread along its length
 
-### 15. `slab_bar_pitch_x_m` = 1'-0" (0.303 m)
+### 15. `slab_bar_pitch_x_m` = 11 7/8" (0.303 m)
 
 - **Formula:** `(slab_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)`
-- **Inputs:** `slab_width_m` = 116'-9 3/4" (35.603 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 118 bars
+- **Inputs:** `slab_width_m` = 145'-5 3/4" (44.341 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 147 bars
 - **Assumption:** actual spacing of the bars that run along the slab
 
 ### 16. `slab_bar_pitch_y_m` = 11 7/8" (0.302 m)
@@ -180,22 +180,22 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** one mat at mid-depth, below the top of the slab: the line where its two layers meet, the upper bars (along x) resting on the lower ones (along y)
 
-### 18. `slab_rebar_length_m` = 24389'-3 5/8" (7,433.859 m)
+### 18. `slab_rebar_length_m` = 30387'-7 5/8" (9,262.151 m)
 
 - **Formula:** `slab_bars_x * (slab_length_m - 2 * slab_cover_m) + slab_bars_y * (slab_width_m - 2 * slab_cover_m)`
-- **Inputs:** `slab_bars_x` = 118 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 105 bars, `slab_width_m` = 116'-9 3/4" (35.603 m)
+- **Inputs:** `slab_bars_x` = 147 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 105 bars, `slab_width_m` = 145'-5 3/4" (44.341 m)
 - **Assumption:** straight bars, no laps or hooks
 
-### 19. `footing_concrete_m3` = 58.718 yd³ (44.893 m³)
+### 19. `footing_concrete_m3` = 66.504 yd³ (50.846 m³)
 
 - **Formula:** `(slab_length_m * slab_width_m - (slab_length_m - 2 * footing_width_m) * (slab_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)`
-- **Inputs:** `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
+- **Inputs:** `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 145'-5 3/4" (44.341 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** the ring below the slab only; the slab itself is counted separately
 
-### 20. `footing_rebar_length_m` = 1297'-1 1/2" (395.364 m)
+### 20. `footing_rebar_length_m` = 1469'-1 1/2" (447.79 m)
 
 - **Formula:** `(footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 145'-5 3/4" (44.341 m), `footing_width_m` = 2'-0" (0.61 m)
 - **Assumption:** bars on the footing centerline, no laps or hooks
 
 ### 21. `slab_lap_m` = 1'-8" (0.508 m)
@@ -235,45 +235,45 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_cover_m` = 2" (0.051 m)
 - **Assumption:** length of each bar running along the slab
 
-### 28. `slab_bar_run_y_m` = 116'-5 3/4" (35.502 m)
+### 28. `slab_bar_run_y_m` = 145'-1 3/4" (44.239 m)
 
 - **Formula:** `slab_width_m - 2 * slab_cover_m`
-- **Inputs:** `slab_width_m` = 116'-9 3/4" (35.603 m), `slab_cover_m` = 2" (0.051 m)
+- **Inputs:** `slab_width_m` = 145'-5 3/4" (44.341 m), `slab_cover_m` = 2" (0.051 m)
 - **Assumption:** length of each bar running across the slab
 
-### 29. `slab_pieces_x` = 767 pieces
+### 29. `slab_pieces_x` = 955 pieces
 
 - **Formula:** `ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
-- **Inputs:** `slab_bars_x` = 118 bars, `slab_bar_run_x_m` = 103'-1/2" (31.408 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
+- **Inputs:** `slab_bars_x` = 147 bars, `slab_bar_run_x_m` = 103'-1/2" (31.408 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** every other bar starts half a piece earlier, so neighboring laps don't line up; its first piece is cut short
 
-### 30. `slab_pieces_y` = 735 pieces
+### 30. `slab_pieces_y` = 892 pieces
 
 - **Formula:** `ceil(slab_bars_y / 2) * max(1, ceil((slab_bar_run_y_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_y - ceil(slab_bars_y / 2)) * max(1, ceil((slab_bar_run_y_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
-- **Inputs:** `slab_bars_y` = 105 bars, `slab_bar_run_y_m` = 116'-5 3/4" (35.502 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
+- **Inputs:** `slab_bars_y` = 105 bars, `slab_bar_run_y_m` = 145'-1 3/4" (44.239 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** staggered the same way as slab_pieces_x
 
-### 31. `slab_rebar_ordered_m` = 30040'-0" (9,156.192 m)
+### 31. `slab_rebar_ordered_m` = 36940'-0" (11,259.312 m)
 
 - **Formula:** `(slab_pieces_x + slab_pieces_y) * rebar_stock_length_m`
-- **Inputs:** `slab_pieces_x` = 767 pieces, `slab_pieces_y` = 735 pieces, `rebar_stock_length_m` = 20'-0" (6.096 m)
+- **Inputs:** `slab_pieces_x` = 955 pieces, `slab_pieces_y` = 892 pieces, `rebar_stock_length_m` = 20'-0" (6.096 m)
 - **Assumption:** whole stock pieces; offcuts from shortened pieces are not reused
 
-### 32. `slab_ties` = 6,195 ties
+### 32. `slab_ties` = 7,718 ties
 
 - **Formula:** `ceil(slab_bars_x * slab_bars_y * slab_tie_fraction)`
-- **Inputs:** `slab_bars_x` = 118 bars, `slab_bars_y` = 105 bars, `slab_tie_fraction` = 0.5
+- **Inputs:** `slab_bars_x` = 147 bars, `slab_bars_y` = 105 bars, `slab_tie_fraction` = 0.5
 
-### 33. `footing_bottom_pieces` = 52 pieces
+### 33. `footing_bottom_pieces` = 56 pieces
 
 - **Formula:** `footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 116'-9 3/4" (35.603 m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 145'-5 3/4" (44.341 m)
 - **Assumption:** bars on the footing centerline; each side's bar is lapped separately along its run, the corners being made by the corner detail
 
-### 34. `footing_top_pieces` = 26 pieces
+### 34. `footing_top_pieces` = 28 pieces
 
 - **Formula:** `footing_bars_top * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))`
-- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 116'-9 3/4" (35.603 m)
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 145'-5 3/4" (44.341 m)
 - **Assumption:** as footing_bottom_pieces, for the top bars
 
 ### 35. `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
@@ -519,38 +519,38 @@ Generated 2026-12-29 by graph_engine.py.
 - **Inputs:** `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_type` = 1, `corner_tie_on_top_flag` = 1, `corner_tie_levels_used` = 1
 - **Assumption:** clear space between the footing's bottom steel (the y-side bottom bars, a diameter over the x-side ones, plus straight ties on top of them) and its top steel (the x-side top bars, plus straight ties under them)
 
-### 77. `slab_pieces` = 1,502 pieces
+### 77. `slab_pieces` = 1,847 pieces
 
 - **Formula:** `slab_pieces_x + slab_pieces_y`
-- **Inputs:** `slab_pieces_x` = 767 pieces, `slab_pieces_y` = 735 pieces
+- **Inputs:** `slab_pieces_x` = 955 pieces, `slab_pieces_y` = 892 pieces
 
 ### 78. `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 
 - **Formula:** `footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m`
 - **Inputs:** `footing_ties` = 32 ties, `footing_tie_length_m` = 7'-9 5/8" (2.379 m), `tie_bar_weight_kg_per_m` = 0.376 lb/ft (0.56 kg/m)
 
-### 79. `slab_rebar_weight_kg` = 20,066.72 lb (9,102.111 kg)
+### 79. `slab_rebar_weight_kg` = 24,675.92 lb (11,192.809 kg)
 
 - **Formula:** `slab_rebar_ordered_m * slab_bar_weight_kg_per_m`
-- **Inputs:** `slab_rebar_ordered_m` = 30040'-0" (9,156.192 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
+- **Inputs:** `slab_rebar_ordered_m` = 36940'-0" (11,259.312 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
 - **Assumption:** whole stock pieces as ordered
 
-### 80. `footing_bottom_rebar_weight_kg` = 901.935 lb (409.111 kg)
+### 80. `footing_bottom_rebar_weight_kg` = 1,021.532 lb (463.359 kg)
 
 - **Formula:** `footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 145'-5 3/4" (44.341 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centerline, without laps
 
-### 81. `footing_top_rebar_weight_kg` = 450.967 lb (204.555 kg)
+### 81. `footing_top_rebar_weight_kg` = 510.766 lb (231.68 kg)
 
 - **Formula:** `footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 116'-9 3/4" (35.603 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_width_m` = 145'-5 3/4" (44.341 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centerline, without laps
 
-### 82. `rebar_total_kg` = 21,578.728 lb (9,787.946 kg)
+### 82. `rebar_total_kg` = 26,367.324 lb (11,960.017 kg)
 
 - **Formula:** `slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg`
-- **Inputs:** `slab_rebar_weight_kg` = 20,066.72 lb (9,102.111 kg), `footing_bottom_rebar_weight_kg` = 901.935 lb (409.111 kg), `footing_top_rebar_weight_kg` = 450.967 lb (204.555 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
+- **Inputs:** `slab_rebar_weight_kg` = 24,675.92 lb (11,192.809 kg), `footing_bottom_rebar_weight_kg` = 1,021.532 lb (463.359 kg), `footing_top_rebar_weight_kg` = 510.766 lb (231.68 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 - **Assumption:** slab, perimeter footing, corner steel and corner ties; laps along the footing's straight runs not yet included
 
 ### 83. `liquid_load_kw` = 7,000 kW
@@ -576,21 +576,20 @@ Generated 2026-12-29 by graph_engine.py.
 | `ups_battery_floor_load_ok` | `ups_battery_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `high_bay_floor_load_ok` | `high_bay_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `storage_floor_load_ok` | `storage_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
-| `rooms_size_ok` | `min(data_hall_length_m, data_hall_width_m, data_hall_height_m, electrical_length_m, electrical_width_m, electrical_height_m, hall_entry_length_m, hall_entry_width_m, hall_entry_height_m, ups_battery_length_m, ups_battery_width_m, ups_battery_height_m, telecom_length_m, telecom_width_m, telecom_height_m, high_bay_length_m, high_bay_width_m, high_bay_height_m, corridor_length_m, corridor_width_m, corridor_height_m, mechanical_length_m, mechanical_width_m, mechanical_height_m, storage_length_m, storage_width_m, storage_height_m, janitor_length_m, janitor_width_m, janitor_height_m, restrooms_length_m, restrooms_width_m, restrooms_height_m, kitchen_length_m, kitchen_width_m, kitchen_height_m, office_1_length_m, office_1_width_m, office_1_height_m, office_2_length_m, office_2_width_m, office_2_height_m, control_length_m, control_width_m, control_height_m, lobby_length_m, lobby_width_m, lobby_height_m) > layout_tolerance_m` | PASS |  |
-| `rooms_apart_ok` | `min(data_hall_spare_m, electrical_spare_m, hall_entry_spare_m, ups_battery_spare_m, telecom_spare_m, high_bay_spare_m, corridor_spare_m, mechanical_spare_m, storage_spare_m, janitor_spare_m, restrooms_spare_m, kitchen_spare_m, office_1_spare_m, office_2_spare_m, control_spare_m) >= -layout_tolerance_m` | PASS |  |
-| `rooms_start_ok` | `min(data_hall_x_m - exterior_wall_m, data_hall_y_m - exterior_wall_m, electrical_x_m - exterior_wall_m, electrical_y_m - exterior_wall_m, hall_entry_x_m - exterior_wall_m, hall_entry_y_m - exterior_wall_m, ups_battery_x_m - exterior_wall_m, ups_battery_y_m - exterior_wall_m, telecom_x_m - exterior_wall_m, telecom_y_m - exterior_wall_m, high_bay_x_m - exterior_wall_m, high_bay_y_m - exterior_wall_m, corridor_x_m - exterior_wall_m, corridor_y_m - exterior_wall_m, mechanical_x_m - exterior_wall_m, mechanical_y_m - exterior_wall_m, storage_x_m - exterior_wall_m, storage_y_m - exterior_wall_m, janitor_x_m - exterior_wall_m, janitor_y_m - exterior_wall_m, restrooms_x_m - exterior_wall_m, restrooms_y_m - exterior_wall_m, kitchen_x_m - exterior_wall_m, kitchen_y_m - exterior_wall_m, office_1_x_m - exterior_wall_m, office_1_y_m - exterior_wall_m, office_2_x_m - exterior_wall_m, office_2_y_m - exterior_wall_m, control_x_m - exterior_wall_m, control_y_m - exterior_wall_m, lobby_x_m - exterior_wall_m, lobby_y_m - exterior_wall_m) >= -layout_tolerance_m` | PASS |  |
+| `rooms_size_ok` | `min(data_hall_length_m, data_hall_width_m, data_hall_height_m, electrical_length_m, electrical_width_m, electrical_height_m, mechanical_length_m, mechanical_width_m, mechanical_height_m, hall_entry_length_m, hall_entry_width_m, hall_entry_height_m, ups_battery_length_m, ups_battery_width_m, ups_battery_height_m, telecom_length_m, telecom_width_m, telecom_height_m, high_bay_length_m, high_bay_width_m, high_bay_height_m, corridor_length_m, corridor_width_m, corridor_height_m, storage_length_m, storage_width_m, storage_height_m, janitor_length_m, janitor_width_m, janitor_height_m, restrooms_length_m, restrooms_width_m, restrooms_height_m, kitchen_length_m, kitchen_width_m, kitchen_height_m, office_1_length_m, office_1_width_m, office_1_height_m, office_2_length_m, office_2_width_m, office_2_height_m, control_length_m, control_width_m, control_height_m, lobby_length_m, lobby_width_m, lobby_height_m) > layout_tolerance_m` | PASS |  |
+| `rooms_apart_ok` | `min(data_hall_spare_m, electrical_spare_m, mechanical_spare_m, hall_entry_spare_m, ups_battery_spare_m, telecom_spare_m, high_bay_spare_m, corridor_spare_m, storage_spare_m, janitor_spare_m, restrooms_spare_m, kitchen_spare_m, office_1_spare_m, office_2_spare_m, control_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `rooms_start_ok` | `min(data_hall_x_m - exterior_wall_m, data_hall_y_m - exterior_wall_m, electrical_x_m - exterior_wall_m, electrical_y_m - exterior_wall_m, mechanical_x_m - exterior_wall_m, mechanical_y_m - exterior_wall_m, hall_entry_x_m - exterior_wall_m, hall_entry_y_m - exterior_wall_m, ups_battery_x_m - exterior_wall_m, ups_battery_y_m - exterior_wall_m, telecom_x_m - exterior_wall_m, telecom_y_m - exterior_wall_m, high_bay_x_m - exterior_wall_m, high_bay_y_m - exterior_wall_m, corridor_x_m - exterior_wall_m, corridor_y_m - exterior_wall_m, storage_x_m - exterior_wall_m, storage_y_m - exterior_wall_m, janitor_x_m - exterior_wall_m, janitor_y_m - exterior_wall_m, restrooms_x_m - exterior_wall_m, restrooms_y_m - exterior_wall_m, kitchen_x_m - exterior_wall_m, kitchen_y_m - exterior_wall_m, office_1_x_m - exterior_wall_m, office_1_y_m - exterior_wall_m, office_2_x_m - exterior_wall_m, office_2_y_m - exterior_wall_m, control_x_m - exterior_wall_m, control_y_m - exterior_wall_m, lobby_x_m - exterior_wall_m, lobby_y_m - exterior_wall_m) >= -layout_tolerance_m` | PASS |  |
 | `electrical_near_data_hall_ok` | `electrical_to_data_hall_m <= electrical_to_data_hall_max_m` | PASS |  |
 | `storage_near_corridor_ok` | `storage_to_corridor_m <= storage_to_corridor_max_m` | PASS |  |
-| `mechanical_away_from_data_hall_ok` | `mechanical_to_data_hall_m >= mechanical_to_data_hall_min_m` | PASS |  |
 | `restrooms_away_from_data_hall_ok` | `restrooms_to_data_hall_m >= restrooms_to_data_hall_min_m` | PASS |  |
 | `kitchen_away_from_data_hall_ok` | `kitchen_to_data_hall_m >= kitchen_to_data_hall_min_m` | PASS |  |
 | `janitor_away_from_data_hall_ok` | `janitor_to_data_hall_m >= janitor_to_data_hall_min_m` | PASS |  |
 | `office_1_away_from_electrical_ok` | `office_1_to_electrical_m >= office_1_to_electrical_min_m` | PASS |  |
 | `office_2_away_from_electrical_ok` | `office_2_to_electrical_m >= office_2_to_electrical_min_m` | PASS |  |
-| `doors_join_ok` | `max(door_outside_x1_high_bay_gap_m, door_high_bay_corridor_gap_m, door_corridor_hall_entry_gap_m, door_hall_entry_data_hall_gap_m, door_data_hall_outside_x0_gap_m, door_high_bay_electrical_gap_m, door_electrical_outside_y0_gap_m, door_corridor_mechanical_gap_m, door_corridor_ups_battery_gap_m, door_corridor_telecom_gap_m, door_corridor_storage_gap_m, door_corridor_janitor_gap_m, door_corridor_restrooms_gap_m, door_corridor_kitchen_gap_m, door_corridor_office_1_gap_m, door_corridor_office_2_gap_m, door_corridor_control_gap_m, door_corridor_lobby_gap_m, door_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
-| `doors_fit_ok` | `min(door_outside_x1_high_bay_spare_m, door_high_bay_corridor_spare_m, door_corridor_hall_entry_spare_m, door_hall_entry_data_hall_spare_m, door_data_hall_outside_x0_spare_m, door_high_bay_electrical_spare_m, door_electrical_outside_y0_spare_m, door_corridor_mechanical_spare_m, door_corridor_ups_battery_spare_m, door_corridor_telecom_spare_m, door_corridor_storage_spare_m, door_corridor_janitor_spare_m, door_corridor_restrooms_spare_m, door_corridor_kitchen_spare_m, door_corridor_office_1_spare_m, door_corridor_office_2_spare_m, door_corridor_control_spare_m, door_corridor_lobby_spare_m, door_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
-| `doors_side_ok` | `min(door_outside_x1_high_bay_side_m, door_high_bay_corridor_side_m, door_corridor_hall_entry_side_m, door_hall_entry_data_hall_side_m, door_data_hall_outside_x0_side_m, door_high_bay_electrical_side_m, door_electrical_outside_y0_side_m, door_corridor_mechanical_side_m, door_corridor_ups_battery_side_m, door_corridor_telecom_side_m, door_corridor_storage_side_m, door_corridor_janitor_side_m, door_corridor_restrooms_side_m, door_corridor_kitchen_side_m, door_corridor_office_1_side_m, door_corridor_office_2_side_m, door_corridor_control_side_m, door_corridor_lobby_side_m, door_lobby_outside_x1_side_m) >= door_side_margin_m - layout_tolerance_m` | PASS |  |
-| `doors_swing_ok` | `min(door_high_bay_corridor_swing_spare_m, door_corridor_hall_entry_swing_spare_m, door_hall_entry_data_hall_swing_spare_m, door_high_bay_electrical_swing_spare_m, door_corridor_mechanical_swing_spare_m, door_corridor_ups_battery_swing_spare_m, door_corridor_telecom_swing_spare_m, door_corridor_storage_swing_spare_m, door_corridor_janitor_swing_spare_m, door_corridor_restrooms_swing_spare_m, door_corridor_kitchen_swing_spare_m, door_corridor_office_1_swing_spare_m, door_corridor_office_2_swing_spare_m, door_corridor_control_swing_spare_m, door_corridor_lobby_swing_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `doors_join_ok` | `max(door_outside_x1_high_bay_gap_m, door_high_bay_corridor_gap_m, door_corridor_hall_entry_gap_m, door_hall_entry_data_hall_gap_m, door_data_hall_outside_x0_gap_m, door_mechanical_electrical_gap_m, door_electrical_outside_y0_gap_m, door_high_bay_mechanical_gap_m, door_corridor_ups_battery_gap_m, door_corridor_telecom_gap_m, door_corridor_storage_gap_m, door_corridor_janitor_gap_m, door_corridor_restrooms_gap_m, door_corridor_kitchen_gap_m, door_corridor_office_1_gap_m, door_corridor_office_2_gap_m, door_corridor_control_gap_m, door_corridor_lobby_gap_m, door_lobby_outside_x1_gap_m) <= layout_tolerance_m` | PASS |  |
+| `doors_fit_ok` | `min(door_outside_x1_high_bay_spare_m, door_high_bay_corridor_spare_m, door_corridor_hall_entry_spare_m, door_hall_entry_data_hall_spare_m, door_data_hall_outside_x0_spare_m, door_mechanical_electrical_spare_m, door_electrical_outside_y0_spare_m, door_high_bay_mechanical_spare_m, door_corridor_ups_battery_spare_m, door_corridor_telecom_spare_m, door_corridor_storage_spare_m, door_corridor_janitor_spare_m, door_corridor_restrooms_spare_m, door_corridor_kitchen_spare_m, door_corridor_office_1_spare_m, door_corridor_office_2_spare_m, door_corridor_control_spare_m, door_corridor_lobby_spare_m, door_lobby_outside_x1_spare_m) >= -layout_tolerance_m` | PASS |  |
+| `doors_side_ok` | `min(door_outside_x1_high_bay_side_m, door_high_bay_corridor_side_m, door_corridor_hall_entry_side_m, door_hall_entry_data_hall_side_m, door_data_hall_outside_x0_side_m, door_mechanical_electrical_side_m, door_electrical_outside_y0_side_m, door_high_bay_mechanical_side_m, door_corridor_ups_battery_side_m, door_corridor_telecom_side_m, door_corridor_storage_side_m, door_corridor_janitor_side_m, door_corridor_restrooms_side_m, door_corridor_kitchen_side_m, door_corridor_office_1_side_m, door_corridor_office_2_side_m, door_corridor_control_side_m, door_corridor_lobby_side_m, door_lobby_outside_x1_side_m) >= door_side_margin_m - layout_tolerance_m` | PASS |  |
+| `doors_swing_ok` | `min(door_high_bay_corridor_swing_spare_m, door_corridor_hall_entry_swing_spare_m, door_hall_entry_data_hall_swing_spare_m, door_mechanical_electrical_swing_spare_m, door_high_bay_mechanical_swing_spare_m, door_corridor_ups_battery_swing_spare_m, door_corridor_telecom_swing_spare_m, door_corridor_storage_swing_spare_m, door_corridor_janitor_swing_spare_m, door_corridor_restrooms_swing_spare_m, door_corridor_kitchen_swing_spare_m, door_corridor_office_1_swing_spare_m, door_corridor_office_2_swing_spare_m, door_corridor_control_swing_spare_m, door_corridor_lobby_swing_spare_m) >= -layout_tolerance_m` | PASS |  |
 | `rooms_way_out_ok` | `rooms_without_way_out < 1` | PASS |  |
 | `data_hall_exits_ok` | `data_hall_exits >= data_hall_exits_min` | PASS |  |
 | `data_hall_exits_apart_ok` | `data_hall_exits_apart_m >= data_hall_exits_apart_fraction * sqrt(data_hall_length_m ** 2 + data_hall_width_m ** 2)` | PASS |  |
@@ -628,14 +627,14 @@ Pieces to order and bend, by mark. Straight bars are ordered in stock lengths an
 
 | Mark | Size | Shape | Length | Count | Total length | Weight | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1 | #4 | straight | 20'-0" | 1502 | 30040'-0" | 20,066.72 lb | slab mat, stock lengths; the staggered bars' first pieces are cut short on site |
-| F1 | #5 | straight | 20'-0" | 52 | 1040'-0" | 1,084.72 lb | footing bottom runs, stock lengths cut to fit |
-| F2 | #5 | straight | 20'-0" | 26 | 520'-0" | 542.36 lb | footing top runs, stock lengths cut to fit |
+| S1 | #4 | straight | 20'-0" | 1847 | 36940'-0" | 24,675.92 lb | slab mat, stock lengths; the staggered bars' first pieces are cut short on site |
+| F1 | #5 | straight | 20'-0" | 56 | 1120'-0" | 1,168.16 lb | footing bottom runs, stock lengths cut to fit |
+| F2 | #5 | straight | 20'-0" | 28 | 560'-0" | 584.08 lb | footing top runs, stock lengths cut to fit |
 | C1 | #5 | corner bar: L, or U for the U clamp | 5'-2 1/2" | 4 | 20'-10" | 21.729 lb | bottom layer, per corner_detail |
 | C2 | #5 | corner bar: L, or U for the U clamp | 5'-2 1/2" | 4 | 20'-10" | 21.729 lb | top layer, per corner_detail |
 | E1 | #5 | turned end | 2'-7 1/4" | 8 | 20'-10" | 21.729 lb | the extra leg bent on a bottom run's end piece at a corner; the piece itself is in F1 |
 | T1 | #3 | closed stirrup, two 135° hooks | 7'-9 5/8" | 32 | 249'-9 3/8" | 93.918 lb | corner ties |
-| **Total** | | | | 1628 | | **21,852.905 lb** | |
+| **Total** | | | | 1979 | | **26,587.265 lb** | |
 
 ## Rooms
 
@@ -643,43 +642,42 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 
 | Room | x | y | Length (x) | Width (y) | Height | Area | Floor load | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
-| Electrical (`electrical`) | 50'-1/2" = `data_hall_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 13'-9 3/8" = `clear_height_m` | 560 ft² | 200 psf | placeholder size | TBD: architect |
-| Hall entry (`hall_entry`) | 50'-1/2" = `electrical_x_m` | 28'-10" = `electrical_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
-| UPS / battery (`ups_battery`) | 50'-1/2" = `electrical_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 44'-0" | 13'-9 3/8" = `clear_height_m` | 880 ft² | 240 psf | placeholder size | TBD: architect |
-| Telecom (`telecom`) | 50'-1/2" = `electrical_x_m` | 85'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 13'-9 3/8" = `clear_height_m` | 600 ft² |  | placeholder size | TBD: architect |
-| High bay (`high_bay`) | 70'-6 1/2" = `corridor_x_m` | 4" = `exterior_wall_m` | 32'-6" = `mechanical_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | 910 ft² | 250 psf | placeholder; runs from the corridor to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
-| Corridor (`corridor`) | 70'-6 1/2" = `max(electrical_x_end_m + partition_wall_m, ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 87'-7 3/4" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 13'-9 3/8" = `clear_height_m` | 1,051.701 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
-| Mechanical (`mechanical`) | 83'-1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 20'-0" | 13'-9 3/8" = `clear_height_m` | 400 ft² |  | placeholder size; includes the fire riser | TBD: architect |
-| Storage (`storage`) | 83'-1/2" = `mechanical_x_m` | 49'-6" = `mechanical_y_end_m + wall_mechanical_storage_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
-| Janitor (`janitor`) | 83'-1/2" = `mechanical_x_m` | 58'-0" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 13'-9 3/8" = `clear_height_m` | 80 ft² |  | placeholder size | TBD: architect |
-| Restrooms (`restrooms`) | 83'-1/2" = `mechanical_x_m` | 62'-6" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Kitchen (`kitchen`) | 83'-1/2" = `mechanical_x_m` | 71'-0" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 1 (`office_1`) | 83'-1/2" = `mechanical_x_m` | 79'-6" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 2 (`office_2`) | 83'-1/2" = `mechanical_x_m` | 88'-0" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Control room (`control`) | 83'-1/2" = `mechanical_x_m` | 96'-6" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
-| Lobby (`lobby`) | 83'-1/2" = `mechanical_x_m` | 106'-0" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 29'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
+| Electrical (`electrical`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 13'-9 3/8" = `clear_height_m` | 560 ft² | 200 psf | placeholder size | TBD: architect |
+| Mechanical (`mechanical`) | 20'-10" = `electrical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 28'-8 1/2" = `data_hall_x_end_m - mechanical_x_m` | 28'-0" | 13'-9 3/8" = `clear_height_m` | 803.953 ft² |  | placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser | TBD: architect |
+| Hall entry (`hall_entry`) | 50'-1/2" = `data_hall_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
+| UPS / battery (`ups_battery`) | 50'-1/2" = `hall_entry_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 44'-0" | 13'-9 3/8" = `clear_height_m` | 880 ft² | 240 psf | placeholder size | TBD: architect |
+| Telecom (`telecom`) | 50'-1/2" = `hall_entry_x_m` | 85'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 13'-9 3/8" = `clear_height_m` | 600 ft² |  | placeholder size | TBD: architect |
+| High bay (`high_bay`) | 50'-1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 53'-0" = `storage_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | 1,484 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
+| Corridor (`corridor`) | 70'-6 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 116'-3 3/4" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 13'-9 3/8" = `clear_height_m` | 1,395.701 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
+| Storage (`storage`) | 83'-1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
+| Janitor (`janitor`) | 83'-1/2" = `storage_x_m` | 37'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 13'-9 3/8" = `clear_height_m` | 80 ft² |  | placeholder size | TBD: architect |
+| Restrooms (`restrooms`) | 83'-1/2" = `storage_x_m` | 41'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Kitchen (`kitchen`) | 83'-1/2" = `storage_x_m` | 50'-4" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 1 (`office_1`) | 83'-1/2" = `storage_x_m` | 58'-10" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 2 (`office_2`) | 83'-1/2" = `storage_x_m` | 67'-4" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Control room (`control`) | 83'-1/2" = `storage_x_m` | 75'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Lobby (`lobby`) | 83'-1/2" = `storage_x_m` | 85'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
 
-**Slab the rooms need, with their exterior walls:** 103'-4 1/2" x 116'-9 3/4".
+**Slab the rooms need, with their exterior walls:** 103'-4 1/2" x 145'-5 3/4".
 
-**Unassigned floor area** (in no room and no wall): 22.336 ft².
+**Unassigned floor area** (in no room and no wall): 1,582.336 ft².
 
 **Walls:** 4" exterior and 6" partition, except:
 
 | Wall between | Thickness | Assumption | Source |
 | --- | --- | --- | --- |
-| Mechanical and Storage | 8" | placeholder; heavier wall against pump noise | TBD: architect |
+| Mechanical and Data hall | 8" | placeholder; heavier wall against pump noise, vibration and leaks | TBD: architect |
 
 | Location rule | Distance | Limit | Result | Reason | Source |
 | --- | --- | --- | --- | --- | --- |
-| Electrical near Data hall | 6" | at most 1'-0" | PASS | short feeders | TBD: architect with electrical engineer |
+| Electrical near Data hall | 8" | at most 1'-0" | PASS | short feeders | TBD: architect with electrical engineer |
 | Storage near Corridor | 6" | at most 1'-0" | PASS | pallets reach the corridor | TBD: architect |
-| Mechanical away from Data hall | 33'-6" | at least 8'-0" | PASS | pump vibration and leaks | TBD: architect with mechanical engineer |
 | Restrooms away from Data hall | 33'-6" | at least 8'-0" | PASS | leaks | TBD: architect |
 | Kitchen away from Data hall | 33'-6" | at least 8'-0" | PASS | leaks | TBD: architect |
 | Janitor away from Data hall | 33'-6" | at least 8'-0" | PASS | leaks | TBD: architect |
-| Office 1 away from Electrical | 52'-9 1/2" | at least 8'-0" | PASS | noise and arc flash | TBD: architect with electrical engineer |
-| Office 2 away from Electrical | 61'-3/4" | at least 8'-0" | PASS | noise and arc flash | TBD: architect with electrical engineer |
+| Office 1 away from Electrical | 69'-8 7/8" | at least 8'-0" | PASS | noise and arc flash | TBD: architect with electrical engineer |
+| Office 2 away from Electrical | 73'-10 1/4" | at least 8'-0" | PASS | noise and arc flash | TBD: architect with electrical engineer |
 
 ## Doors, exits and routes
 
@@ -690,11 +688,11 @@ Clear openings. A swing door wider than 4'-0" is a double door. A door works bot
 | outside (x1 side) to High bay | 12'-0" | 14'-0" | roll-up |  |  | 28'-0" | 8'-0" | no | placeholder; roll-up truck door, not counted as a way out | TBD: architect |
 | High bay to Corridor | 7'-6" | 9'-0" | double | High bay | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
 | Corridor to Hall entry | 7'-6" | 9'-0" | double | Hall entry | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
-| Hall entry to Data hall | 7'-6" | 9'-0" | double | Data hall | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
+| Hall entry to Data hall | 7'-6" | 9'-0" | double | Data hall | RHA | 11'-10" | 2'-2" | yes | placeholder | TBD: architect |
 | Data hall to outside (x0 side) | 3'-0" | 7'-0" | single, one way | outside (x0 side) | LHR | 116'-1 3/4" | 108'-2 5/8" | yes | placeholder; out only, for security, at the far end from the hall entry | TBD: architect |
-| High bay to Electrical | 7'-6" | 9'-0" | double | Electrical | RHA | 28'-0" | 10'-3" | yes | placeholder | TBD: architect |
+| Mechanical to Electrical | 7'-6" | 9'-0" | double | Electrical | RHA | 28'-0" | 10'-3" | yes | placeholder | TBD: architect |
 | Electrical to outside (y0 side) | 3'-0" | 7'-0" | single | outside (y0 side) | LHR | 20'-0" | 8'-6" | yes | placeholder | TBD: architect |
-| Corridor to Mechanical | 7'-6" | 9'-0" | double | Mechanical | RHA | 20'-0" | 6'-3" | yes | placeholder | TBD: architect |
+| High bay to Mechanical | 7'-6" | 9'-0" | double | Mechanical | RHA | 28'-0" | 10'-3" | yes | placeholder | TBD: architect |
 | Corridor to UPS / battery | 7'-6" | 9'-0" | double | UPS / battery | RHA | 44'-0" | 18'-3" | yes | placeholder | TBD: architect |
 | Corridor to Telecom | 3'-0" | 7'-0" | single | Telecom | LH | 30'-0" | 13'-6" | yes | placeholder | TBD: architect |
 | Corridor to Storage | 3'-0" | 7'-0" | single | Storage | RH | 8'-0" | 2'-6" | yes | placeholder | TBD: architect |
@@ -711,15 +709,15 @@ Clear openings. A swing door wider than 4'-0" is a double door. A door works bot
 
 | Room | Doors that count | Needed | Result | Farthest apart | Needed (of the diagonal) | Result | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 90'-1 3/8" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
-| Electrical | 2: High bay to Electrical; Electrical to outside (y0 side) | 2 | PASS |  |  |  | placeholder | TBD: electrical engineer, per NEC 110.26 |
+| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 115'-3/4" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
+| Electrical | 2: Mechanical to Electrical; Electrical to outside (y0 side) | 2 | PASS |  |  |  | placeholder | TBD: electrical engineer, per NEC 110.26 |
 
 **Delivery routes.** The load must pass every door and room height. Where it turns, the room must be wide enough to spin it, which is safe but stricter than a careful crew needs.
 
 | Route | Load (width x length x height) | Through | Fits | Turns | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- |
 | Racks | 2'-11 5/8" x 4'-11 1/4" x 8'-2 5/8" | outside (x1 side), High bay, Corridor, Hall entry, Data hall | PASS | PASS | one crated rack at a time | TBD: architect with rack vendor |
-| Electrical gear | 4'-0" x 10'-0" x 8'-0" | outside (x1 side), High bay, Electrical | PASS | PASS | placeholder | TBD: electrical engineer |
+| Electrical gear | 4'-0" x 10'-0" x 8'-0" | outside (x1 side), High bay, Mechanical, Electrical | PASS | PASS | placeholder | TBD: electrical engineer |
 | UPS gear | 4'-0" x 10'-0" x 8'-0" | outside (x1 side), High bay, Corridor, UPS / battery | PASS | PASS | placeholder | TBD: electrical engineer |
 
 ## Windows
