@@ -20,6 +20,7 @@ from pathlib import Path
 import yaml
 
 from coordination import DESIGNS_DIR, Joined, load_designs
+from doorways import fronts
 from project import PROJECT, load_project, load_schedules
 from units import load_settings, show
 from site_plan import SitePlan
@@ -67,13 +68,19 @@ def _racks(g, boxes):
                      for y, row in rows.items()]}
 
 
+def _flat(r):
+    """A Rect as an input file writes it."""
+    return {"x": r.x, "y": r.y, "length": r.dx, "width": r.dy}
+
+
 def _site(g, project):
     """The site layout: yards and areas to keep clear where they are, and the routes that can be used."""
-    plan, flat = SitePlan(g, project), lambda r: {"x": r.x, "y": r.y, "length": r.dx, "width": r.dy}
-    return {"yards": {y.name: {"side": y.side, **flat(plan.yards[y.name]), "clear_around": y.clear_around} for y in plan.site.yards},
-            "keep_clear": {k.name: flat(plan.clear[k.name]) for k in plan.site.keep_clear},
+    plan = SitePlan(g, project)
+    comes_up = lambda r: dict(zip("xy", plan.lands(r.name)))
+    return {"yards": {y.name: {"side": y.side, **_flat(plan.yards[y.name]), "clear_around": y.clear_around} for y in plan.site.yards},
+            "keep_clear": {k.name: _flat(plan.clear[k.name]) for k in plan.site.keep_clear},
             "routes": {r.name: {"from": r.start, "to": r.end, "enters": r.enters, "side_by_side": r.side_by_side,
-                                "working_space": r.working_space} for r in plan.site.routes}}
+                                "working_space": r.working_space, "comes_up": comes_up(r)} for r in plan.site.routes}}
 
 
 def _from_the_building(g, project):
@@ -82,8 +89,9 @@ def _from_the_building(g, project):
     boxes = layout_boxes(values)
     sent = {"rack_layout": _racks(g, boxes["racks"]), "cooling_loads": {"liquid": g.get("liquid_load_kw"), "air": g.get("air_load_kw")},
             "rooms": {name: {"label": r.label, **_box(b)} for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
-            "doors": {"openings": [_box(b) for b in boxes["doors"]], "open_sides": [_box(b) for b in boxes["open_sides"]],
-                      "swings": [list(s) for s in values["door_swings"]]},
+            "doors": {key: {"between": list(g.access.doors[key].between), "kind": g.access.doors[key].kind, "opens_into": g.access.into[key],
+                            "keep_clear": {room: _flat(r) for room, r in clear.items()}}
+                      for key, clear in fronts(g, project.value("door_clear")).items()},
             "windows": [_box(b) for b in boxes["windows"]], "building_outline": _box(boxes["shell"][0]),
             "footings": [_box(b) | {"bottom": b[2]} for b in boxes["footings"]]}
     return sent | ({"site_layout": _site(g, project)} if g.site else {})
@@ -275,7 +283,7 @@ def _about(entry, model):
     """The columns items and runs share."""
     design = next(d for d in model.designs if d.discipline == model.owner[entry.id])
     return {"id": entry.id, "type": entry.type, "discipline": design.discipline, "status": design.status,
-            "source": entry.source or design.source, "assumption": entry.assumption}
+            "source": entry.source or design.source, "assumption": entry.assumption, "spare": "yes" if getattr(entry, "spare", False) else ""}
 
 
 def _item_row(item, model):

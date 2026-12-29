@@ -129,6 +129,7 @@ equipment:                      # each kind of item or run in the disciplines' d
   transformer: {label: Transformers, color: "#9A8F7A", symbol: transformer}
   switchgear: {label: Switchgear, color: "#A7A2B8"}
   ups: {label: UPS, color: "#A7A2B8"}
+  battery: {label: Batteries, color: "#7D8F69"}
   panel: {label: Panels, color: "#A7A2B8"}
   duct bank: {label: Duct banks, color: "#B8862F"}
   conduit: {label: Conduits, color: "#B8862F"}

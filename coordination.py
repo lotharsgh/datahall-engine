@@ -22,6 +22,7 @@ import yaml
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 import solids
+from doorways import fronts, way_through
 from project import first_problem, load_project, load_schedules, load_template
 from rooms import SIDES
 from site_plan import Rect, SitePlan
@@ -31,6 +32,7 @@ from view import footing_boxes
 DESIGNS_DIR = Path(__file__).parent / "designs"
 BIGGEST = 512_000                                    # bytes in a design file
 MOST = 2000                                          # items and runs in all: a public page shouldn't stall on one file
+LEEWAY = 0.01                                        # kW: less than this short or over is rounding in someone's file
 TOUCH = 1e-3                                         # m: closer than this counts as touching, not as a clash
 
 
@@ -112,6 +114,7 @@ class Item(Entry):
     clearance: Length = Field(default=0.0, ge=0)     # working space on every side
     gives: Supply = Supply()
     needs: Supply = Supply()
+    spare: bool = False                              # stands by: there in case another one fails, and not part of the load
 
     def corner(self, ground=0.0):
         """Its low corner (x, y, z) in m."""
@@ -199,6 +202,21 @@ class Run(Entry):
                 for i, (p, q) in enumerate(legs)]
 
 
+class Feed(Strict):
+    """What feeds what, as on a one-line diagram, whether or not its path is drawn yet."""
+    start: Name = Field(alias="from")                # an item or a run
+    end: Name = Field(alias="to")                    # an item or a room
+    power: amount("power") | None = Field(default=None, ge=0)
+    cooling: amount("cooling") | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def _something(self):
+        """It carries one thing or the other."""
+        if (self.power is None) == (self.cooling is None):
+            raise ValueError("give power or cooling")
+        return self
+
+
 class Design(Strict):
     """One discipline's file."""
     discipline: Name
@@ -209,6 +227,7 @@ class Design(Strict):
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
     items: list[Item] = []
     runs: list[Run] = []
+    feeds: Annotated[list[Feed], Field(max_length=2 * MOST)] = []
     schedules: dict[str, list[dict]] = {}            # {schedule: its rows}, for the schedules whose rows it sends
 
     def as_sent(self):
@@ -319,7 +338,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "outside its yard", "no such end", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "not supplied", "overloaded"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -360,6 +379,7 @@ class Joined:
             raise ValueError(f"the designs hold {len(self.entries)} items and runs; the most is {MOST}")
         self.items = [e for e in self.entries.values() if isinstance(e, Item)]
         self.runs = [e for e in self.entries.values() if isinstance(e, Run)]
+        self.feeds = [f for d in self.designs for f in d.feeds]
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
         self.plan = SitePlan(g, self.project) if g is not None and g.site else None
         self.points = {r.id: self._points(r) for r in self.runs}
@@ -380,13 +400,12 @@ class Joined:
             raise ValueError(f"{run.id}: there is no route '{run.route[:40]}' in the site layout ({', '.join(routes) or 'it has none'})")
         if run.type not in routes[run.route].side_by_side:
             raise ValueError(f"{run.id}: the {run.route} route has no place for a {run.type} ({', '.join(routes[run.route].side_by_side)})")
-        shared = {}
+        shared = {}                                  # {kind: the runs of it on this route}, side by side in the order they were sent
         for r in self.runs:
             if r.route == run.route:
-                if r.type in shared:
-                    raise ValueError(f"{r.id}: the {run.route} route has one place for a {r.type}, and another run is in it")
-                shared[r.type] = r.wide
-        return self.plan.path(run.route, run.type, run.wide, run.high, shared)
+                shared.setdefault(r.type, []).append(r)
+        which = next(n for n, r in enumerate(shared[run.type]) if r is run)
+        return self.plan.path(run.route, run.type, run.high, {k: [r.wide for r in runs] for k, runs in shared.items()}, which)
 
     def shown(self, metres):
         """A length as the settings show it, or in metres without a building."""
@@ -405,7 +424,7 @@ class Joined:
 
     def findings(self):
         """Everything wrong, clashes first: [Finding, ...]."""
-        return [*self._space(), *self._cover(), *self._rooms(), *self._site(), *self._ends(), *self._supply()]
+        return [*self._space(), *self._cover(), *self._rooms(), *self._doors(), *self._site(), *self._ends(), *self._supply()]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -429,6 +448,8 @@ class Joined:
                 far = max((self.buried_rule(r.type, "apart") or 0.0, r.type) for r in (p, q))
                 return far[0], f"a buried {far[1]} needs"
             return 0.0, ""
+        if isinstance(p, Item) and isinstance(q, Item) and p.room != q.room and {p.room, q.room} <= set(self.rooms):
+            return 0.0, ""                           # there is a wall between them
         clear = max((e.clearance, e.id) for e in (p, q) if isinstance(e, Item))
         if self.buried(a) != self.buried(b):
             return 0.0, ""                           # working space is above ground: a pipe may pass below it
@@ -491,6 +512,36 @@ class Joined:
                                                                                     f"outside {self.label(item.room)}", item.corner(self.ground)))
         return found
 
+    def _doors(self):
+        """Things standing in front of a door, and rooms a delivery can no longer get through."""
+        if self.g is None or not self.g.access:
+            return []
+        found, standing = [], {}                     # {room: [(id, Rect), ...]}
+        for i in self.items:
+            if i.room in self.rooms:
+                standing.setdefault(i.room, []).append((i.id, Rect(i.position.x, i.position.y, i.size.length, i.size.width)))
+        ends = {r.name: r.end for r in self.plan.site.routes} if self.plan else {}
+        for r in self.runs:
+            if r.route:
+                (x, y, _), wide = self.points[r.id][-1], r.wide
+                standing.setdefault(ends[r.route], []).append((r.id, Rect(x - wide / 2, y - wide / 2, wide, wide)))
+        clear = fronts(self.g, self.project.value("door_clear"))
+        for key, sides in clear.items():
+            for room, front in sides.items():
+                for entry, rect in standing.get(room, []):
+                    if rect.overlap(front) > TOUCH:
+                        found.append(self.finding("blocks a door", (entry, room), f"{self.label(entry)} stands in front of the door "
+                                                  f"{self.g.access.door_label(key)}", (rect.x, rect.y, 0.0)))
+        for load in self.g.access.routes.values():
+            doors = self.g.access.steps(load.name)
+            for room, a, b in zip(load.through[1:], doors, doors[1:]):
+                if room in standing and room in clear.get(a, {}) and room in clear.get(b, {}):
+                    wide, box = self.g.get(f"route_{load.name}_width_m"), [self.g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width")]
+                    if not way_through(Rect(*box), clear[a][room], clear[b][room], wide, [rect for _, rect in standing[room]]):
+                        found.append(self.finding("no way through", (room,), f"{load.label} ({self.shown(wide)} wide) can't get through "
+                                                  f"{self.label(room)} past what stands in it", (box[0], box[1], 0.0)))
+        return found
+
     def _truck_cover(self, run):
         """The cover a buried run needs because trucks may drive over it, in m; None without a site layout."""
         if self.plan is None:
@@ -503,6 +554,14 @@ class Joined:
         if self.plan is None:
             return []
         found, yards = [], {y.name: y for y in self.plan.site.yards}
+        ends = {r.name: r.end for r in self.plan.site.routes}
+        for r in self.runs:
+            if r.route:
+                room, (x, y, z), half = self.plan.room(ends[r.route]), self.points[r.id][-1], r.wide / 2
+                out = max(room.x - x, x - room.x - room.dx, room.y - y, y - room.y - room.dy) + half
+                if out > TOUCH:
+                    found.append(self.finding("outside its room", (r.id, ends[r.route]), f"{self.label(r.id)} comes up {self.shown(out)} "
+                                                                                         f"outside {self.label(ends[r.route])}", (x, y, z)))
         for item in self.items:
             foot = Rect(item.position.x, item.position.y, item.size.length, item.size.width)
             where = item.corner(self.ground)
@@ -526,7 +585,14 @@ class Joined:
         known = {*self.entries, *self.rooms, *SIDES, *(self.plan.yards if self.plan else ())}
         return [self.finding("no such end", (r.id,), f"{self.label(r.id)} {way} '{end}', which no design has")
                 for r in self.runs for way, end in (("starts at", r.start), ("ends at", r.end))
-                if end not in known and (self.g is not None or end in self.owner)]
+                if end not in known and (self.g is not None or end in self.owner)] + [
+            self.finding("no such end", (f.start,), f"{f.start} feeds {f.end}, and no design has '{end}'")
+            for f in self.feeds for end in (f.start, f.end) if end not in known and self.g is not None]
+
+    def _carried(self, kind, start=None, end=None):
+        """The kW of power or cooling in every run and feed from one thing, or to one: [kW, ...]."""
+        found = [(r.start, r.end, r.carries.amounts().get(kind)) for r in self.runs] + [(f.start, f.end, getattr(f, kind)) for f in self.feeds]
+        return [kw for a, b, kw in found if kw and (a == start if start else b == end)]
 
     def waiting_for(self, kind):
         """The discipline that brings power or cooling, while it hasn't sent a design; None once it has."""
@@ -549,15 +615,15 @@ class Joined:
             for kind, need in item.needs.amounts().items():
                 if self.waiting_for(kind):
                     continue
-                got = sum(r.carries.amounts().get(kind, 0.0) for r in self.runs if r.end == item.id)
-                if got < need - 1e-6:
+                got = sum(self._carried(kind, end=item.id))
+                if got < need - LEEWAY:
                     found.append(self.finding("not supplied", (item.id,), f"{self.label(item.id)} needs {need:,.0f} kW of {kind} and "
                                               + (f"gets {got:,.0f} kW" if got else "nothing brings it any")))
             for kind, most in item.gives.amounts().items():
-                asked = sum(r.carries.amounts().get(kind, 0.0) for r in self.runs if r.start == item.id)
-                if asked > most + 1e-6:
+                asked = sum(self._carried(kind, start=item.id))
+                if asked > most + LEEWAY:
                     found.append(self.finding("overloaded", (item.id,), f"{self.label(item.id)} gives {most:,.0f} kW of {kind} and "
-                                                                        f"its runs carry {asked:,.0f} kW away"))
+                                                                        f"{asked:,.0f} kW is drawn from it"))
         return found
 
 

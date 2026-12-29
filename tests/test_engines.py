@@ -4,13 +4,16 @@ import sys
 from copy import deepcopy
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import yaml
 
 import engines
+import solids
 from coordination import BIGGEST, Joined, parse_design, read_design
-from engines import design_text, mechanical, run
+from engines import design_text, electrical, mechanical, run
+from engines.common import rows_that_fit, sizing
 from graph_engine import evaluate
 from project import Project, load_template
 from rules import RuleFile
@@ -35,11 +38,12 @@ def this(**more):
 
 
 def big_site(change=lambda site: None):
-    """A site layout with a yard big enough for the equipment, as plain data."""
+    """A site layout with yards big enough for the equipment, as plain data."""
     data = deepcopy(SITE)
+    data["yards"][0] |= {"length": "130 ft", "width": "110 ft"}
     data["yards"][1] |= {"length": "130 ft", "width": "100 ft"}
     data["routes"][1]["side_by_side"] += ["warm water supply", "warm water return"]
-    data["routes"][1]["to"] = "high_bay"             # the frozen mechanical room is too small for five pumps
+    data["routes"][1] |= {"to": "high_bay", "enters": "outside_y0"}      # the frozen mechanical room is too small for five pumps
     data["routes"][1]["assumed_width"] = "12 in"
     data["routes"][1]["working_space"] = "18 in"
     change(data)
@@ -57,6 +61,12 @@ def building(tmp_path, change=lambda site: None, **inputs):
     return g
 
 
+def alone(project, g, sent=()):
+    """The mechanical stand-in's design with no electrical stand-in to read from, and any that were sent."""
+    with patch.object(engines, "ENGINES", {"mechanical": mechanical.design}):
+        return run(project, g, sent)
+
+
 def kinds(design):
     """{kind: how many} of a design's items."""
     out = {}
@@ -67,19 +77,19 @@ def kinds(design):
 
 @pytest.mark.parametrize("ex", [pytest.param(e, id=f"{n}-{e.node}") for n, e in enumerate(RULES.examples, 1)])
 def test_worked_example(ex):
-    node = mechanical.sizing(READ).nodes[ex.node]
+    node = sizing(mechanical.RULES, "mechanical", READ).nodes[ex.node]
     assert set(ex.given) == set(node.deps)
     assert evaluate(node.formula, ex.given) == pytest.approx(ex.expect, rel=ex.rel), ex.note
 
 
 def test_the_rules_are_whole():
     assert {c.name for c in RULES.calculations} == {e.node for e in RULES.examples}
-    assert check_formula_units(mechanical.sizing(READ)) == []
+    assert check_formula_units(sizing(mechanical.RULES, "mechanical", READ)) == []
 
 
 def test_two_loops_with_a_spare_of_each(tmp_path):
     g = building(tmp_path)
-    m, = run(this(), g)
+    m, = alone(this(), g)
     assert kinds(m) == {"dry cooler": 5, "chiller": 5, "pump": 5} and "not for design" in m.source
     assert [r.id for r in m.runs] == ["CHWS-1", "CHWR-1", "WWS-1", "WWR-1"] and all(r.route == "water" for r in m.runs)
     by = {r.id: r for r in m.runs}
@@ -96,7 +106,7 @@ def test_everything_stands_in_the_yard_the_architect_gave_whichever_side_it_is(t
             d["routes"][0]["enters"] = "outside_x1" if side[8] == "y" else side if side == "outside_x1" else "outside_y0"
             d["routes"][0]["to"] = "mechanical" if d["routes"][0]["enters"] == "outside_x1" else "high_bay"
         g = building(tmp_path, move)
-        m, = run(this(), g)
+        m, = alone(this(), g)
         found = [f for f in Joined([m], g, this()).findings() if f.check == "outside its yard"]
         assert found == [], (side, found)
         out = 0 if side[8] == "x" else 1
@@ -108,39 +118,52 @@ def test_everything_stands_in_the_yard_the_architect_gave_whichever_side_it_is(t
 def test_more_load_outgrows_the_yard_and_the_room(tmp_path):
     g = building(tmp_path, it_load_kw=20000)
     project = this(it_load="20 MW")
-    m, = run(project, g)
+    m, = alone(project, g)
     assert kinds(m)["dry cooler"] == 8
     checks = {f.check for f in Joined([m], g, project).findings()}
     assert "outside its yard" in checks and "outside its room" in checks
 
 
 def test_nothing_to_cool_needs_no_equipment(tmp_path):
-    m, = run(this(), building(tmp_path, liquid_cooled_share=0.0))
+    m, = alone(this(), building(tmp_path, liquid_cooled_share=0.0))
     assert "dry cooler" not in kinds(m) and [r.id for r in m.runs] == ["CHWS-1", "CHWR-1"]
+
+
+def test_a_kind_too_long_for_one_row_takes_two_when_the_yard_is_deep_enough(tmp_path):
+    g = building(tmp_path, liquid_cooled_share=0.0)                                                          # all by air: no dry coolers
+    m = alone(this(), g)[0]
+    chillers = [i for i in m.items if i.type == "chiller"]
+    assert len(chillers) == 12 and len({round(i.position.y, 3) for i in chillers}) == 2 and [i.id for i in chillers][-1] == "CH-12"
+    assert "outside its yard" not in {f.check for f in Joined([m], g, this()).findings()}
+    yard, side = {"x": 0, "y": 0, "length": 30, "width": 40, "clear_around": 2}, ("x", 0)
+    unit = lambda width: (8, width, 3)
+    assert rows_that_fit(yard, side, [(3, unit(4)), (0, unit(4))], 2) == [[3], []]
+    assert rows_that_fit(yard, side, [(9, unit(4)), (2, unit(4))], 1) == [[5, 4], [2]]                       # 3 rows of 8 m and 2 gaps: exactly 26 m deep
+    assert rows_that_fit(yard, side, [(9, unit(4)), (9, unit(4))], 1) == [[9], [9]]                          # four rows would be too deep
 
 
 def test_it_uses_electricals_own_heat_once_it_has_come(tmp_path):
     g = building(tmp_path)
-    assert run(this(), g)[0].made_from.endswith("-assumed")
+    assert alone(this(), g)[0].made_from.endswith("-assumed")
     ups = {"id": "UPS-1", "type": "ups", "room": "ups_battery", "position": {"x": g.get("ups_battery_x_m") + 1, "y": g.get("ups_battery_y_m") + 1},
            "size": {"length": 1, "width": 1, "height": 2}, "needs": {"cooling": "1.4 MW"}}
     electrical = read_design({"discipline": "electrical", "source": "test", "items": [ups]}, "e.yaml")
-    sent, m = run(this(), g, [electrical])
+    sent, m = alone(this(), g, [electrical])
     assert sent is electrical and kinds(m)["chiller"] == 6 and "assumed" not in m.made_from     # 4,400 kW now, not 3,500
 
 
 def test_a_design_that_was_sent_takes_the_stand_ins_place(tmp_path):
     own = read_design({"discipline": "mechanical", "source": "the engineer"}, "m.yaml")
-    assert run(this(), building(tmp_path), [own]) == [own]
+    assert alone(this(), building(tmp_path), [own]) == [own]
 
 
 def test_a_stand_in_waits_until_it_can_start():
-    assert run(this(), sample_graph()) == []                                                                 # no site layout yet
+    assert alone(this(), sample_graph()) == []                                                                 # no site layout yet
 
 
 def test_no_route_or_no_pipe_says_so(tmp_path):
     with pytest.raises(ValueError, match="no route for chilled water supply"):
-        run(this(), building(tmp_path, lambda d: d["routes"].pop()))
+        alone(this(), building(tmp_path, lambda d: d["routes"].pop()))
     with pytest.raises(ValueError, match="needs more than one main"):
         mechanical.pipe_for(5)
 
@@ -164,7 +187,7 @@ def test_the_file_it_writes_reads_back_the_same(tmp_path):
 
 def test_power_is_waited_for_not_called_missing(tmp_path):
     g = building(tmp_path)
-    m, = run(this(), g)
+    m, = alone(this(), g)
     model = Joined([m], g, this())
     who, kind, n, kw = model.waiting()[0]
     assert (who, kind, n) == ("electrical", "power", 15) and kw == pytest.approx(5 * 40 + 5 * 250 + 5 * 31.545, abs=0.1)
@@ -180,7 +203,7 @@ def test_an_engine_works_from_its_inputs_file_alone(tmp_path):
     data = yaml.safe_load(text)
     assert data["version"] == work.code("mechanical") and data["inputs"]["electrical_equipment"] == {"assumed": {"cooling": 500}}
     from_file, = [read_design(mechanical.design(data), "m")]
-    assert [i.id for i in from_file.items] == [i.id for i in run(this(), g)[0].items]
+    assert [i.id for i in from_file.items] == [i.id for i in alone(this(), g)[0].items]
     stands = {s.discipline: s for s in Workflow(this(), [from_file], g).standings()}
     assert stands["mechanical"].state == "up to date" and stands["mechanical"].assumes == ["electrical_equipment"]
 
@@ -220,10 +243,10 @@ def test_runs_with_far_too_many_points_are_refused(monkeypatch):
 
 def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
     g = building(tmp_path)
-    s = scene(g, Joined(run(this(), g), g, this()))
+    s = scene(g, Joined(alone(this(), g), g, this()))
     layers = {l["name"]: l for l in s["layers"]}
     assert s["groups"][-1] == "Mechanical" and layers["pump"]["group"] == "Mechanical"
-    assert [len(layers[n]["boxes"]) for n in ("dry_cooler", "chiller", "pump", "warm_water_supply")] == [5, 5, 5, 3]
+    assert [len(layers[n]["boxes"]) for n in ("dry_cooler", "chiller", "pump", "warm_water_supply")] == [5, 5, 5, 4]
     assert [n["label"] for n in layers["chiller"]["names"]] == [f"CH-{n}" for n in range(1, 6)] and layers["chiller"]["names"][0]["size"] == "1,000 kW"
     assert len(layers["routes"]["boxes"]) == 2                                                               # only the duct bank still waits
     assert not any(l["failed"] for l in s["layers"])
@@ -232,10 +255,10 @@ def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
 
 def test_what_does_not_fit_is_drawn_as_failing(tmp_path):
     g, project = building(tmp_path, it_load_kw=20000), this(it_load="20 MW")
-    layers = {l["name"]: l for l in scene(g, Joined(run(project, g), g, project))["layers"]}
+    layers = {l["name"]: l for l in scene(g, Joined(alone(project, g), g, project))["layers"]}
     good, bad = layers["pump"], layers["pump_failing"]
     assert bad["color"] == load_drawing().fail.color and bad["label"] == "Pumps (fails check)" and not good["failed"] and not layers["warm_water_supply"]["failed"]
-    assert len(good["boxes"]) + len(bad["boxes"]) == 8 and "CHWP-1" in [n["label"] for n in bad["names"]]        # only the ones that don't fit
+    assert len(good["boxes"]) + len(bad["boxes"]) == 8 and "WWP-5" in [n["label"] for n in bad["names"]]        # only the ones that don't fit
 
 
 def test_every_kind_a_design_can_hold_has_a_style():
@@ -257,7 +280,7 @@ def test_a_symbol_stays_on_top_of_its_unit_clear_of_the_name(kind, box):
 
 def test_a_design_can_be_downloaded_and_sent_back(tmp_path):
     g = building(tmp_path)
-    m, = run(this(), g)
+    m, = alone(this(), g)
     again = read_design(yaml.safe_load(design_text(m.as_sent())), "downloaded.yaml")
     assert [i.id for i in again.items] == [i.id for i in m.items] and again.made_from == m.made_from
     assert Joined([again], g, this()).findings() == []
@@ -276,11 +299,11 @@ def run_page(monkeypatch, tmp_path):
 
 def test_the_studio_runs_the_stand_in_and_says_what_no_longer_fits(run_page):
     words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption])
-    assert "5 dry coolers, 5 chillers, 5 pumps" in words() and "Waiting for electrical: 15 items" in words() and "FAIL" not in words()
+    assert "5 dry coolers, 5 chillers, 5 pumps" in words() and "6 generators" in words() and "11,755 kW running" in words() and "outside its yard" not in words()
     assert len(drawn(run_page, "chiller")) == 5
     run_page.slider(key="it_load_kw").set_value(20000).run()
     assert not run_page.exception
-    assert "8 dry coolers" in words() and "outside its yard" in words() and "more]" in words()
+    assert "8 dry coolers" in words() and "outside its yard" in words() and "more like it" in words()
     assert len(drawn(run_page, "dry_cooler")) + len(drawn(run_page, "dry_cooler_failing")) == 8
 
 
@@ -291,13 +314,126 @@ def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, 
     words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption, *run_page.error, *run_page.warning])
     upload = lambda text: SimpleNamespace(name="ours.yaml", getvalue=text.encode)
     (tmp_path / "again").mkdir()
-    m, = run(this(), building(tmp_path / "again"))
-    old = m.as_sent() | {"source": "Their own engine", "made_from": "v" + "-".join(["000000"] * 5) + "-assumed"}
+    m, = alone(this(), building(tmp_path / "again"))
+    old = m.as_sent() | {"source": "Their own engine", "made_from": "v" + "-".join(["000000"] * 6) + "-assumed"}
     sent["upload:mechanical"] = upload(design_text(old))
     run_page.run()
     assert not run_page.exception
     assert "In use: Their own engine" in words() and "Out of date" in words() and "rack_layout has changed" in words()
-    assert "stand-in engine" not in words() and "All checks pass" not in words()
+    assert "Mechanical stand-in engine" not in words() and "All checks pass" not in words()
     sent["upload:mechanical"] = upload(design_text(old | {"discipline": "electrical", "items": [], "runs": []}))
     run_page.run()
-    assert "this is a design from electrical, not mechanical" in words() and "stand-in engine" in words()        # back to the stand-in
+    assert "this is a design from electrical, not mechanical" in words() and "Mechanical stand-in engine" in words()        # back to the stand-in
+
+
+# ---------------------------------------------------------------- electrical, and the two together
+
+ELECTRICAL = RuleFile.model_validate(read_yaml(electrical.RULES))
+LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "mechanical_kw": (1255, "kW", "t")}
+
+
+@pytest.mark.parametrize("ex", [pytest.param(e, id=f"{n}-{e.node}") for n, e in enumerate(ELECTRICAL.examples, 1)])
+def test_electrical_worked_example(ex):
+    node = sizing(electrical.RULES, "electrical", LOADS).nodes[ex.node]
+    assert set(ex.given) == set(node.deps)
+    assert evaluate(node.formula, ex.given) == pytest.approx(ex.expect, rel=ex.rel), ex.note
+
+
+def test_the_electrical_rules_are_whole():
+    assert {c.name for c in ELECTRICAL.calculations} == {e.node for e in ELECTRICAL.examples}
+    assert check_formula_units(sizing(electrical.RULES, "electrical", LOADS)) == []
+
+
+@pytest.fixture
+def both(tmp_path):
+    """The frozen building with both stand-ins' designs: (its Graph, mechanical, electrical, the Joined model)."""
+    g = building(tmp_path)
+    m, e = run(this(), g)
+    return g, m, e, Joined([m, e], g, this())
+
+
+def test_power_comes_in_blocks_with_a_spare(both):
+    _, _, e, _ = both
+    assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "panel": 6}
+    assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12"}
+    assert e.assumption == "11,755 kW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
+
+
+def test_the_two_engines_settle_on_each_others_results(both):
+    g, m, e, _ = both
+    states = {s.discipline: (s.state, s.assumes) for s in Workflow(this(), [m, e], g).standings()}
+    assert states["mechanical"] == states["electrical"] == ("up to date", [])
+    heat = sum(i.needs.cooling or 0 for i in e.items if not i.spare)
+    assert heat == pytest.approx(400) and next(r for r in m.runs if r.id == "CHWS-1").carries.cooling == pytest.approx(3000 + heat)
+
+
+def test_everything_that_needs_power_or_cooling_gets_it(both):
+    _, m, e, model = both
+    assert "not supplied" not in {f.check for f in model.findings()} and "overloaded" not in {f.check for f in model.findings()} and model.waiting() == []
+    fed = {f.end for f in e.feeds}
+    assert {i.id for i in m.items} <= fed and "data_hall" in fed
+    cut = e.model_copy(update={"feeds": [f for f in e.feeds if f.end != "CH-3"]})
+    assert [f.message for f in Joined([m, cut], model.g, this()).findings() if f.check == "not supplied"] == [
+        "CH-3 (chiller) needs 250 kW of power and nothing brings it any"]
+
+
+def test_a_rounding_in_a_file_is_not_a_shortage(tmp_path):
+    g = building(tmp_path, liquid_cooled_share=0.0)                                                          # 27.7778 kW of heat in each UPS
+    m, e = run(this(), g)
+    assert "not supplied" not in {f.check for f in Joined([m, e], g, this()).findings()}
+
+
+def test_the_panel_schedule_lists_every_cooling_unit_once(both):
+    _, m, e, _ = both
+    rows = e.schedules["panel"]
+    served = [r["serves"] for r in rows if r["serves"] != "lights and controls"]
+    assert sorted(served) == sorted(i.id for i in m.items)
+    chiller = next(r for r in rows if r["serves"] == "CH-1")
+    assert (chiller["breaker"], chiller["voltage"], chiller["load"]) == (450, 480, 250)                      # 334 A x 1.25 = 418
+
+
+def test_the_duct_banks_lie_side_by_side_at_their_least_spacing(both):
+    _, _, e, model = both
+    banks = [model.solids[r.id] for r in e.runs]
+    assert len(banks) == 6
+    for a, b in zip(banks, banks[1:]):
+        assert min(solids.gap(p, q) for p in a for q in b) == pytest.approx(0.3048)
+
+
+def test_a_seventh_block_breaks_what_the_architect_gave(tmp_path):
+    g, project = building(tmp_path, it_load_kw=11000), this(it_load="11 MW")
+    m, e = run(project, g)
+    messages = [f.message for f in Joined([m, e], g, project).findings()]
+    assert kinds(e)["generator"] == 7
+    assert any("GEN-1" in x and "Generator yard" in x for x in messages) and any("BANK-1 (duct bank) comes up" in x for x in messages)
+
+
+def test_electrical_alone_works_from_the_assumed_cooling_power(tmp_path):
+    g = building(tmp_path)
+    with patch.object(engines, "ENGINES", {"electrical": electrical.design}):
+        e, = run(this(), g)
+    assert e.assumption.startswith("13,500 kW running") and {f.end for f in e.feeds} & {"CH-1"} == set()     # 30% assumed: 3,000 kW
+
+
+def test_what_stops_the_electrical_engine_is_said(tmp_path):
+    g = building(tmp_path, lambda d: d["routes"].pop(0))
+    with pytest.raises(ValueError, match="no route for a duct bank"):
+        run(this(), g)
+    data = Workflow(this(), [], building(tmp_path)).inputs("electrical")
+    del data["inputs"]["rooms"]["ups_battery"]
+    with pytest.raises(ValueError, match="no ups_battery room"):
+        electrical.design(data)
+    with pytest.raises(ValueError, match="no breaker"):
+        electrical.breaker_for(9999)
+
+
+@pytest.mark.parametrize("feed, why", [({"from": "A", "to": "B"}, "give power or cooling"), ({"from": "A", "to": "B", "power": 1, "cooling": 1}, "give power or cooling")])
+def test_a_feed_carries_one_thing(feed, why):
+    with pytest.raises(ValueError, match=why):
+        read_design({"discipline": "electrical", "source": "t", "feeds": [feed]}, "e")
+
+
+def test_a_feed_to_nowhere_is_named(both):
+    g, m, _, _ = both
+    lost = read_design({"discipline": "electrical", "source": "t", "feeds": [{"from": "CHWS-1", "to": "XX-9", "power": 1}]}, "e")
+    assert "CHWS-1 feeds XX-9, and no design has 'XX-9'" in [f.message for f in Joined([m, lost], g, this()).findings()]

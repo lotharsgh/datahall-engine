@@ -86,11 +86,11 @@ def test_side_by_side_services_keep_their_space_and_order_round_the_corner(tmp_p
     plan = SitePlan(graph(tmp_path))
     supply, back = plan.lanes("water")
     assert len(supply.points) == len(back.points) == 3
-    ends = [plan.path("water", l.kind, l.wide, l.wide) for l in (supply, back)]
+    ends = [plan.path("water", l.kind, l.wide) for l in (supply, back)]
     assert min(solids.gap(p, q) for p in _solids(ends[0], supply.wide) for q in _solids(ends[1], back.wide)) == pytest.approx(24 * IN)
-    wide = plan.lanes("water", {"chilled water supply": 0.9})
+    wide = plan.lanes("water", {"chilled water supply": [0.9]})
     assert (wide[0].wide, wide[1].wide) == (0.9, back.wide)                                                 # the other keeps the assumed width
-    ends = [plan.path("water", l.kind, l.wide, l.wide, {"chilled water supply": 0.9}) for l in wide]
+    ends = [plan.path("water", l.kind, l.wide, {"chilled water supply": [0.9]}) for l in wide]
     assert min(solids.gap(p, q) for p in _solids(ends[0], 0.9) for q in _solids(ends[1], back.wide)) == pytest.approx(24 * IN)
 
 
@@ -163,8 +163,8 @@ def test_a_design_names_a_route_and_gets_its_path(tmp_path):
         with pytest.raises(ValueError) as e:
             Joined([design("mechanical", runs=[bad])], g)
         assert why in str(e.value)
-    with pytest.raises(ValueError, match="one place for a chilled water supply"):
-        Joined([design("mechanical", runs=[water("S", "chilled water supply"), water("T", "chilled water supply")])], g)
+    two = Joined([design("mechanical", runs=[water("S", "chilled water supply"), water("T", "chilled water supply")])], g)
+    assert min(solids.gap(a, b) for a in two.solids["S"] for b in two.solids["T"]) == pytest.approx(24 * IN)        # two of a kind, side by side
     with pytest.raises(ValueError, match="leave out path, top and bottom"):
         design("mechanical", runs=[water("S", "chilled water supply", top="3 ft below ground")])
     with pytest.raises(ValueError, match="there is no route 'water'"):

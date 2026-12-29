@@ -111,6 +111,8 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **Edges are `outside_x0`, `outside_x1`, `outside_y0`, `outside_y1`**, as in the door schedule. In the studio's plan view they are top, bottom, left and right.
 - **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand outside a yard. Anything buried outside gets the gravel's `cover_under`.
 
+- **Doors need floor in front of them.** `doorways.py` works out how much on each side (`door_clear` in the template, or the leaf when it swings that way) and whether each delivery route's load can still cross a room past what stands in it. Engines get the same areas as `keep_clear` in their inputs, with where each route `comes_up`; the stand-ins place around both with `along_walls()` in `engines/common.py`.
+
 ## A discipline's design
 
 An engine for one discipline writes one file, in the form every discipline shares (schema in `coordination.py`):
@@ -152,6 +154,7 @@ runs:                            # pipes, duct banks, busway
 
 - **An engine is a function `design(data)`**: its inputs file in, its design out, both as plain data. List it in `ENGINES` in `engines/__init__.py`. It never touches the graph, the project or another design: if it needs something more, add it to the inputs in `workflow.py`, where an outside engine gets it too. See `docs/connecting_an_engine.md`.
 - **Its numbers are in its YAML file**, in the same form as `rules/`: every input with a source, every calculation with a worked example. No engineering value in the Python.
+- **Say what feeds what** in `feeds`, down to each unit: `{from: SG-1, to: UPS-1, power: 1040 kW}`. That is how the platform knows everything that needs power or cooling gets it, before any path is drawn. Mark a standby unit `spare: true`; it is left out of the load.
 - **It never checks its own fit.** It lays equipment out where the architect said, and the platform's checks say when that no longer works.
 - `engines.run()` runs them in turn until nothing changes, because two engines may read each other.
 - **Say it isn't for design**, in `source`, and mark a guess `TBD: <who confirms it>`.

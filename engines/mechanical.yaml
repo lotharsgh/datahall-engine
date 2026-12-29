@@ -39,6 +39,7 @@ inputs:
   - {name: pump_width_m, value: 30 in, units: m, category: criterion, source: "TBD: pump maker"}
   - {name: pump_height_m, value: 4 ft, units: m, category: criterion, source: "TBD: pump maker"}
   - {name: pump_gap_m, value: 3 ft, units: m, category: criterion, assumption: "between pumps, to work on either one", source: "TBD: mechanical engineer"}
+  - {name: pump_front_m, value: 3 ft, units: m, category: criterion, assumption: "in front of a pump, to work on it", source: "TBD: mechanical engineer"}
   - {name: pump_wall_gap_m, value: 2 ft, units: m, category: criterion, assumption: from the wall behind them, source: "TBD: mechanical engineer"}
 
 calculations:

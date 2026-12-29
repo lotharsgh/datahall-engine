@@ -245,21 +245,32 @@ class SitePlan:
         return [self._point(yard.side, yard.from_building, level), self._point(route.enters, out, target),
                 self._point(route.enters, -route.inside, target)]
 
+    def lands(self, name):
+        """The middle of where a route comes up through its room's floor: (x, y)."""
+        return self._middle(next(r for r in self.site.routes if r.name == name), 0.0)[-1]
+
     def lanes(self, name, widths=None):
         """Each service in a route and its path: [Lane, ...].
 
         Args:
             name: The route's name.
-            widths: {kind: its width in m} for the ones whose size is known; the rest use the assumed width.
+            widths: {kind: [width in m, ...]} for the ones that have been sent: several of a kind lie side by side
+                in its place. The rest get one lane of the assumed width.
         """
         route = next(r for r in self.site.routes if r.name == name)
-        wide = [(widths or {}).get(k, route.assumed_width) for k in route.side_by_side]
-        whole = sum(wide) + route.working_space * (len(wide) - 1)
+        wide = [(k, w) for k in route.side_by_side for w in (widths or {}).get(k, [route.assumed_width])]
+        spaces = [max(route.working_space, self._apart(a), self._apart(b)) for (a, _), (b, _) in zip(wide, wide[1:])] + [0.0]
+        whole = sum(w for _, w in wide) + sum(spaces)
         middle, lanes, edge = self._middle(route, whole / 2), [], whole / 2
-        for kind, w in zip(route.side_by_side, wide):
+        for (kind, w), space in zip(wide, spaces):
             lanes.append(Lane(kind, w, _beside(middle, edge - w / 2)))
-            edge -= w + route.working_space
+            edge -= w + space
         return lanes
+
+    def _apart(self, kind):
+        """The least space a kind of buried run needs to any other, in m."""
+        rule = self.project.template.buried.get(kind)
+        return self.project.value(rule.apart) if rule and rule.apart else 0.0
 
     def cover_outside(self, rects):
         """The cover a buried run needs because trucks may drive over it, in m: 0 when it stays under the building."""
@@ -273,9 +284,16 @@ class SitePlan:
         legs = [Rect(min(a[0], b[0]), min(a[1], b[1]), abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(points, points[1:])]
         return max(own, self.g.get("footing_depth_m") + self.ground, self.cover_outside(legs))
 
-    def path(self, name, kind, wide, high, widths=None):
-        """A service's centerline: along the trench, then up through the room's floor: [(x, y, z), ...]."""
-        lane = next(l for l in self.lanes(name, {**(widths or {}), kind: wide}) if l.kind == kind)
+    def path(self, name, kind, high, widths=None, which=0):
+        """A service's centerline: along the trench, then up through the room's floor: [(x, y, z), ...].
+
+        Args:
+            name, widths: As for lanes().
+            kind: The service.
+            high: Its height in m.
+            which: Which one, when there are several of the kind: 0 for the first.
+        """
+        lane = [l for l in self.lanes(name, widths) if l.kind == kind][which]
         z = self.ground - self.depth(kind, lane.points) - high / 2
         return [*((x, y, z) for x, y in lane.points), (*lane.points[-1], RISER)]
 
@@ -290,7 +308,7 @@ class SitePlan:
         for r in self.site.routes:
             for lane in self.lanes(r.name):
                 if lane.kind not in sent:
-                    routes += path_boxes(self.path(r.name, lane.kind, lane.wide, lane.wide), lane.wide, lane.wide)
+                    routes += path_boxes(self.path(r.name, lane.kind, lane.wide), lane.wide, lane.wide)
         return {"yards": [r.box(z, thin) for r in self.yards.values()],
                 "keep_clear": [r.box(z, thin * 1.5) for r in self.clear.values()], "routes": routes}
 
@@ -309,7 +327,7 @@ class SitePlan:
         trenches = {}
         for r in self.site.routes:
             lanes = self.lanes(r.name)
-            trenches[r.name] = [(l, _solids(self.path(r.name, l.kind, l.wide, l.wide), l.wide)) for l in lanes]
+            trenches[r.name] = [(l, _solids(self.path(r.name, l.kind, l.wide), l.wide)) for l in lanes]
             room = self.room(r.end)
             for l in lanes:
                 x, y = l.points[-1]

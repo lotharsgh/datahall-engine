@@ -10,10 +10,10 @@ platform  -- mechanical_inputs.yaml -->  your engine  -- mechanical.yaml -->  pl
 
 In the studio, open **Exchange with the disciplines' engines** and download your discipline's inputs. Or, in this repo: `python workflow.py --inputs mechanical inputs.yaml`.
 
-The file holds everything the template says your discipline reads: the project's values, the rack layout, the rooms, the yards and routes, and the other disciplines' equipment. What hasn't arrived yet says what to assume for now:
+The file holds everything the template says your discipline reads: the project's values, the rack layout, the rooms, the doors with the floor to keep clear at each (`keep_clear`), the yards and routes with where each comes up inside (`comes_up`), and the other disciplines' equipment. What hasn't arrived yet says what to assume for now:
 
 ```yaml
-version: v6b7c24-4d3415-7d862e-d3156c-8bcd0f-assumed
+version: v896cfd-4d3415-7d862e-aa3596-b30189-414000-ce6c39
 inputs:
   cooling_loads: {liquid: 7000.0, air: 3000.0}
   electrical_equipment:
@@ -27,7 +27,7 @@ Lengths are in m, weights in kg, power and cooling in kW.
 ```yaml
 discipline: mechanical
 source: your engine and its version
-made_from: v6b7c24-4d3415-7d862e-d3156c-8bcd0f-assumed     # copy of the inputs' version
+made_from: v896cfd-4d3415-7d862e-aa3596-b30189-414000-ce6c39     # copy of the inputs' version
 items:
   - id: CH-1
     type: chiller
@@ -36,8 +36,11 @@ items:
     size: {length: 27 ft, width: 88 in, height: 106 in}
     gives: {cooling: 1000 kW}
     needs: {power: 250 kW}
+    spare: true                          # only for one that stands by
 runs:
   - {id: CHWS-1, type: chilled water supply, from: chiller_yard, to: mechanical, route: chilled_water, diameter: 14.75 in}
+feeds:                                   # what feeds what, whether or not its path is drawn
+  - {from: CHWS-1, to: UPS-1, cooling: 40 kW}
 ```
 
 - A plain number is in the units above; or write the unit: `27 ft`, `88 in`, `1 MW`, `300 tons`.
@@ -47,7 +50,7 @@ runs:
 
 ## 3. Send it back
 
-Upload it in the studio, under **Engines** in the sidebar, or put it in `designs/`. It takes the place of our stand-in. The platform then checks it against the building and every other discipline: clashes, cover, space, yards and rooms, power and cooling supplied.
+Upload it in the studio, under **Engines** in the sidebar, or put it in `designs/`. It takes the place of our stand-in. The platform then checks it against the building and every other discipline: clashes, cover, space, yards and rooms, blocked doors and ways through, power and cooling supplied.
 
 ## When your engine reads something else
 
@@ -58,4 +61,4 @@ Upload it in the studio, under **Engines** in the sidebar, or put it in `designs
 | Another discipline's equipment or runs | Their kind under `made_of`, and a line under what you read |
 | Another discipline, as a new kind of data | A small addition to the platform, once, for every project |
 
-`engines/mechanical.py` is a working example. It is a simplified stand-in, not for design, and it uses nothing but its inputs file.
+`engines/mechanical.py` and `engines/electrical.py` are working examples. They are simplified stand-ins, not for design, and each uses nothing but its inputs file.

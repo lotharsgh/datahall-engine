@@ -6,10 +6,10 @@ own file in the same form: see "A discipline's design" in CLAUDE.md.
 import yaml
 
 from coordination import read_design
-from engines import mechanical
+from engines import electrical, mechanical
 from workflow import Workflow, plain
 
-ENGINES = {"mechanical": mechanical.design}          # {discipline: a function of its inputs giving its design, both as plain data}
+ENGINES = {"mechanical": mechanical.design, "electrical": electrical.design}          # {discipline: a function of its inputs giving its design, both as plain data}
 ROUNDS = 6                                           # engines that read each other run again until nothing changes
 
 

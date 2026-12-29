@@ -14,8 +14,8 @@ yards:                          # the only places equipment may stand outside. l
     side: outside_x0
     beside: electrical          # centered on this room
     from_building: 40 ft        # room to drive between
-    length: 120 ft
-    width: 70 ft
+    length: 130 ft
+    width: 110 ft               # a transformer, a generator and outdoor switchgear for each block
     clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
     walls: 3                    # the open side faces the building; noted, not drawn yet
   - name: chiller_yard
@@ -46,7 +46,7 @@ routes:                         # buried, one trench each. The engine works out 
     enters: outside_x0          # the edge of the building it goes in under
     inside: 4 ft                # how far in from that edge it comes up through the floor
     side_by_side:
-      - duct bank
+      - duct bank               # as many as the electrical engineer sends, at their least spacing
     assumed_width: 24 in        # of each, until its engineer sends the size
   - name: chilled_water
     from: chiller_yard

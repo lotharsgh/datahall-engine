@@ -1,0 +1,87 @@
+# The electrical stand-in's rules. SIMPLIFIED, NOT FOR DESIGN: it shows how a discipline's engine joins the
+# platform, until an electrical engineer's own engine takes its place. Same form as the files in rules/.
+#
+# Power comes in blocks. A block is one transformer, one generator and one switchgear lineup in a weatherproof
+# enclosure, all in the yard, with its own duct bank to the building. Inside, each block has its UPS units with their
+# batteries, and one distribution board for the cooling equipment and the rest. One spare block stands by.
+#
+# Read from the others, so not here: it_load_kw, spares and utility_v (the project), mechanical_kw (mechanical, or assumed).
+discipline: electrical
+
+inputs:
+  - {name: watts_per_kilowatt, value: 1000, units: W/kW, category: constant, source: SI definition, assumption: "named, so no bare 1000 hides a unit conversion inside a formula"}
+  - {name: root_three, value: 1.7320508075688772, category: constant, source: mathematics, assumption: three-phase power}
+  # the load
+  - {name: ups_loss_share, value: 0.04, category: criterion, assumption: "of what a UPS passes, turned to heat in the room", source: "TBD: UPS maker"}
+  - {name: other_share, value: 0.01, category: criterion, assumption: "lights, offices and controls, as a share of the IT load", source: "TBD: electrical engineer"}
+  # a block
+  - {name: block_kw, value: 2500, units: kW, category: criterion, assumption: "one transformer or one generator at full load, power factor 1", source: "MTU 20V4000 DS2800, 2500 kWe data center continuous at 100% load factor"}
+  - {name: service_v, value: 480 V, units: V, category: criterion, assumption: between phases, source: "TBD: electrical engineer"}
+  - {name: generator_length_m, value: 546 in, units: m, category: criterion, assumption: with its sound enclosure, source: "TBD: generator maker; Cat's enclosure for the 3516C, a similar set"}
+  - {name: generator_width_m, value: 122 in, units: m, category: criterion, source: "MTU 20V4000 DS2800 data sheet, open set; the enclosure is TBD"}
+  - {name: generator_height_m, value: 166.6 in, units: m, category: criterion, assumption: with its sound enclosure, source: "TBD: generator maker; Cat's enclosure for the 3516C, a similar set"}
+  - {name: generator_weight_kg, value: 62056 lb, units: kg, category: criterion, assumption: "without fuel tank or enclosure", source: MTU 20V4000 DS2800 data sheet}
+  - {name: transformer_length_m, value: 118 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
+  - {name: transformer_width_m, value: 96 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
+  - {name: transformer_height_m, value: 100 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
+  - {name: switchgear_length_m, value: 14 ft, units: m, category: criterion, assumption: "a lineup of five sections in a weatherproof enclosure", source: "TBD: switchgear maker"}
+  - {name: switchgear_width_m, value: 10 ft, units: m, category: criterion, assumption: "72 in deep gear, with room to work in front of it", source: "TBD: switchgear maker"}
+  - {name: switchgear_height_m, value: 10 ft, units: m, category: criterion, source: "TBD: switchgear maker"}
+  - {name: yard_gap_m, value: 8 ft, units: m, category: criterion, assumption: "between units, for air, service and separation", source: "TBD: electrical engineer with fire protection engineer"}
+  # its duct bank
+  - {name: conduit_a, value: 380, units: A, category: criterion, assumption: "one set of 500 kcmil copper conductors in a 4 in conduit", source: "NEC Table 310.16, 75 °C column"}
+  - {name: conduit_derate, value: 0.8, category: criterion, assumption: "for the heat of the conduits next to it", source: "TBD: electrical engineer"}
+  - {name: conduit_rows, value: 2, units: pieces, category: criterion, assumption: conduits one above the other, source: "TBD: electrical engineer"}
+  - {name: conduit_m, value: 4.5 in, units: m, category: criterion, assumption: "outside diameter of a 4 in conduit", source: "Schedule 40 PVC conduit, 4 in trade size"}
+  - {name: conduit_gap_m, value: 3 in, units: m, category: criterion, assumption: between conduits, source: "TBD: electrical engineer"}
+  - {name: bank_cover_m, value: 3 in, units: m, category: criterion, assumption: concrete round the conduits, source: "TBD: electrical engineer"}
+  # UPS
+  - {name: ups_kw, value: 1200, units: kW, category: criterion, source: ABB MegaFlex UL technical data}
+  - {name: ups_length_m, value: 3300 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
+  - {name: ups_width_m, value: 1000 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
+  - {name: ups_height_m, value: 2200 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
+  - {name: ups_weight_kg, value: 8157 lb, units: kg, category: criterion, source: ABB MegaFlex UL technical data}
+  - {name: battery_width_m, value: 24 in, units: m, category: criterion, assumption: "lithium cabinets behind their UPS and as long as it", source: "TBD: battery maker"}
+  - {name: ups_gap_m, value: 1 ft, units: m, category: criterion, assumption: between units end to end, source: "TBD: UPS maker"}
+  - {name: ups_aisle_m, value: 8 ft, units: m, category: criterion, assumption: "between two rows that face each other: to work, and to bring a unit in", source: "TBD: electrical engineer, per NEC 110.26"}
+  # distribution boards
+  - {name: board_length_m, value: 30 in, units: m, category: criterion, assumption: front to back, source: "TBD: switchboard maker"}
+  - {name: board_width_m, value: 40 in, units: m, category: criterion, source: "TBD: switchboard maker"}
+  - {name: board_height_m, value: 90 in, units: m, category: criterion, source: "TBD: switchboard maker"}
+  - {name: board_gap_m, value: 0 in, units: m, category: criterion, assumption: boards are bolted side by side, source: "TBD: switchboard maker"}
+  - {name: board_front_m, value: 42 in, units: m, category: criterion, assumption: working space in front, source: "TBD: electrical engineer, per NEC 110.26"}
+  - {name: board_wall_gap_m, value: 6 in, units: m, category: criterion, source: "TBD: electrical engineer"}
+  - {name: power_factor, value: 0.9, category: criterion, assumption: "of motors and chillers, for their breakers", source: "TBD: equipment makers"}
+  - {name: breaker_margin, value: 1.25, category: criterion, assumption: "a breaker carries a continuous load of 80% of its rating", source: "TBD: electrical engineer, per NEC 210.20 and 215.3"}
+
+calculations:
+  - {name: total_kw, formula: it_load_kw * (1 + ups_loss_share + other_share) + mechanical_kw, units: kW, assumption: "everything running at once, without spares"}
+  - {name: running_blocks, formula: ceil(total_kw / block_kw), units: pieces}
+  - {name: blocks, formula: running_blocks + spares, units: pieces}
+  - {name: site_a, formula: total_kw * watts_per_kilowatt / (root_three * utility_v), units: A, assumption: "from the utility, power factor 1"}
+  - {name: block_a, formula: block_kw * watts_per_kilowatt / (root_three * service_v), units: A, assumption: "one block at full load, power factor 1"}
+  - {name: it_per_block_kw, formula: it_load_kw / running_blocks, units: kW}
+  - {name: ups_per_block, formula: ceil(it_per_block_kw / ups_kw), units: pieces}
+  - {name: ups_load_kw, formula: it_per_block_kw / ups_per_block, units: kW, assumption: what one UPS sends to the racks}
+  - {name: ups_heat_kw, formula: ups_load_kw * ups_loss_share, units: kW, assumption: "one UPS's heat, for mechanical to carry away"}
+  - {name: other_per_block_kw, formula: it_load_kw * other_share / running_blocks, units: kW}
+  - {name: conduits, formula: ceil(block_a / (conduit_a * conduit_derate)), units: pieces, assumption: for one block}
+  - {name: conduits_across, formula: ceil(conduits / conduit_rows), units: pieces}
+  - {name: bank_width_m, formula: conduits_across * conduit_m + (conduits_across - 1) * conduit_gap_m + 2 * bank_cover_m, units: m}
+  - {name: bank_height_m, formula: conduit_rows * conduit_m + (conduit_rows - 1) * conduit_gap_m + 2 * bank_cover_m, units: m}
+
+examples:
+  - {node: total_kw, given: {it_load_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
+  - {node: running_blocks, given: {total_kw: 11755, block_kw: 2500}, expect: 5, note: 4.7 rounds up}
+  - {node: blocks, given: {running_blocks: 5, spares: 1}, expect: 6, note: 5 + 1}
+  - {node: site_a, given: {total_kw: 11755, watts_per_kilowatt: 1000, root_three: 1.7320508, utility_v: 14400}, expect: 471.3, rel: 0.001, note: "11755000 / (1.732 x 14400)"}
+  - {node: block_a, given: {block_kw: 2500, watts_per_kilowatt: 1000, root_three: 1.7320508, service_v: 480}, expect: 3007, rel: 0.001, note: "2500000 / (1.732 x 480)"}
+  - {node: it_per_block_kw, given: {it_load_kw: 10000, running_blocks: 5}, expect: 2000, note: 10000 / 5}
+  - {node: ups_per_block, given: {it_per_block_kw: 2000, ups_kw: 1200}, expect: 2, note: 1.67 rounds up}
+  - {node: ups_load_kw, given: {it_per_block_kw: 2000, ups_per_block: 2}, expect: 1000, note: 2000 / 2}
+  - {node: ups_heat_kw, given: {ups_load_kw: 1000, ups_loss_share: 0.04}, expect: 40, note: 4% of 1000}
+  - {node: other_per_block_kw, given: {it_load_kw: 10000, other_share: 0.01, running_blocks: 5}, expect: 20, note: 100 / 5}
+  - {node: conduits, given: {block_a: 3007, conduit_a: 380, conduit_derate: 0.8}, expect: 10, note: "3007 / 304 = 9.9, rounded up"}
+  - {node: conduits_across, given: {conduits: 10, conduit_rows: 2}, expect: 5, note: 10 / 2}
+  - {node: bank_width_m, given: {conduits_across: 5, conduit_m: 0.1143, conduit_gap_m: 0.0762, bank_cover_m: 0.0762}, expect: 1.0287, rel: 0.0001, note: "5 x 4.5 + 4 x 3 + 2 x 3 = 40.5 in"}
+  - {node: bank_height_m, given: {conduit_rows: 2, conduit_m: 0.1143, conduit_gap_m: 0.0762, bank_cover_m: 0.0762}, expect: 0.4572, rel: 0.0001, note: "2 x 4.5 + 3 + 6 = 18 in"}

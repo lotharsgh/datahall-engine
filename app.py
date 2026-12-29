@@ -28,7 +28,7 @@ from rules import (SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catal
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
-from view import scene, viewer_html
+from view import DRAWING, scene, viewer_html
 from windows import SILL, Window, WindowSize
 from workflow import Workflow, inputs_text, report, standing_table
 
@@ -95,7 +95,7 @@ def control(c):
     return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
-MOST_SHOWN = 6                                       # problems across disciplines listed one by one
+MOST_SHOWN = 6                                       # more problems across disciplines than this are shown by kind
 SCHEDULES = {"Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
 
 
@@ -867,6 +867,17 @@ def join(g):
         return None, None, str(e)
 
 
+def problem_lines(findings):
+    """Problems across disciplines as lines to show: every one when they are few, or else one for each kind, with a count."""
+    line = lambda f: f"{f.check}: {f.message} [{', '.join(f.disciplines)}]"
+    if len(findings) <= MOST_SHOWN:
+        return [line(f) for f in findings]
+    kinds = {}
+    for f in findings:
+        kinds.setdefault(f.check, []).append(f)
+    return [line(found[0]) + (f" and {len(found) - 1} more like it" if len(found) > 1 else "") for found in kinds.values()]
+
+
 def results(g, model, work, stopped):
     """The key results and the checks."""
     cols = st.columns([1, 1, 2, 2, 1.3, 1.3])
@@ -885,20 +896,18 @@ def results(g, model, work, stopped):
             rule = "" if n.schedule else f" (`{n.formula}`)"     # generated rules name every room: too long to read
             st.markdown(f":red[**FAIL** {n.name}: {g.failure(n.name)}{rule}]")
     site = [f"site layout: {text}" for text in model.plan.problems()] if model and model.plan else []
-    joined = [f"{f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in model.findings()] if model else [stopped]
+    joined = problem_lines(model.findings()) if model else [stopped]
     late = [s for s in work.standings() if s.state == "out of date"] if work else []
     for s in late:
         st.warning(f"**Out of date:** the {s.discipline} design. Since it was made, {'; '.join(s.changed)}.")
-    for text in [*site, *joined[:MOST_SHOWN]]:
+    for text in [*site, *joined]:
         st.markdown(f":red[**FAIL** {text}]")
-    if len(joined) > MOST_SHOWN:
-        st.markdown(f":red[and {len(joined) - MOST_SHOWN} more]")
     for d in model.designs if model else []:
         kinds = {}
         for i in d.items:
             kinds[i.type] = kinds.get(i.type, 0) + 1
-        counts = [f"{n} {kind}" if n == 1 else f"{n} {kind}s" for kind, n in kinds.items()]
-        st.caption(f"{d.source}: {', '.join(counts)}")
+        names = {kind: style.label if style.label.isupper() else style.label.lower() for kind, style in DRAWING.equipment.items()}
+        st.caption(f"{d.source}. {', '.join(f'{n} {names[kind]}' for kind, n in kinds.items())}{'. ' * bool(d.assumption)}{d.assumption}")
     for who, kind, n, kw in model.waiting() if model else []:
         st.caption(f"Waiting for {who}: {n} items, spares included, need {kw:,.0f} kW of {kind}")
     if not failing and not site and not joined and not late:
