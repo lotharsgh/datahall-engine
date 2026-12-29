@@ -12,8 +12,9 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from graph_engine import Graph
 from doors import Access, Door, Exit, Route, access_nodes, access_section
 from openings import clash_nodes
-from project import load_project
+from project import load_project, load_template
 from rooms import SECTION as ROOMS, Layout, Room, RoomRule, Wall, item_node, layout_nodes, rooms_section
+from site_plan import SITE_FILE, load_site
 from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
 from windows import Glazing, Window, WindowCatalog, window_nodes, windows_section
 
@@ -296,6 +297,9 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catal
                 g.openings = _openings(access, glazing)
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
+    g.project = project
+    if schedules and g.layout:
+        g.site = load_site(Path(schedules) / SITE_FILE, g.layout.rooms, project.template if project else load_template())
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
     g.bar_list = _checked_bar_list(g, [(path.name, item) for path, rf in files for item in rf.bar_list])
     if g.bar_list:

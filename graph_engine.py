@@ -254,6 +254,8 @@ class Graph:
         layout: The rooms the loader read (see rooms.py), or None.
         access: Their doors, exits and delivery routes (see doors.py), or None.
         glazing: Their windows and the window catalog (see windows.py), or None.
+        site: The site layout (see site_plan.py), or None.
+        project: The project.Project the rules ran on, or None.
         openings: Every door and window: {prefix: (between, True when it has a sill)}.
         schedules: Extra report sections, each a function of the graph giving
             (heading, Markdown lines); report() adds them after the checks.
@@ -268,6 +270,8 @@ class Graph:
         self.bar_list = []
         self.layout = None
         self.access = None
+        self.site = None
+        self.project = None
         self.glazing = None
         self.openings = {}
         self.schedules = []

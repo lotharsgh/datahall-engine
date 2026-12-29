@@ -29,6 +29,7 @@ disciplines:                    # assume: what to work with until the real thing
       - doors
       - windows
       - building_outline
+      - site_layout             # yards, gravel, areas to keep clear, and routes
 
   mechanical:
     reads:
@@ -36,6 +37,7 @@ disciplines:                    # assume: what to work with until the real thing
       - rack_layout
       - cooling_loads
       - rooms
+      - site_layout
       - electrical_equipment
     assume:
       electrical_equipment: {cooling: 5% of it_load, source: "TBD: electrical engineer"}
@@ -48,6 +50,7 @@ disciplines:                    # assume: what to work with until the real thing
       - project_inputs
       - rack_layout
       - rooms
+      - site_layout
       - mechanical_equipment
     assume:
       mechanical_equipment: {power: 30% of it_load, source: "TBD: mechanical engineer"}
@@ -73,6 +76,7 @@ from_the_building_model:        # sent by the rule files and schedules we alread
   - doors
   - windows
   - building_outline
+  - site_layout
   - footings
 
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused

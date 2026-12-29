@@ -102,6 +102,15 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **A new kind of equipment or run** goes under `made_of` in the template, in the output it belongs to.
 - **A discipline's engine** writes `Workflow.used(discipline)` under `used`, so a later change to anything it read marks its design out of date.
 
+## The site
+
+`schedules/site.yaml` is the architect's: the gravel round the building, yards beyond it, areas to keep clear, and buried routes. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
+
+- **The architect says where, the discipline says how big.** A run names a `route` and gives its own size; `SitePlan.path()` works out where it goes. Don't write coordinates for a run the site layout has a route for.
+- **Services in one route keep their order and working space through every turn**, so they can't cross. The first in `side_by_side` is on the left, going from the yard to the room.
+- **Edges are `outside_x0`, `outside_x1`, `outside_y0`, `outside_y1`**, as in the door schedule. In the studio's plan view they are top, bottom, left and right.
+- **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand on the gravel.
+
 ## A discipline's design
 
 An engine for one discipline writes one file, in the form every discipline shares (schema in `coordination.py`):
@@ -124,7 +133,8 @@ runs:                            # pipes, duct banks, busway
     from: CH-1                   # an item, another run or a room
     to: data_hall
     diameter: 12 in              # outside; or width and height
-    top: 42 in below ground      # or bottom; above or below, floor or ground. A point can have its own
+    top: 42 in below ground      # or bottom; above or below, floor or ground. A point can have its own.
+                                 # In place of top and path: `route: chilled_water`, from the site layout
     path:                        # its centerline in plan
       - {x: -48 ft, y: 60 ft}
       - {x: 4 ft, y: 60 ft}

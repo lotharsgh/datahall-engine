@@ -23,6 +23,7 @@ from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
 from rules import (SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_window_catalog, load_window_schedule,
                    set_bar)
+from site_plan import SitePlan
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
@@ -825,7 +826,10 @@ def results(g):
         for n in failing:
             rule = "" if n.schedule else f" (`{n.formula}`)"     # generated rules name every room: too long to read
             st.markdown(f":red[**FAIL** {n.name}: {g.failure(n.name)}{rule}]")
-    else:
+    site = SitePlan(g).problems() if g.site else []
+    for text in site:
+        st.markdown(f":red[**FAIL** site layout: {text}]")
+    if not failing and not site:
         st.markdown(":green[**All checks pass**]")
 
     st.caption(f"Unassigned floor area, in no room and no wall: {g.shown(unassigned_m2(g), 'm²')}")

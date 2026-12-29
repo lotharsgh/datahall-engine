@@ -197,7 +197,7 @@ def test_supply_adds_up_over_several_runs():
 def test_runs_and_items_name_real_places():
     g = sample_graph()
     lost = design([item(at=(-9, 0, 0), room="boiler_room")], [run(start="data_hall", end="CH-9", path=((-9, 3, -2), (-5, 3, -2)))])
-    assert found(lost, g=g) == {"no such end": ["P-1 (pump) stands in 'boiler_room', which is not a room",
+    assert found(lost, g=g) == {"no such end": ["P-1 (pump) stands in 'boiler_room', which is not a room or a yard",
                                                 "R-1 (chilled water supply) ends at 'CH-9', which no design has"]}
 
 

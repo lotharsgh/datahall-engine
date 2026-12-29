@@ -98,6 +98,27 @@ layers:
     color: "#D3D1C7"
     opacity: 0.3
     outline: {color: "#8A887F", width: 2}
+  gravel:                       # the site layout, from schedules/site.yaml
+    label: Gravel, for trucks
+    group: Architectural
+    color: "#C9C0AC"
+    opacity: 0.35
+  yards:
+    label: Yards
+    group: Architectural
+    color: "#7FA37A"
+    opacity: 0.45
+    outline: {color: "#4C6B48", width: 2}
+  keep_clear:
+    label: Keep clear
+    group: Architectural
+    color: "#E0B04A"
+    opacity: 0.45
+    outline: {color: "#9A7420", width: 2}
+  routes:                       # buried; at the assumed width until the engineer sends the size
+    label: Buried routes
+    group: Architectural
+    color: "#2F7F86"
 
 dimensions:                     # dimension lines and their labels
   color: "#2C2C2A"

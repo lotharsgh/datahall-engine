@@ -33,7 +33,7 @@ def test_nobody_but_white_space_can_start_without_a_building():
     states = {s.discipline: s.state for s in Workflow(this(), []).standings()}
     assert states.pop("white_space") == "can start" and set(states.values()) == {"waiting"}
     assert standing(Workflow(this(), []), "mechanical").waiting_for == [
-        ("rack_layout", "white_space"), ("cooling_loads", "white_space"), ("rooms", "architectural")]
+        ("rack_layout", "white_space"), ("cooling_loads", "white_space"), ("rooms", "architectural"), ("site_layout", "architectural")]
     with pytest.raises(ValueError, match="mechanical can't start: it needs rack_layout from white_space, cooling_loads from white_space, rooms from architectural"):
         Workflow(this(), []).used("mechanical")
 

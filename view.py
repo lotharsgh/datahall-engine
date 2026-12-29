@@ -9,6 +9,7 @@ import webbrowser
 
 import graph_engine
 from doors import door_boxes, open_boxes, swing_lines
+from site_plan import SitePlan
 from windows import window_boxes
 from units import load_settings
 from standards import load_drawing
@@ -97,7 +98,8 @@ def layout_boxes(v):
             "doors": v["doors"],
             "open_sides": v["open_sides"],
             "windows": v["windows"],
-            "shell": [(0.0, 0.0, 0.0, L, W, ceiling)]}
+            "shell": [(0.0, 0.0, 0.0, L, W, ceiling)],
+            **{name: v.get("site", {}).get(name, []) for name in ("gravel", "yards", "keep_clear", "routes")}}
 
 
 def room_boxes(g):
@@ -490,7 +492,8 @@ def design_values(g):
     """The computed values the drawing is made from: {name: value}, with the rooms and openings as boxes and lines."""
     return {name: g.get(name) for name in VIEW_NODES} | {
         "rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
-        "door_swings": swing_lines(g), "open_sides": open_boxes(g)}
+        "door_swings": swing_lines(g), "open_sides": open_boxes(g),
+        "site": SitePlan(g).boxes() if g.site else {}}
 
 
 def scene(g):
@@ -546,6 +549,9 @@ def scene(g):
                          "height_m": round(max(b[5] for b in v["rooms"]), 4)},
             "rooms": [{"label": r.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}",
                        "box": pt(b)} for r, b in zip(g.layout.rooms.values(), v["rooms"])],
+            "yards": [{"label": a.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}", "box": pt(b)}
+                      for name, areas in (("yards", g.site.yards), ("keep_clear", g.site.keep_clear)) for a, b in zip(areas, shapes[name])]
+                     if g.site else [],
             "layers": layers,
             "groups": DRAWING.groups,                # the layer panel's sections, in order
             "dimension_style": DRAWING.dimensions.model_dump(),

@@ -23,17 +23,13 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationEr
 import solids
 from project import first_problem, load_project, load_schedules, load_template
 from rooms import SIDES
-from units import read_amount, read_yaml
+from site_plan import Rect, SitePlan
+from units import amount, read_amount, read_yaml
 from view import footing_boxes
 
 DESIGNS_DIR = Path(__file__).parent / "designs"
 MOST = 2000                                          # items and runs in all: a public page shouldn't stall on one file
 TOUCH = 1e-3                                         # m: closer than this counts as touching, not as a clash
-
-
-def amount(kind):
-    """A field type for a plain measurement: a number in the internal unit, or text such as "12 in"."""
-    return Annotated[float, BeforeValidator(lambda value: read_amount(value, kind)), Field(allow_inf_nan=False)]
 
 
 Length, Weight = amount("length"), amount("weight")
@@ -105,7 +101,7 @@ class Item(Entry):
     position: Position
     size: Size
     bottom: Height = Level(0.0, "floor")             # its underside: on the floor unless it says otherwise
-    room: str | None = None                          # the room it must stand in; none: in the yard
+    room: str | None = None                          # the room or yard it must stand in
     weight: Weight | None = Field(default=None, ge=0)
     clearance: Length = Field(default=0.0, ge=0)     # working space on every side
     gives: Supply = Supply()
@@ -139,9 +135,10 @@ class Run(Entry):
     diameter: Length | None = Field(default=None, gt=0)          # outside, for a round one
     width: Length | None = Field(default=None, gt=0)             # for a rectangular one, with its height
     height: Length | None = Field(default=None, gt=0)
+    route: str | None = None                         # a route in the site layout, which gives the path; then no top, bottom or path
     top: Height | None = None                        # of the whole run, except where a point gives its own
     bottom: Height | None = None
-    path: list[PathPoint] = Field(min_length=2, max_length=200)
+    path: list[PathPoint] = Field(default=[], max_length=200)
     carries: Supply = Supply()
 
     @model_validator(mode="after")
@@ -150,6 +147,12 @@ class Run(Entry):
         given = [n for n in ("diameter", "width", "height") if getattr(self, n) is not None]
         if given not in (["diameter"], ["width", "height"]):
             raise ValueError("give diameter for a round one, or width and height")
+        if self.route:
+            if self.path or self.top is not None or self.bottom is not None:
+                raise ValueError("route gives the path and the depth, so leave out path, top and bottom")
+            return self
+        if len(self.path) < 2:
+            raise ValueError("give a route from the site layout, or a path of two points or more")
         if self.top is not None and self.bottom is not None:
             raise ValueError("give top or bottom, not both; the other follows from the size")
         for i, p in enumerate(self.path, 1):
@@ -173,16 +176,15 @@ class Run(Entry):
         return self.diameter or self.width
 
     def points(self, ground=0.0):
-        """Its centerline: [(x, y, z), ...] in m."""
+        """Its centerline as the design writes it: [(x, y, z), ...] in m; empty when a route gives it."""
         found = []
         for p in self.path:
             top, bottom = (p.top, p.bottom) if p.top or p.bottom else (self.top, self.bottom)
             found.append((p.x, p.y, top.z(ground) - self.high / 2 if top else bottom.z(ground) + self.high / 2))
         return found
 
-    def solids(self, ground=0.0):
-        """Its legs, one after the other."""
-        points = self.points(ground)
+    def solids(self, points):
+        """Its legs along a centerline, one after the other."""
         legs = list(zip(points, points[1:]))
         if self.diameter:
             return [solids.pipe(p, q, self.diameter) for p, q in legs]
@@ -275,7 +277,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "outside its room", "no such end", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "outside its yard", "no such end", "not supplied", "overloaded"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -317,7 +319,30 @@ class Joined:
         self.items = [e for e in self.entries.values() if isinstance(e, Item)]
         self.runs = [e for e in self.entries.values() if isinstance(e, Run)]
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
-        self.solids = {k: e.solids(self.ground) for k, e in self.entries.items()}
+        self.plan = SitePlan(g, self.project) if g is not None and g.site else None
+        self.points = {r.id: self._points(r) for r in self.runs}
+        self.solids = {k: e.solids(self.points[k]) if isinstance(e, Run) else e.solids(self.ground) for k, e in self.entries.items()}
+
+    def _points(self, run):
+        """A run's centerline in m, from its own path or worked out from its route.
+
+        Raises:
+            ValueError: If the site layout has no such route, or no place in it for this run.
+        """
+        if run.route is None:
+            return run.points(self.ground)
+        routes = {r.name: r for r in self.plan.site.routes} if self.plan else {}
+        if run.route not in routes:
+            raise ValueError(f"{run.id}: there is no route '{run.route[:40]}' in the site layout ({', '.join(routes) or 'it has none'})")
+        if run.type not in routes[run.route].side_by_side:
+            raise ValueError(f"{run.id}: the {run.route} route has no place for a {run.type} ({', '.join(routes[run.route].side_by_side)})")
+        shared = {}
+        for r in self.runs:
+            if r.route == run.route:
+                if r.type in shared:
+                    raise ValueError(f"{r.id}: the {run.route} route has one place for a {r.type}, and another run is in it")
+                shared[r.type] = r.wide
+        return self.plan.path(run.route, run.type, run.wide, run.high, shared)
 
     def shown(self, metres):
         """A length as the settings show it, or in metres without a building."""
@@ -336,7 +361,7 @@ class Joined:
 
     def findings(self):
         """Everything wrong, clashes first: [Finding, ...]."""
-        return [*self._space(), *self._cover(), *self._rooms(), *self._ends(), *self._supply()]
+        return [*self._space(), *self._cover(), *self._rooms(), *self._site(), *self._ends(), *self._supply()]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -390,9 +415,13 @@ class Joined:
         found = []
         for r in self.runs:
             cover = self.buried_rule(r.type, "cover")
-            if cover is None or not self.buried(r.id):
+            paved = self._under_paving(r)
+            if paved is not None and (cover is None or paved > cover):
+                cover = paved
+            if cover is None or not (self.buried(r.id) or r.route):
                 continue
-            tops = [(self.ground - s.bounds()[1][2], s.centre) for s in self.solids[r.id]]
+            legs = self.solids[r.id][:-1] if r.route else self.solids[r.id]       # a route's last leg comes up through the floor
+            tops = [(self.ground - s.bounds()[1][2], s.centre) for s in legs]
             least, where = min(tops)
             if least < cover - TOUCH:
                 found.append(self.finding("too shallow", (r.id,), f"{self.label(r.id)} has {self.shown(least)} of cover; it needs "
@@ -405,8 +434,10 @@ class Joined:
         for item in self.items:
             if item.room is None or self.g is None:
                 continue
+            if self.plan and item.room in self.plan.yards:
+                continue                             # see _site()
             if item.room not in self.rooms:
-                found.append(self.finding("no such end", (item.id,), f"{self.label(item.id)} stands in '{item.room}', which is not a room"))
+                found.append(self.finding("no such end", (item.id,), f"{self.label(item.id)} stands in '{item.room}', which is not a room or a yard"))
                 continue
             low = [self.g.get(f"{item.room}_{a}_m") for a in "xy"] + [0.0]
             size = [self.g.get(f"{item.room}_{s}_m") for s in ("length", "width", "height")]
@@ -416,9 +447,41 @@ class Joined:
                                                                                     f"outside {self.label(item.room)}", item.corner(self.ground)))
         return found
 
+    def _under_paving(self, run):
+        """The cover a buried run needs where trucks drive over it, in m; None when none do."""
+        if self.plan is None:
+            return None
+        flat = [s.bounds() for s in (self.solids[run.id][:-1] if run.route else self.solids[run.id])]
+        return max((cover for r, cover in self.plan.paved() for low, high in flat
+                    if r.overlap(Rect(low[0], low[1], high[0] - low[0], high[1] - low[1])) > TOUCH), default=None)
+
+    def _site(self):
+        """Items on ground that has to stay clear, or not inside their yard with its working space."""
+        if self.plan is None:
+            return []
+        found, yards = [], {y.name: y for y in self.plan.site.yards}
+        kept = [(r, "the gravel round the building") for r in self.plan.gravel]
+        kept += [(self.plan.clear[k.name], k.label) for k in self.plan.site.keep_clear]
+        for item in self.items:
+            foot = Rect(item.position.x, item.position.y, item.size.length, item.size.width)
+            on = {}
+            if item.room not in self.rooms:
+                for r, name in kept:
+                    on[name] = max(on.get(name, 0.0), foot.overlap(r))
+            found += [self.finding("in the way", (item.id,), f"{self.label(item.id)} stands {self.shown(deep)} into {name}", item.corner(self.ground))
+                      for name, deep in on.items() if deep > TOUCH]
+            if item.room in yards:
+                yard, r = yards[item.room], self.plan.yards[item.room]
+                left = min(foot.x - r.x, foot.y - r.y, r.x + r.dx - foot.x - foot.dx, r.y + r.dy - foot.y - foot.dy)
+                if left < yard.clear_around - TOUCH:
+                    has = f"is {self.shown(left)} from the edge of" if left >= 0 else f"reaches {self.shown(-left)} outside"
+                    found.append(self.finding("outside its yard", (item.id,), f"{self.label(item.id)} {has} {yard.label}; it needs "
+                                                                              f"{self.shown(yard.clear_around)} round it", item.corner(self.ground)))
+        return found
+
     def _ends(self):
         """Runs that start or end at something no design has."""
-        known = {*self.entries, *self.rooms, *SIDES}
+        known = {*self.entries, *self.rooms, *SIDES, *(self.plan.yards if self.plan else ())}
         return [self.finding("no such end", (r.id,), f"{self.label(r.id)} {way} '{end}', which no design has")
                 for r in self.runs for way, end in (("starts at", r.start), ("ends at", r.end))
                 if end not in known and (self.g is not None or end in self.owner)]

@@ -301,6 +301,7 @@ const groups = {}, boxes = {};                     // layer name -> its group an
 for (const layer of data.layers) {
   const group = makeLayer(layer);
   if (layer.name === "rooms") group.add(makeRoomNames(data.rooms));    // the names switch with their layer
+  if (layer.name === "yards") group.add(makeRoomNames(data.yards ?? []));
   world.add(group);
   groups[layer.name] = group;
 }

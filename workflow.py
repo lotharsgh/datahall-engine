@@ -43,7 +43,7 @@ def _from_the_building(g):
     return {"rack_layout": [boxes["racks"], rack], "cooling_loads": [g.get("liquid_load_kw"), g.get("air_load_kw")],
             "rooms": dict(zip(g.layout.rooms, boxes["rooms"])),
             "doors": [boxes["doors"], values["door_swings"], boxes["open_sides"]],
-            "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"]}
+            "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"], "site_layout": values["site"]}
 
 
 @dataclass
@@ -192,7 +192,7 @@ def schedule_rows(template, model, sent=()):
     if template.made_from == "items":
         rows = [_item_row(e, model) for e in model.items]
     else:
-        rows = [_run_row(e, model) for e in model.runs if model.buried(e.id)]
+        rows = [_run_row(e, model) for e in model.runs if e.route or model.buried(e.id)]
     for c in template.columns:
         if rows and c.name not in rows[0]:
             raise ValueError(f"{template.title}: there is no '{c.name}' to show; use {', '.join(rows[0])}")
@@ -217,7 +217,7 @@ def _item_row(item, model):
 
 def _run_row(run, model):
     """What a schedule can say about a run. Depths are below the ground outside."""
-    points = run.points(model.ground)
+    points = model.points[run.id][:-1] if run.route else model.points[run.id]      # the trench, without the riser
     levels = [p[2] for p in points]
     return _about(run, model) | {
         "start": run.start, "end": run.end, "width": run.wide, "height": run.high,
@@ -246,6 +246,9 @@ def report(project, designs, g):
         rows = schedule_rows(template, model, sent)
         if rows:
             parts += [f"## {template.title}", schedule_table(template, rows)]
+    layout = model.plan.problems() if model.plan else []
+    if layout:
+        parts += ["## The site layout itself", "\n".join(f"- FAIL {p}" for p in layout)]
     problems = model.findings()
     parts += ["## Checks across disciplines",
               "\n".join(f"- FAIL {f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in problems) or "Nothing wrong found."]

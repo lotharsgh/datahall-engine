@@ -1,0 +1,61 @@
+# The site layout: where things go outside. The architect places them; each discipline says how big its
+# own equipment is and what its pipes and ducts carry. Every size here is a placeholder until it is confirmed.
+#
+# Sides are named by the building's edges, as in doors.yaml. In the studio's plan view:
+#   outside_x0 = top     outside_x1 = bottom     outside_y0 = left     outside_y1 = right
+source: "TBD: architect with civil engineer"
+
+gravel:                         # all the way round the building, so trucks can drive wherever they need to
+  width: 40 ft
+  cover_under: 48 in            # least depth to the top of anything buried under it
+
+yards:                          # beyond the gravel. length runs along the building, width away from it
+  - name: generator_yard
+    label: Generator yard
+    side: outside_x0
+    beside: electrical          # centered on this room
+    length: 120 ft
+    width: 70 ft
+    clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
+    walls: 3                    # the open side faces the building; noted, not drawn yet
+  - name: chiller_yard
+    label: Chiller yard
+    side: outside_x0
+    next_to: generator_yard
+    toward: outside_y0          # which way from it
+    apart: 20 ft
+    length: 112 ft
+    width: 64 ft
+    clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
+    walls: 3
+
+keep_clear:                     # nothing may stand here
+  - name: truck_apron
+    label: Truck apron
+    side: outside_x1
+    beside: high_bay
+    length: 40 ft
+    width: 40 ft                # concrete, for trucks to back up and forklifts to work
+    cover_under: 48 in
+
+routes:                         # buried, one trench each. The engine works out the path from the yard to the room
+  - name: power
+    from: generator_yard
+    to: electrical
+    from_building: 6 ft         # if it has to run along the building, no closer than this
+    enters: outside_x0          # the edge of the building it goes in under
+    inside: 4 ft                # how far in from that edge it comes up through the floor
+    side_by_side:
+      - duct bank
+    assumed_width: 24 in        # of each, until its engineer sends the size
+  - name: chilled_water
+    from: chiller_yard
+    to: mechanical
+    from_building: 6 ft
+    enters: outside_y0
+    inside: 4 ft
+    side_by_side:               # in this order all the way; the first is on the left, going from the yard to the room
+      - chilled water supply
+      - chilled water return
+    working_space: 24 in        # clear between them, to work on either one
+    assumed_width: 18 in

@@ -13,11 +13,11 @@ from copy import deepcopy
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import pint
 import yaml
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator
 
 from graph_engine import door_x, door_y, grid_gap, room_gap, shared_wall, turn_spare, wall_axis
 from swings import swing_gap, wall_side
@@ -171,6 +171,11 @@ def read_amount(value, kind):
     if not found or found[2] not in known:
         raise ValueError(f"can't read '{str(value)[:40]}' as a {kind}; write a number and one of {', '.join(sorted(known))}")
     return float(found[1]) * TON if found[2] == "tons" else to_internal(f"{found[1]} {found[2]}", internal)
+
+
+def amount(kind):
+    """A pydantic field type for a plain measurement: a number in the internal unit, or text such as "12 in"."""
+    return Annotated[float, BeforeValidator(lambda value: read_amount(value, kind)), Field(allow_inf_nan=False)]
 
 
 def _q_ceil(x):
