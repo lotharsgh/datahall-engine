@@ -9,10 +9,11 @@ import webbrowser
 
 import graph_engine
 from doors import door_boxes, open_boxes, swing_lines
-from site_plan import SitePlan
+from site_plan import SitePlan, path_boxes
 from windows import window_boxes
 from units import load_settings
 from standards import load_drawing
+from symbols import name_box, symbol
 
 DRAWING = load_drawing()            # colours, opacity, outlines: standards/drawing.yaml
 
@@ -498,14 +499,61 @@ def design_values(g):
         "site": SitePlan(g).boxes() if g.site else {}}
 
 
-def scene(g):
+def equipment_layers(model):
+    """The disciplines' designs as layers, one for each kind of item or run, with the units' names on them.
+
+    Args:
+        model: A coordination.Joined.
+
+    Returns:
+        (layers, groups): the layers as scene() gives them, and their sections of the layer panel. A kind
+        with something wrong is in the fail style.
+    """
+    g, wrong = model.g, {i for f in model.findings() for i in f.ids}
+    layers, marks = {}, {}
+    for key, entry in model.entries.items():
+        style, group = DRAWING.equipment[entry.type], model.owner[key].replace("_", " ").capitalize()
+        layer = layers.setdefault(entry.type, {
+            "name": entry.type.replace(" ", "_"), "label": style.label, "color": style.color, "group": group, "opacity": 1.0,
+            "failed": False, "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": []})
+        if key in wrong and not layer["failed"]:
+            layer |= {"failed": True, "color": DRAWING.fail.color, "label": style.label + DRAWING.fail.label_suffix}
+        if key in model.points:
+            layer["boxes"] += path_boxes(model.points[key], entry.wide, entry.high)
+            continue
+        box = (*entry.corner(model.ground), *entry.sides())
+        layer["boxes"].append(box)
+        gives = [f"{v:,.0f} kW" for v in entry.gives.amounts().values()]
+        layer["names"].append({"label": key, "size": gives[0] if gives else entry.assumption or " ", "box": name_box(box)})
+        if style.symbol:
+            marks.setdefault(group, []).extend(symbol(style.symbol, box))
+    found = list(layers.values())
+    for group, lines in marks.items():
+        found.append({"name": f"{group.lower().replace(' ', '_')}_symbols", "label": "Symbols", "color": "#2C2C2A", "group": group,
+                      "opacity": 1.0, "failed": False, "outline": None, "lines": lines})
+    for layer in found:
+        for kind in ("boxes", "lines"):
+            if kind in layer:
+                layer[kind] = [[round(c, 4) for c in item] for item in layer[kind]]
+        for name in layer.get("names", []):
+            name["box"] = [round(c, 4) for c in name["box"]]
+    return found, list(dict.fromkeys(l["group"] for l in found))
+
+
+def scene(g, model=None):
     """The design as plain data: every layer's style and boxes, ready for any viewer.
+
+    Args:
+        g: The building's Graph.
+        model: The disciplines' designs as a coordination.Joined, or None for the building alone.
 
     web/index.html (three.js) draws it, embedded by viewer_html() or read from
     the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
     v = design_values(g)
     shapes = {**layout_boxes(v), **layout_lines(v)}
+    if model is not None and model.plan is not None:
+        shapes["routes"] = model.plan.boxes(sent={r.type for r in model.runs if r.route})["routes"]
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
     layers = []
@@ -524,6 +572,9 @@ def scene(g):
         if name in tubes:                            # the same bars as solid round bars, for close views
             layers[-1]["tubes"] = [[round(c, 5) for c in t] for t in tubes[name]["tubes"]]
             layers[-1]["joints"] = [[round(c, 5) for c in j] for j in tubes[name]["joints"]]
+
+    more, groups = equipment_layers(model) if model is not None else ([], [])
+    layers += more
 
     slab_ok = v["slab_ok"]
     title = (f"{v['racks']} racks in {v['rows']} rows | hall "
@@ -555,7 +606,7 @@ def scene(g):
                       for name, areas in (("yards", g.site.yards), ("keep_clear", g.site.keep_clear)) for a, b in zip(areas, shapes[name])]
                      if g.site else [],
             "layers": layers,
-            "groups": DRAWING.groups,                # the layer panel's sections, in order
+            "groups": [*DRAWING.groups, *(x for x in groups if x not in DRAWING.groups)],                # the layer panel's sections, in order
             "dimension_style": DRAWING.dimensions.model_dump(),
             "rebar_style": DRAWING.rebar.model_dump() if DRAWING.rebar else None,
             "wireframe": DRAWING.wireframe.model_dump() if DRAWING.wireframe else None,

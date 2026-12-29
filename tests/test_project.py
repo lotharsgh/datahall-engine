@@ -41,6 +41,9 @@ def test_each_discipline_comes_after_those_it_waits_for():
     (lambda d: d["disciplines"]["mechanical"].pop("assume") and d["disciplines"]["electrical"].pop("assume"), "wait for each other"),
     (lambda d: d["disciplines"]["electrical"]["sends"].append("piping"), "sends: 'piping' is there twice"),
     (lambda d: d["made_of"].pop("piping"), "'piping' must be under made_of or from_the_building_model"),
+    (lambda d: d["made_of"].update(steam=["steam pipe"]), "'steam' is not something a discipline sends"),
+    (lambda d: d["brings"].update(power="utility"), "brings: power: 'utility' is not a discipline"),
+    (lambda d: d["buried"].update({"steam pipe": {}}), "buried: 'steam pipe' is not a kind under made_of"),
     (lambda d: d["buried"]["duct bank"].update(cover="duct_cover"), "'duct_cover' is not a length under defaults"),
     (lambda d: d["disciplines"]["mechanical"]["assume"].update(rooms={"power": "3% of it_load", "source": "x"}) or
      d["disciplines"]["mechanical"]["reads"].remove("rooms"), "assumes 'rooms', which it doesn't read"),

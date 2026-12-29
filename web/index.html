@@ -330,6 +330,7 @@ for (const layer of data.layers) {
   const group = makeLayer(layer);
   if (layer.name === "rooms") group.add(makeRoomNames(data.rooms));    // the names switch with their layer
   if (layer.name === "yards") group.add(makeRoomNames(data.yards ?? []));
+  if (layer.names?.length) group.add(makeRoomNames(layer.names));      // each unit's mark, on top of it
   world.add(group);
   groups[layer.name] = group;
 }

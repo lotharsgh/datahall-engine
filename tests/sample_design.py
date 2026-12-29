@@ -38,11 +38,12 @@ def _write_rules(folder, with_doors):
         (folder / name).write_text(text, encoding="utf-8")
 
 
-def frozen_project(folder):
+def frozen_project(folder, site=None):
     """Write a small project with the frozen layout: rules/, schedules/ and catalog/, as the repo has them.
 
     Args:
         folder: An existing empty folder.
+        site: A site layout as plain data, or None for a building without one.
 
     Returns:
         The folder. Its schedules hold the frozen doors and no windows; its catalog has two sizes.
@@ -52,19 +53,21 @@ def frozen_project(folder):
     _write_rules(folder / "rules", with_doors=False)
     sizes = {"W1": {"width": "3 ft", "height": "4 ft"}, "W2": {"width": "5 ft", "height": "4 ft"}}
     for name, data in (("schedules/doors", {"doors": doors}), ("schedules/windows", {"windows": []}),
-                       ("catalog/windows", {"catalog": "windows", "source": "test maker", "sizes": sizes})):
+                       ("catalog/windows", {"catalog": "windows", "source": "test maker", "sizes": sizes}),
+                       *([("schedules/site", site)] if site else [])):
         path = folder / f"{name}.yaml"
         path.parent.mkdir(exist_ok=True)
         path.write_text("# frozen for the tests\n" + yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
     return folder
 
 
-def studio_page(monkeypatch, folder, can_save=False):
+def studio_page(monkeypatch, folder, can_save=False, site=None):
     """Run app.py without a browser on a frozen project, never on the architect's own files.
 
     Args:
         monkeypatch: Pytest's fixture; it puts everything back after the test.
         folder: Where to write the project.
+        site: A site layout as plain data, or None; the stand-in engines need one.
         can_save: True to show Save to project, which then writes in `folder`.
 
     Returns:
@@ -81,7 +84,7 @@ def studio_page(monkeypatch, folder, can_save=False):
     import graph_engine
     import rules
     import schedule_file
-    project = frozen_project(folder)
+    project = frozen_project(folder, site)
     ticks, frames, real_table, real_frame = {}, [], st.dataframe, st.iframe
 
     def frame(page_html, **options):

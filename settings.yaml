@@ -14,3 +14,7 @@ display:
     kN: kip
     kW: kW
     m/s²: ft/s²
+    m/s: ft/s
+    m³/s: gallon/minute
+    K: K
+    kJ/m³/K: kJ/m³/K

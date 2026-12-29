@@ -7,6 +7,7 @@ assume. Every output has a version made from its contents, and a design says whi
 used, so when one changes, whoever used the old one is named.
 
 Run with:  python workflow.py [folder of designs]
+Without a folder it takes the designs in designs/, and runs a stand-in engine for the disciplines that have one.
 """
 import hashlib
 import json
@@ -39,11 +40,12 @@ def _from_the_building(g):
     """What the building model sends: {output: its content}."""
     values = design_values(g)
     boxes = layout_boxes(values)
+    site = {"site_layout": values["site"]} if values["site"] else {}
     rack = [g.get(n) for n in ("density_kw", "rack_weight_kg")]
     return {"rack_layout": [boxes["racks"], rack], "cooling_loads": [g.get("liquid_load_kw"), g.get("air_load_kw")],
             "rooms": dict(zip(g.layout.rooms, boxes["rooms"])),
             "doors": [boxes["doors"], values["door_swings"], boxes["open_sides"]],
-            "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"], "site_layout": values["site"]}
+            "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"]} | site
 
 
 @dataclass
@@ -88,7 +90,7 @@ class Workflow:
         self.here = {PROJECT: version([project.given, usual])}
         if g is not None:
             built = _from_the_building(g)
-            self.here |= {o: version(built[o]) for o in self.template.from_the_building_model}
+            self.here |= {o: version(built[o]) for o in self.template.from_the_building_model if o in built}
         for d in self.designs.values():
             for output in self.template.disciplines[d.discipline].sends:
                 kinds = self.template.made_of.get(output, [])
@@ -252,16 +254,23 @@ def report(project, designs, g):
     problems = model.findings()
     parts += ["## Checks across disciplines",
               "\n".join(f"- FAIL {f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in problems) or "Nothing wrong found."]
+    waiting = [f"- {n} items, spares included, need {kw:,.0f} kW of {kind} from {who}, which hasn't sent a design yet" for who, kind, n, kw in model.waiting()]
+    if waiting:
+        parts += ["## Waiting", "\n".join(waiting)]
     return "\n\n".join(parts) + "\n"
 
 
 if __name__ == "__main__":
+    from engines import run
     from graph_engine import build_graph
     try:
         if len(sys.argv) > 1 and not Path(sys.argv[1]).is_dir():
             raise ValueError(f"There is no folder {sys.argv[1]}.")
         this = load_project()
-        print(report(this, list(load_designs(sys.argv[1] if len(sys.argv) > 1 else DESIGNS_DIR, this.template).values()),
-                     build_graph()))
+        building = build_graph()
+        if len(sys.argv) > 1:
+            print(report(this, list(load_designs(sys.argv[1], this.template).values()), building))
+        else:
+            print(report(this, run(this, building, load_designs(DESIGNS_DIR, this.template).values()), building))
     except ValueError as e:
         sys.exit(f"Stopped: {e}")

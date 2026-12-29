@@ -1,0 +1,14 @@
+# Steel pipe, standard weight: outside and inside diameter by nominal size. Reference data, not design choices.
+catalog: pipe
+source: ASME B36.10M standard weight dimensions
+sizes:
+  "4": {outside: 4.500 in, inside: 4.026 in}
+  "6": {outside: 6.625 in, inside: 6.065 in}
+  "8": {outside: 8.625 in, inside: 7.981 in}
+  "10": {outside: 10.750 in, inside: 10.020 in}
+  "12": {outside: 12.750 in, inside: 12.000 in}
+  "14": {outside: 14.000 in, inside: 13.250 in}
+  "16": {outside: 16.000 in, inside: 15.250 in}
+  "18": {outside: 18.000 in, inside: 17.250 in}
+  "20": {outside: 20.000 in, inside: 19.250 in}
+  "24": {outside: 24.000 in, inside: 23.250 in}

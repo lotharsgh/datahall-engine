@@ -16,14 +16,15 @@ import streamlit as st
 import graph_engine
 import schedule_file
 import window_table as wt
+from coordination import Joined, load_designs
 from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
                         rows_from_doors, wall_sketch)
 from doors import KINDS, Door, door_hand, swing_problems
+from engines import design_text, run
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
 from rules import (SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_window_catalog, load_window_schedule,
                    set_bar)
-from site_plan import SitePlan
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
@@ -91,6 +92,7 @@ def control(c):
     return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
+MOST_SHOWN = 6                                       # problems across disciplines listed one by one
 SCHEDULES = {"Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
 
 
@@ -809,7 +811,20 @@ def schedule_buttons(s):
         out.download_button(f"Download {kind} list", data, file_name=name, mime=mime, disabled=not ready, key=f"{kind}_download")
 
 
-def results(g):
+def join(g):
+    """The disciplines' designs on this building: the ones in designs/, and the stand-in engines' for the rest.
+
+    Returns:
+        (Joined, ""), or (None, what stopped it).
+    """
+    g.project.given["it_load"] = g.get("it_load_kw")      # the slider's: what a discipline assumes is a share of it
+    try:
+        return Joined(run(g.project, g, load_designs(template=g.project.template).values()), g, g.project), ""
+    except ValueError as e:
+        return None, str(e)
+
+
+def results(g, model, stopped):
     """The key results and the checks."""
     cols = st.columns([1, 1, 2, 2, 1.3, 1.3])
     cols[0].metric("Racks", g.get("racks"))
@@ -826,10 +841,21 @@ def results(g):
         for n in failing:
             rule = "" if n.schedule else f" (`{n.formula}`)"     # generated rules name every room: too long to read
             st.markdown(f":red[**FAIL** {n.name}: {g.failure(n.name)}{rule}]")
-    site = SitePlan(g).problems() if g.site else []
-    for text in site:
-        st.markdown(f":red[**FAIL** site layout: {text}]")
-    if not failing and not site:
+    site = [f"site layout: {text}" for text in model.plan.problems()] if model and model.plan else []
+    joined = [f"{f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in model.findings()] if model else [stopped]
+    for text in [*site, *joined[:MOST_SHOWN]]:
+        st.markdown(f":red[**FAIL** {text}]")
+    if len(joined) > MOST_SHOWN:
+        st.markdown(f":red[and {len(joined) - MOST_SHOWN} more]")
+    for d in model.designs if model else []:
+        kinds = {}
+        for i in d.items:
+            kinds[i.type] = kinds.get(i.type, 0) + 1
+        counts = [f"{n} {kind}" if n == 1 else f"{n} {kind}s" for kind, n in kinds.items()]
+        st.caption(f"{d.source}: {', '.join(counts)}")
+    for who, kind, n, kw in model.waiting() if model else []:
+        st.caption(f"Waiting for {who}: {n} items, spares included, need {kw:,.0f} kW of {kind}")
+    if not failing and not site and not joined:
         st.markdown(":green[**All checks pass**]")
 
     st.caption(f"Unassigned floor area, in no room and no wall: {g.shown(unassigned_m2(g), 'm²')}")
@@ -888,8 +914,9 @@ with panel:
         show_note, words = note
         show_note(words)
 
+model, stopped = join(g)
 with top:
-    results(g)
+    results(g, model, stopped)
 
 # The model: the three.js viewer, redrawn from scene() on every slider change, and on every field that adds or edits an opening.
 drawn = g
@@ -906,7 +933,7 @@ for s in schedules:
             for n in drawn.violations():
                 if n.name not in failing:
                     st.caption(f":red[This change would fail a check. {drawn.failure(n.name)}]")
-st.iframe(viewer_html(scene(drawn)), height=750)      # an HTML string or a URL
+st.iframe(viewer_html(scene(drawn, model if drawn is g else join(drawn)[0])), height=750)      # an HTML string or a URL
 
 # The calculation package for exactly this scenario
 now = {name: n.value for name, n in g.nodes.items() if not n.formula}      # the door table can add and drop inputs
@@ -918,7 +945,9 @@ with tempfile.TemporaryDirectory() as tmp:
     report_text = path.read_text(encoding="utf-8")
 
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-left, right = st.columns(2)
+left, right, *others = st.columns(2 + (len(model.designs) if model else 0))
+for spot, d in zip(others, model.designs if model else []):          # the file that discipline sends, or would
+    spot.download_button(f"Download {d.discipline} design (YAML)", design_text(d.as_sent()), file_name=f"{d.discipline}.yaml", mime="text/yaml")
 left.download_button("Download calculation package", report_text,
                      file_name=f"calc_report_{stamp}.md", mime="text/markdown")
 right.download_button("Download bar list (CSV)", bar_list_csv(g),        # for the rebar fabricator

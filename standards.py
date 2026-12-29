@@ -36,6 +36,13 @@ class Layer(Strict):
     group: str = Field(min_length=1)               # its section in the viewer's layer panel
 
 
+class Equipment(Strict):
+    """How one kind of item or run in a discipline's design is drawn."""
+    label: str = Field(min_length=1)
+    color: Color
+    symbol: Literal["fans", "pump", "generator", "transformer"] | None = None      # see symbols.py
+
+
 class FailStyle(Strict):
     color: Color
     label_suffix: str
@@ -103,6 +110,7 @@ class Drawing(Strict):
     source: str = Field(min_length=1)
     groups: list[str] = Field(min_length=1)        # the layer panel's sections, in order
     layers: dict[str, Layer]                       # YAML order = draw order
+    equipment: dict[str, Equipment] = {}           # kind of item or run -> its style
     dimensions: DimensionStyle
     fail: FailStyle
     rebar: Rebar | None = None                     # none: rebar as lines only

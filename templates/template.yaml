@@ -80,11 +80,15 @@ from_the_building_model:        # sent by the rule files and schedules we alread
   - footings
 
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
-  mechanical_equipment: [chiller, pump, cooling unit]
-  piping: [chilled water supply, chilled water return]
+  mechanical_equipment: [chiller, dry cooler, pump, cooling unit]
+  piping: [chilled water supply, chilled water return, warm water supply, warm water return]
   electrical_equipment: [transformer, generator, switchgear, ups, panel]
   duct_banks: [duct bank, conduit]
   busway: [busway, cable tray]
+
+brings:                         # who sends the runs that bring each thing, so nobody is blamed before they have sent any
+  power: electrical
+  cooling: mechanical
 
 buried:                         # what a kind of run keeps to below ground, by the names under defaults
   duct bank: {cover: duct_bank_cover, apart: duct_bank_spacing}

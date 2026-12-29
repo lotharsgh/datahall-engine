@@ -1,0 +1,73 @@
+# The mechanical stand-in's rules. SIMPLIFIED, NOT FOR DESIGN: it shows how a discipline's engine joins the
+# platform, until a mechanical engineer's own engine takes its place. Same form as the files in rules/.
+#
+# Two loops. Chilled water: chillers carry the heat that leaves by air, with the electrical rooms' heat.
+# Warm water: dry coolers, which have fans and no compressors, carry the racks' liquid heat.
+#
+# Read from the others, so not here: air_load_kw and liquid_load_kw (white space), electrical_heat_kw (electrical,
+# or assumed), and spares (the project).
+discipline: mechanical
+
+inputs:
+  # chillers
+  - {name: chiller_kw, value: 1000, units: kW, category: criterion, assumption: "cooling from one chiller; about 284 tons", source: "TBD: mechanical engineer; within the 200 to 300 tons Trane lists for data centers for its TCAA220, TCA-SLB001"}
+  - {name: chiller_length_m, value: 325 in, units: m, category: criterion, source: "Trane TCA-SLB001, model TCAA220 (its own estimate)"}
+  - {name: chiller_width_m, value: 88 in, units: m, category: criterion, source: "Trane TCA-SLB001, model TCAA220 (its own estimate)"}
+  - {name: chiller_height_m, value: 106 in, units: m, category: criterion, source: "Trane TCA-SLB001, model TCAA220 (its own estimate)"}
+  - {name: chiller_weight_kg, value: 18500 lb, units: kg, category: criterion, assumption: operating weight, source: "Trane TCA-SLB001, model TCAA220 (its own estimate)"}
+  - {name: chiller_power_share, value: 0.25, category: criterion, assumption: "electric power for each kW of cooling", source: "TBD: mechanical engineer"}
+  # dry coolers
+  - {name: dry_cooler_kw, value: 2000, units: kW, category: criterion, assumption: "cooling from one dry cooler on the site's hottest day", source: "TBD: mechanical engineer; Vertiv gives 2110 kW nominal for its CoolLoop LVZ140, at its own conditions"}
+  - {name: dry_cooler_length_m, value: 11066 mm, units: m, category: criterion, source: "Vertiv CoolLoop Trim Cooler LVZ140 data page"}
+  - {name: dry_cooler_width_m, value: 2350 mm, units: m, category: criterion, source: "Vertiv CoolLoop Trim Cooler LVZ140 data page"}
+  - {name: dry_cooler_height_m, value: 2882 mm, units: m, category: criterion, source: "Vertiv CoolLoop Trim Cooler LVZ140 data page"}
+  - {name: dry_cooler_power_share, value: 0.02, category: criterion, assumption: "fan power for each kW of cooling", source: "TBD: mechanical engineer"}
+  # how they stand
+  - {name: unit_gap_m, value: 8 ft, units: m, category: criterion, assumption: "between units side by side, for air and service", source: "TBD: chiller and dry cooler makers"}
+  # water
+  - {name: water_heat_kj_per_m3_k, value: 4186, units: kJ/m³/K, category: constant, assumption: "plain water; glycol carries a little less", source: physical property}
+  - {name: chilled_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the chilled water comes back", source: "TBD: mechanical engineer"}
+  - {name: warm_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the warm water comes back", source: "TBD: mechanical engineer"}
+  - {name: water_speed_m_per_s, value: 2.5, units: m/s, category: criterion, assumption: most allowed in a main, source: "TBD: mechanical engineer"}
+  - {name: pi_ratio, value: 3.141592653589793, category: constant, source: mathematics}
+  - {name: insulation_m, value: 2 in, units: m, category: criterion, assumption: "insulation and its jacket, all round a buried pipe", source: "TBD: mechanical engineer"}
+  # pumps
+  - {name: pump_flow_m3_per_s, value: 1500 gallon/minute, units: m³/s, category: criterion, assumption: flow from one pump, source: "TBD: mechanical engineer"}
+  - {name: pump_head_kpa, value: 250, units: kPa, category: criterion, assumption: "pressure to push the water round the loop, about 84 ft of water", source: "TBD: mechanical engineer"}
+  - {name: pump_efficiency, value: 0.75, category: criterion, assumption: pump and motor together, source: "TBD: pump maker"}
+  - {name: pump_length_m, value: 6 ft, units: m, category: criterion, assumption: pump and motor on one base, source: "TBD: pump maker"}
+  - {name: pump_width_m, value: 30 in, units: m, category: criterion, source: "TBD: pump maker"}
+  - {name: pump_height_m, value: 4 ft, units: m, category: criterion, source: "TBD: pump maker"}
+  - {name: pump_gap_m, value: 3 ft, units: m, category: criterion, assumption: "between pumps, to work on either one", source: "TBD: mechanical engineer"}
+  - {name: pump_wall_gap_m, value: 2 ft, units: m, category: criterion, assumption: from the wall behind them, source: "TBD: mechanical engineer"}
+
+calculations:
+  - {name: chilled_load_kw, formula: air_load_kw + electrical_heat_kw, units: kW}
+  - {name: warm_load_kw, formula: liquid_load_kw, units: kW}
+  - {name: chillers, formula: (chilled_load_kw > 0) * (ceil(chilled_load_kw / chiller_kw) + spares), units: pieces, assumption: "enough for the load, and the spares"}
+  - {name: dry_coolers, formula: (warm_load_kw > 0) * (ceil(warm_load_kw / dry_cooler_kw) + spares), units: pieces, assumption: "enough for the load, and the spares"}
+  - {name: chilled_flow_m3_per_s, formula: chilled_load_kw / (water_heat_kj_per_m3_k * chilled_rise_k), units: m³/s}
+  - {name: warm_flow_m3_per_s, formula: warm_load_kw / (water_heat_kj_per_m3_k * warm_rise_k), units: m³/s}
+  - {name: chilled_pumps, formula: (chilled_load_kw > 0) * (ceil(chilled_flow_m3_per_s / pump_flow_m3_per_s) + spares), units: pieces}
+  - {name: warm_pumps, formula: (warm_load_kw > 0) * (ceil(warm_flow_m3_per_s / pump_flow_m3_per_s) + spares), units: pieces}
+  - {name: chilled_bore_m, formula: sqrt(4 * chilled_flow_m3_per_s / (pi_ratio * water_speed_m_per_s)), units: m, assumption: least inside diameter of the main}
+  - {name: warm_bore_m, formula: sqrt(4 * warm_flow_m3_per_s / (pi_ratio * water_speed_m_per_s)), units: m, assumption: least inside diameter of the main}
+  - {name: chiller_power_kw, formula: chiller_kw * chiller_power_share, units: kW, assumption: one chiller at full load}
+  - {name: dry_cooler_power_kw, formula: dry_cooler_kw * dry_cooler_power_share, units: kW, assumption: one dry cooler with all its fans on}
+  - {name: pump_power_kw, formula: pump_flow_m3_per_s * pump_head_kpa / pump_efficiency, units: kW, assumption: one pump at full flow}
+
+examples:
+  - {node: chilled_load_kw, given: {air_load_kw: 3000, electrical_heat_kw: 500}, expect: 3500, note: 3000 + 500}
+  - {node: warm_load_kw, given: {liquid_load_kw: 7000}, expect: 7000, note: all the liquid heat}
+  - {node: chillers, given: {chilled_load_kw: 3500, chiller_kw: 1000, spares: 1}, expect: 5, note: "3.5 rounds up to 4, and 1 spare"}
+  - {node: chillers, given: {chilled_load_kw: 0, chiller_kw: 1000, spares: 1}, expect: 0, note: "nothing to cool, so no spare either"}
+  - {node: dry_coolers, given: {warm_load_kw: 7000, dry_cooler_kw: 2000, spares: 1}, expect: 5, note: "3.5 rounds up to 4, and 1 spare"}
+  - {node: chilled_flow_m3_per_s, given: {chilled_load_kw: 3500, water_heat_kj_per_m3_k: 4186, chilled_rise_k: 10}, expect: 0.083612, rel: 0.0001, note: "3500 / 41860 = 0.0836 m³/s, about 1325 gpm"}
+  - {node: warm_flow_m3_per_s, given: {warm_load_kw: 7000, water_heat_kj_per_m3_k: 4186, warm_rise_k: 10}, expect: 0.167224, rel: 0.0001, note: "7000 / 41860 = 0.1672 m³/s, about 2651 gpm"}
+  - {node: chilled_pumps, given: {chilled_load_kw: 3500, chilled_flow_m3_per_s: 0.0836, pump_flow_m3_per_s: 0.0946, spares: 1}, expect: 2, note: "0.88 rounds up to 1, and 1 spare"}
+  - {node: warm_pumps, given: {warm_load_kw: 7000, warm_flow_m3_per_s: 0.1672, pump_flow_m3_per_s: 0.0946, spares: 1}, expect: 3, note: "1.77 rounds up to 2, and 1 spare"}
+  - {node: chilled_bore_m, given: {chilled_flow_m3_per_s: 0.0836, pi_ratio: 3.14159265, water_speed_m_per_s: 2.5}, expect: 0.20634, rel: 0.0001, note: "area 0.0836 / 2.5 = 0.03344 m²; sqrt(4 x 0.03344 / 3.1416) = 0.2063 m, 8.1 in"}
+  - {node: warm_bore_m, given: {warm_flow_m3_per_s: 0.1672, pi_ratio: 3.14159265, water_speed_m_per_s: 2.5}, expect: 0.29181, rel: 0.0001, note: "area 0.06688 m²; 0.2918 m, 11.5 in"}
+  - {node: chiller_power_kw, given: {chiller_kw: 1000, chiller_power_share: 0.25}, expect: 250, note: 1000 x 0.25}
+  - {node: dry_cooler_power_kw, given: {dry_cooler_kw: 2000, dry_cooler_power_share: 0.02}, expect: 40, note: 2000 x 0.02}
+  - {node: pump_power_kw, given: {pump_flow_m3_per_s: 0.0946, pump_head_kpa: 250, pump_efficiency: 0.75}, expect: 31.533, rel: 0.0001, note: "0.0946 x 250 = 23.65 kW in the water; / 0.75 = 31.5 kW at the motor"}

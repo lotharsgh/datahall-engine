@@ -6,6 +6,8 @@ import pytest
 from coordination import Joined, load_designs
 from project import PROJECT, Project, ScheduleTemplate, load_schedules, load_template
 from sample_design import sample_graph
+from site_plan import Site
+from test_site import SITE
 from units import TON, read_amount
 from workflow import ASSUMED, Workflow, report, schedule_rows, schedule_table, standing_table, version
 
@@ -17,6 +19,13 @@ GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "kw_p
 def this(**more):
     """A project of our own, whatever project.yaml says today."""
     return Project(GIVEN | more, load_template())
+
+
+def with_site():
+    """The frozen building with a site layout, which the engineers read."""
+    g = sample_graph()
+    g.site = Site.model_validate(SITE)
+    return g
 
 
 def samples(**used):
@@ -39,7 +48,7 @@ def test_nobody_but_white_space_can_start_without_a_building():
 
 
 def test_with_a_building_the_engineers_can_start_on_assumptions():
-    work = Workflow(this(), [], sample_graph())
+    work = Workflow(this(), [], with_site())
     s = standing(work, "mechanical")
     assert (s.state, s.assumes, s.owes) == ("can start", ["electrical_equipment"], ["mechanical_equipment", "piping"])
     assert work.used("mechanical")["electrical_equipment"] == ASSUMED and set(work.used("mechanical")) >= {PROJECT, "rooms"}
@@ -47,7 +56,7 @@ def test_with_a_building_the_engineers_can_start_on_assumptions():
 
 
 def test_assume_then_run_again_until_nothing_changes():
-    g = sample_graph()
+    g = with_site()
     first = samples(mechanical=Workflow(this(), [], g).used("mechanical"))
     assert standing(Workflow(this(), [first["mechanical"]], g), "mechanical").state == "up to date"         # on an assumption, for now
     both = Workflow(this(), [first["mechanical"], samples()["electrical"]], g)
@@ -57,7 +66,7 @@ def test_assume_then_run_again_until_nothing_changes():
 
 
 def test_a_change_names_only_those_who_used_the_old_one():
-    g = sample_graph()
+    g = with_site()
     work = Workflow(this(), samples().values(), g)
     designs = samples(mechanical=work.used("mechanical"), electrical=work.used("electrical"))
     moved = designs["mechanical"].model_copy(deep=True)
@@ -66,13 +75,13 @@ def test_a_change_names_only_those_who_used_the_old_one():
     assert standing(after, "electrical").changed == ["mechanical_equipment has changed"] and standing(after, "mechanical").state == "up to date"
     g.set("density_kw", 80)
     assert "rack_layout has changed" in standing(Workflow(this(), designs.values(), g), "mechanical").changed
-    hotter = sample_graph()
+    hotter = with_site()
     hotter.set("liquid_cooled_share", 0.9)
     late = Workflow(this(), designs.values(), hotter)                                                       # only mechanical reads the heat
     assert standing(late, "mechanical").changed == ["cooling_loads has changed"] and standing(late, "electrical").changed == []
-    more = Workflow(this(it_load="12 MW"), designs.values(), sample_graph())
+    more = Workflow(this(it_load="12 MW"), designs.values(), with_site())
     assert standing(more, "electrical").changed == ["project_inputs has changed"]
-    alone = Workflow(this(), [designs["mechanical"]], sample_graph())
+    alone = Workflow(this(), [designs["mechanical"]], with_site())
     assert standing(alone, "mechanical").changed == ["electrical_equipment is gone"]
 
 

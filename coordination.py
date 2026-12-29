@@ -64,6 +64,10 @@ class Level:
     metres: float                                    # up is positive
     of: Literal["floor", "ground"]
 
+    def written(self):
+        """The height in words, as a design gives it."""
+        return f"{abs(self.metres):.6f} m {'below' if self.metres < 0 else 'above'} {self.of}"
+
     def z(self, ground):
         """Its height above the finished floor, in m, with the ground at `ground`."""
         return self.metres + (ground if self.of == "ground" else 0.0)
@@ -204,6 +208,15 @@ class Design(Strict):
     items: list[Item] = []
     runs: list[Run] = []
     schedules: dict[str, list[dict]] = {}            # {schedule: its rows}, for the schedules whose rows it sends
+
+    def as_sent(self):
+        """The design as plain data in the shared form, as a file holds it; what it doesn't say is left out."""
+        def plain(x):
+            """Lists, dicts and values, with a height in words again."""
+            if isinstance(x, dict):
+                return Level(**x).written() if x.keys() == {"metres", "of"} else {k: plain(v) for k, v in x.items()}
+            return [plain(v) for v in x] if isinstance(x, (list, tuple)) else x
+        return plain(self.model_dump(by_alias=True, exclude_unset=True))
 
 
 def _rows(rows, template):
@@ -484,11 +497,27 @@ class Joined:
                 for r in self.runs for way, end in (("starts at", r.start), ("ends at", r.end))
                 if end not in known and (self.g is not None or end in self.owner)]
 
+    def waiting_for(self, kind):
+        """The discipline that brings power or cooling, while it hasn't sent a design; None once it has."""
+        who = self.project.template.brings.get(kind)
+        return who if who and who not in {d.discipline for d in self.designs} else None
+
+    def waiting(self):
+        """What equipment needs from a discipline that hasn't sent a design yet: [(discipline, kind, items, kW), ...]."""
+        found = []
+        for kind in ("power", "cooling"):
+            needs = [n for i in self.items if (n := i.needs.amounts().get(kind))]
+            if needs and self.waiting_for(kind):
+                found.append((self.waiting_for(kind), kind, len(needs), sum(needs)))
+        return found
+
     def _supply(self):
         """Equipment that gets less than it needs, or is asked for more than it gives."""
         found = []
         for item in self.items:
             for kind, need in item.needs.amounts().items():
+                if self.waiting_for(kind):
+                    continue
                 got = sum(r.carries.amounts().get(kind, 0.0) for r in self.runs if r.end == item.id)
                 if got < need - 1e-6:
                     found.append(self.finding("not supplied", (item.id,), f"{self.label(item.id)} needs {need:,.0f} kW of {kind} and "

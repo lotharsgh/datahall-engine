@@ -38,11 +38,12 @@ PER_COUNT = {"kW/rack": "kW"}
 RATIOS = {"N/kN"}
 
 # The one internal unit allowed for each physical quantity.
-INTERNAL = ["m", "m²", "m³", "kg", "kg/m", "kPa", "kW", "m/s²", "kN"]
+INTERNAL = ["m", "m²", "m³", "kg", "kg/m", "kPa", "kW", "m/s²", "kN", "m/s", "m³/s", "K", "kJ/m³/K"]
 
 # Name suffixes that promise a unit: a node named *_m must be declared in m.
 SUFFIXES = {"_m": "m", "_m2": "m²", "_m3": "m³", "_kg": "kg", "_kg_per_m": "kg/m",
-            "_kpa": "kPa", "_kw": "kW", "_kn": "kN"}
+            "_kpa": "kPa", "_kw": "kW", "_kn": "kN", "_m_per_s": "m/s", "_m3_per_s": "m³/s", "_k": "K",
+            "_kj_per_m3_k": "kJ/m³/K"}
 
 
 @lru_cache(maxsize=1000)

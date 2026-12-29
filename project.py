@@ -70,6 +70,7 @@ class Template(Strict):
     disciplines: dict[Name, Discipline]
     from_the_building_model: list[Name] = []
     made_of: dict[Name, list[str]] = {}
+    brings: dict[Literal["power", "cooling"], Name] = {}
     buried: dict[str, Buried] = {}
     defaults: dict[Name, Default] = {}
 
@@ -96,6 +97,9 @@ class Template(Strict):
         for s in [*self.made_of, *self.from_the_building_model]:
             if s not in sent:
                 raise ValueError(f"'{s}' is not something a discipline sends")
+        for what, who in self.brings.items():
+            if who not in self.disciplines:
+                raise ValueError(f"brings: {what}: '{who}' is not a discipline")
         for kind, rule in self.buried.items():
             if kind not in kinds:
                 raise ValueError(f"buried: '{kind}' is not a kind under made_of")

@@ -26,7 +26,7 @@ yards:                          # the only places equipment may stand outside. l
     apart: 20 ft
     from_building: 40 ft
     length: 112 ft
-    width: 64 ft
+    width: 100 ft               # two rows of units
     clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
     walls: 3
 
@@ -57,5 +57,7 @@ routes:                         # buried, one trench each. The engine works out 
     side_by_side:               # in this order all the way; the first is on the left, going from the yard to the room
       - chilled water supply
       - chilled water return
-    working_space: 24 in        # clear between them, to work on either one
+      - warm water supply       # the liquid-cooled racks' own loop
+      - warm water return
+    working_space: 24 in        # clear between them, to work on any one
     assumed_width: 18 in

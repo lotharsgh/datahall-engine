@@ -146,6 +146,17 @@ runs:                            # pipes, duct banks, busway
 - **Distances designs are checked against** go under `defaults` in the template with a source, never in Python.
 - Try a folder of designs with `python workflow.py tests/data/designs`.
 
+## A discipline's engine
+
+`engines/` holds simplified stand-ins, one module and one rule file for each discipline, until that discipline's engineer sends designs from an engine of their own. A design in `designs/` always takes the stand-in's place.
+
+- **An engine is a function `design(g, work)`** that gives its design as plain data in the shared form. List it in `ENGINES` in `engines/__init__.py`. It reads the building from `g` and the other designs from `work.designs`, and writes `work.used(discipline)` under `used`.
+- **Its numbers are in its YAML file**, in the same form as `rules/`: every input with a source, every calculation with a worked example. No engineering value in the Python.
+- **It never checks its own fit.** It lays equipment out where the architect said, and the platform's checks say when that no longer works.
+- `engines.run()` runs them in turn until nothing changes, because two engines may read each other.
+- **Say it isn't for design**, in `source`, and mark a guess `TBD: <who confirms it>`.
+- A new kind of item or run also needs a style under `equipment` in `standards/drawing.yaml`.
+
 ## House rules for rule files
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.

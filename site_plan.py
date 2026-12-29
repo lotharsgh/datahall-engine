@@ -204,6 +204,10 @@ class SitePlan:
         along = "y" if SIDES[side][0] == "x" else "x"
         return self.g.get(f"{room}_{along}_m"), self.g.get(f"{room}_{along}_end_m")
 
+    def room(self, name):
+        """A room's clear floor as a Rect."""
+        return Rect(*(self.g.get(f"{name}_{k}_m") for k in ("x", "y", "length", "width")))
+
     def _point(self, side, out, along):
         """(x, y) of a point so far out from a side of the building, and so far along it."""
         axis, end = SIDES[side]
@@ -275,18 +279,18 @@ class SitePlan:
         z = self.ground - self.depth(kind, lane.points) - high / 2
         return [*((x, y, z) for x, y in lane.points), (*lane.points[-1], RISER)]
 
-    def boxes(self):
-        """What the drawing shows: {layer: [(x0, y0, z0, dx, dy, dz), ...]}."""
+    def boxes(self, sent=()):
+        """What the drawing shows: {layer: [(x0, y0, z0, dx, dy, dz), ...]}.
+
+        Args:
+            sent: Kinds of run a design has sent, drawn from the design and so left out of the routes.
+        """
         thin, z = 0.02, self.ground - 0.02
         routes = []
         for r in self.site.routes:
             for lane in self.lanes(r.name):
-                half, deep = lane.wide / 2, self.ground - self.depth(lane.kind, lane.points)
-                for a, b in zip(lane.points, lane.points[1:]):
-                    routes.append((min(a[0], b[0]) - half, min(a[1], b[1]) - half, deep - lane.wide,
-                                   abs(a[0] - b[0]) + lane.wide, abs(a[1] - b[1]) + lane.wide, lane.wide))
-                x, y = lane.points[-1]
-                routes.append((x - half, y - half, deep, lane.wide, lane.wide, RISER - deep))
+                if lane.kind not in sent:
+                    routes += path_boxes(self.path(r.name, lane.kind, lane.wide, lane.wide), lane.wide, lane.wide)
         return {"yards": [r.box(z, thin) for r in self.yards.values()],
                 "keep_clear": [r.box(z, thin * 1.5) for r in self.clear.values()], "routes": routes}
 
@@ -306,7 +310,7 @@ class SitePlan:
         for r in self.site.routes:
             lanes = self.lanes(r.name)
             trenches[r.name] = [(l, _solids(self.path(r.name, l.kind, l.wide, l.wide), l.wide)) for l in lanes]
-            room = Rect(*(self.g.get(f"{r.end}_{k}_m") for k in ("x", "y", "length", "width")))
+            room = self.room(r.end)
             for l in lanes:
                 x, y = l.points[-1]
                 foot = Rect(x - l.wide / 2, y - l.wide / 2, l.wide, l.wide)
@@ -318,6 +322,17 @@ class SitePlan:
                 if any(solids.gap(p, q) < -TOUCH for _, ps in trenches[a] for _, qs in trenches[b] for p in ps for q in qs):
                     found.append(f"The {a} and {b} routes run into each other")
         return found
+
+
+def path_boxes(points, wide, high):
+    """A run's legs as upright boxes (x0, y0, z0, dx, dy, dz) for the drawing; each leg must be level or straight up."""
+    found = []
+    for a, b in zip(points, points[1:]):
+        up = high / 2 if abs(a[2] - b[2]) < TOUCH else 0.0
+        low = min(a[2], b[2]) - up
+        found.append((min(a[0], b[0]) - wide / 2, min(a[1], b[1]) - wide / 2, low,
+                      abs(a[0] - b[0]) + wide, abs(a[1] - b[1]) + wide, abs(a[2] - b[2]) + 2 * up))
+    return found
 
 
 def _solids(points, wide):

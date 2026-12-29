@@ -115,6 +115,26 @@ layers:
     group: Architectural
     color: "#2F7F86"
 
+equipment:                      # each kind of item or run in the disciplines' designs. Its layer is in its discipline's
+                                # section of the panel. symbol: the mark on top of it (see symbols.py)
+  chiller: {label: Chillers, color: "#5B8DB8", symbol: fans}
+  dry cooler: {label: Dry coolers, color: "#C98A4B", symbol: fans}
+  cooling unit: {label: Cooling units, color: "#5B8DB8", symbol: fans}
+  pump: {label: Pumps, color: "#6FA8A0", symbol: pump}
+  chilled water supply: {label: Chilled water supply, color: "#1F5FA8"}
+  chilled water return: {label: Chilled water return, color: "#7FB0DE"}
+  warm water supply: {label: Warm water supply, color: "#D9822B"}
+  warm water return: {label: Warm water return, color: "#B5442E"}
+  generator: {label: Generators, color: "#8E9A5B", symbol: generator}
+  transformer: {label: Transformers, color: "#9A8F7A", symbol: transformer}
+  switchgear: {label: Switchgear, color: "#A7A2B8"}
+  ups: {label: UPS, color: "#A7A2B8"}
+  panel: {label: Panels, color: "#A7A2B8"}
+  duct bank: {label: Duct banks, color: "#B8862F"}
+  conduit: {label: Conduits, color: "#B8862F"}
+  busway: {label: Busway, color: "#B8862F"}
+  cable tray: {label: Cable trays, color: "#B8862F"}
+
 dimensions:                     # dimension lines and their labels
   color: "#2C2C2A"
   text_px: 12
