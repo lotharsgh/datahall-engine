@@ -7,7 +7,7 @@
   html, body { margin: 0; height: 100%; font: 14px system-ui, sans-serif; color: #2c2c2a; }
   #app { position: fixed; inset: 0; }
   #title { position: fixed; top: 12px; left: 16px; font-weight: 600; }
-  #legend { position: fixed; top: 52px; right: 16px; background: #ffffffcc;   /* right: dimensions sit top and left */
+  #legend { position: fixed; top: 52px; right: 16px; background: #ffffffcc;   /* the plan opens clear of it: see fitPlan() */
             padding: 8px 10px; border-radius: 6px; }
   #legend label { display: flex; gap: 6px; align-items: center; margin: 3px 0; cursor: pointer; }
   #legend .lhead { display: flex; gap: 6px; align-items: center; margin: 4px 0; cursor: pointer;
@@ -130,15 +130,43 @@ orthoControls.zoomToCursor = true;
 orthoControls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };  // left-drag: zoom box
 orthoControls.enabled = false;
 
-function fitPlan() {
-  // Show the building plus the dimensions outside it, whatever the window's shape.
-  const margin = 3 * data.dimension_style.offset_m + 1.5;     // three tiers of dimensions
+function planFrame(w, h, cover, box) {
+  // Where a plan has to be centred, and its scale, to show `box` (metres: x0, x1 down the screen,
+  // y0, y1 across it) in a w x h pixel window without going under what covers its edges
+  // (cover: pixels at the top, right, bottom and left).
+  const wide = Math.max(w - cover.left - cover.right, 0.4 * w), high = Math.max(h - cover.top - cover.bottom, 0.4 * h);
+  const scale = Math.max((box.y1 - box.y0) / wide, (box.x1 - box.x0) / high);        // metres in a pixel
+  return { half: scale * h / 2,
+           x: (box.x0 + box.x1) / 2 - (cover.top + high / 2 - h / 2) * scale,
+           y: (box.y0 + box.y1) / 2 - (cover.left + wide / 2 - w / 2) * scale };
+}
+
+let planHome = null;                      // where the plan opens: { x, y }
+
+function atPlanHome() {
+  // True while nobody has moved or zoomed the plan.
+  return planHome !== null && ortho.zoom === 1 && Math.hypot(ortho.position.x - planHome.x, ortho.position.y - planHome.y) < 1e-3;
+}
+
+function fitPlan(home = false) {
+  // Scale the plan to the building and its dimensions (above and to the right of it), clear of the
+  // title, the layer panel and the hint. home: also go back to where it opens.
+  home = home || atPlanHome();
+  const edge = (id) => document.getElementById(id).getBoundingClientRect(), space = 10;
+  const tiers = 3 * data.dimension_style.offset_m + 1.5, little = 1.5;
+  const cover = { top: Math.max(edge("title").bottom, edge("modes").bottom) + space, left: space,
+                  right: innerWidth - edge("legend").left + space, bottom: innerHeight - edge("help").top + space };
+  const { half, x, y } = planFrame(innerWidth, innerHeight, cover, { x0: -tiers, x1: L + little, y0: -little, y1: W + tiers });
   const aspect = innerWidth / innerHeight;
-  const half = Math.max((L + 2 * margin) / 2, (W + 2 * margin) / 2 / aspect);
   Object.assign(ortho, { left: -half * aspect, right: half * aspect, top: half, bottom: -half });
+  planHome = { x, y };
+  if (home) {
+    ortho.zoom = 1;
+    ortho.position.set(x, y, 100);
+    orthoControls.target.set(x, y, 0);
+  }
   ortho.updateProjectionMatrix();
 }
-fitPlan();
 
 let camera = persp, controls = perspControls;
 
@@ -556,7 +584,7 @@ function saveView() {
       theme, mode, dims: showDims.checked, panelOpen, open: [...openGroups],
       layers: Object.fromEntries(Object.entries(boxes).map(([name, box]) => [name, box.checked])),
       persp: { position: persp.position.toArray(), target: perspControls.target.toArray(), fov: persp.fov },
-      ortho: { position: ortho.position.toArray(), target: orthoControls.target.toArray(), zoom: ortho.zoom },
+      ortho: { position: ortho.position.toArray(), target: orthoControls.target.toArray(), zoom: ortho.zoom, home: atPlanHome() },
     }));
   } catch (e) { /* no storage here: the view just starts from the defaults */ }
 }
@@ -576,7 +604,7 @@ function restoreView() {
         persp.position.fromArray(v.persp.position); perspControls.target.fromArray(v.persp.target);
         if (v.persp.fov > 0 && v.persp.fov <= perspHome.fov) { persp.fov = v.persp.fov; persp.updateProjectionMatrix(); }
       }
-      if (xyz(v.ortho?.position) && xyz(v.ortho?.target) && v.ortho.zoom > 0) {
+      if (!v.ortho?.home && xyz(v.ortho?.position) && xyz(v.ortho?.target) && v.ortho.zoom > 0) {
         ortho.position.fromArray(v.ortho.position); orthoControls.target.fromArray(v.ortho.target);
         ortho.zoom = v.ortho.zoom; ortho.updateProjectionMatrix();
       }
@@ -586,6 +614,7 @@ function restoreView() {
   viewReady = true;
   saveView();
 }
+fitPlan(true);                            // now that the layer panel has its size
 restoreView();
 perspControls.addEventListener("change", saveView);
 orthoControls.addEventListener("change", saveView);
@@ -849,10 +878,7 @@ function resetView() {
   panelOpen = true;
   showPanel();
   if (mode === "plan") {
-    ortho.position.set(centre.x, centre.y, 100);
-    orthoControls.target.copy(centre);
-    ortho.zoom = 1;
-    fitPlan();
+    fitPlan(true);
   } else {
     persp.position.copy(perspHome.position);
     perspControls.target.copy(perspHome.target);

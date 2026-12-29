@@ -16,15 +16,16 @@ def test_each_dimension_measures_the_value_it_labels():
 def test_chains_add_up_to_the_overall_dimension():
     v = layout_values(40, 20, 2, 1)                   # one pair: no hot aisle in the chain
     dims = layout_dimensions(v)
-    along = [d for d in dims if d["start"][1] == -DRAWING.dimensions.offset_m]
+    along = [d for d in dims if d["start"][1] == d["end"][1] == v["slab_width_m"] + DRAWING.dimensions.offset_m]
     assert sum(math.dist(d["start"], d["end"]) for d in along) == pytest.approx(v["hall_length_m"])
     assert "hot_aisle_m" not in [d["name"] for d in dims]
 
 
 def test_dimensions_sit_outside_the_hall():
-    for dim in layout_dimensions(layout_values(250, 20, 13, 7)):
+    v = layout_values(250, 20, 13, 7)
+    for dim in layout_dimensions(v):
         x, y, _ = dim["start"]
-        assert x < 0 or y < 0, dim["name"]            # beyond the x = 0 or y = 0 edge
+        assert x < 0 or y > v["slab_width_m"], dim["name"]     # above or to the right, in the studio's plan
 
 
 def test_extension_lines_run_from_the_features_past_the_dimension_line():

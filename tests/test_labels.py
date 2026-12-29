@@ -209,3 +209,21 @@ def test_a_sections_checkbox_shows_all_none_or_some_of_its_layers():
     assert group_state([False, False]) == "none"
     assert group_state([True, False, True]) == "some"         # shown as a dash
     assert group_state([True]) == "all"
+
+
+@pytest.mark.parametrize("w, h", [(1354, 750), (700, 900), (2400, 600)])
+def test_the_plan_opens_clear_of_the_title_and_the_layer_panel(w, h):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    js = re.search(r"^function planFrame\(w, h, cover, box\) \{.*?^\}", PAGE.read_text(encoding="utf-8"), re.S | re.M).group(0)
+    cover, box = {"top": 60, "right": 210, "bottom": 40, "left": 10}, {"x0": -4.5, "x1": 33, "y0": -1.5, "y1": 48.8}
+    out = subprocess.run([node, "-e", f"{js}\nconsole.log(JSON.stringify(planFrame({w}, {h}, {json.dumps(cover)}, {json.dumps(box)})));"],
+                         capture_output=True, text=True, check=True).stdout
+    view = json.loads(out)
+    scale = 2 * view["half"] / h                                     # metres in a pixel; x runs down the screen, y across it
+    left, right = (w / 2 + (box[k] - view["y"]) / scale for k in ("y0", "y1"))
+    top, bottom = (h / 2 + (box[k] - view["x"]) / scale for k in ("x0", "x1"))
+    assert left >= cover["left"] - 1e-6 and right <= w - cover["right"] + 1e-6
+    assert top >= cover["top"] - 1e-6 and bottom <= h - cover["bottom"] + 1e-6
+    assert right - left == pytest.approx(w - 220) or bottom - top == pytest.approx(h - 100)           # and as big as fits

@@ -423,7 +423,7 @@ def layout_dimensions(v):
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
     end, side = v["end_clearance_m"], v["side_clearance_m"]
     L, W, row = v["hall_length_m"], v["hall_width_m"], v["row_length_m"]
-    hx, hy = v["data_hall_x_m"], v["data_hall_y_m"]
+    hx, hy, far = v["data_hall_x_m"], v["data_hall_y_m"], v["slab_width_m"]
     st = DRAWING.dimensions
     off, gap, over, z = st.offset_m, st.extension_gap_m, st.extension_overshoot_m, 0.05
 
@@ -436,11 +436,12 @@ def layout_dimensions(v):
                                ((x1 - gap, y1, z), (xd - over, y1, z))]}
 
     def along(name, x0, x1, tier, y0, y1):
-        """A dimension measured along the hall (along x), drawn beyond the y = 0 edge."""
-        yd = -tier * off
+        """A dimension measured along the hall (along x), drawn beyond the far y edge, where the hall
+        reaches the building's side and no buried route comes in. y0 and y1 are where the features end."""
+        yd = far + tier * off
         return {"name": name, "start": (x0, yd, z), "end": (x1, yd, z),
-                "extensions": [((x0, y0 - gap, z), (x0, yd - over, z)),
-                               ((x1, y1 - gap, z), (x1, yd - over, z))]}
+                "extensions": [((x0, y0 + gap, z), (x0, yd + over, z)),
+                               ((x1, y1 + gap, z), (x1, yd + over, z))]}
 
     # Across the hall: the first row pair as the typical bay, then the overall width.
     ys = [hy + y for y in (0, side, side + d, side + d + cold, side + 2 * d + cold)]
@@ -455,10 +456,11 @@ def layout_dimensions(v):
 
     # Along the hall: clearance, row, clearance, then the overall length.
     xs = [hx, hx + end, hx + end + row, hx + L]
-    dims += [along(n, x0, x1, 1, hy if x0 == hx else hy + side, hy if x1 == hx + L else hy + side)
+    wall, rows = hy + W, hy + W - side
+    dims += [along(n, x0, x1, 1, wall if x0 == hx else rows, wall if x1 == hx + L else rows)
              for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "end_clearance_m"], xs, xs[1:])]
-    dims.append(along("hall_length_m", hx, hx + L, 2, hy, hy))
-    dims.append(along("slab_length_m", 0, v["slab_length_m"], 3, 0, 0))
+    dims.append(along("hall_length_m", hx, hx + L, 2, wall, wall))
+    dims.append(along("slab_length_m", 0, v["slab_length_m"], 3, far, far))
     return tidy_extensions(dims, st.min_extension_m)
 
 
