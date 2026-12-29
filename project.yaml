@@ -3,9 +3,11 @@ project: Sample data hall
 source: project requirement
 
 it_load: 10000 kW
-kw_per_rack: 40 kW
-liquid_cooled_share: 0.7        # not used yet
 location: Albuquerque, New Mexico
-spares: 1
+
+# When the hardware is chosen, these replace the stand-in rack in rules/white_space.yaml:
+# kw_per_rack: 40 kW
+# rack_weight: 2650 lb
+# liquid_cooled_share: 0.7
 
 changes: []                     # such as {name: duct_bank_cover, value: 42 in, reason: client standard}

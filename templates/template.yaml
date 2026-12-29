@@ -5,14 +5,12 @@
 project_inputs:                 # is: the kind of value. optional: the rule files have one to use when the project says nothing
   compute:                      # what the facility is for; everything else follows
     - {name: it_load, is: power}
-    - {name: kw_per_rack, is: power}
-    - {name: rack_weight, is: weight, optional: true}
-    - {name: liquid_cooled_share, is: share}          # of the racks' heat, 0 to 1; the rest leaves by air
+    - {name: kw_per_rack, is: power, optional: true}              # these three come with the hardware: give them
+    - {name: rack_weight, is: weight, optional: true}             # when it is chosen, and until then white space
+    - {name: liquid_cooled_share, is: share, optional: true}      # uses the stand-in rack in its rule file
   site:
     - {name: location, is: text}
     - {name: frost_depth, is: length, optional: true}
-  owner:
-    - {name: spares, is: count}                       # extra units of each kind of plant: 1 is N+1
 
 disciplines:                    # assume: what to work with until the real thing arrives
   white_space:
@@ -20,6 +18,7 @@ disciplines:                    # assume: what to work with until the real thing
       - project_inputs
     sends:
       - rack_layout
+      - cooling_loads           # the racks' heat, by liquid and by air
 
   architectural:
     reads:
@@ -35,6 +34,7 @@ disciplines:                    # assume: what to work with until the real thing
     reads:
       - project_inputs
       - rack_layout
+      - cooling_loads
       - rooms
       - electrical_equipment
     assume:
@@ -68,6 +68,7 @@ disciplines:                    # assume: what to work with until the real thing
 
 from_the_building_model:        # sent by the rule files and schedules we already have
   - rack_layout
+  - cooling_loads
   - rooms
   - doors
   - windows
@@ -85,6 +86,7 @@ buried:                         # what a kind of run keeps to below ground, by t
   duct bank: {cover: duct_bank_cover, apart: duct_bank_spacing}
 
 defaults:                       # the usual values; a project changes one by name and says why
+  spares: {value: 1, is: count, assumption: "extra units of each kind of plant; 1 is N+1", source: "TBD: owner"}
   ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
   duct_bank_cover: {value: 36 in, is: length, assumption: "ground to the top of the bank; an owner's standard, not code",
                     source: "University of Missouri design guideline 33 71 19, 2.1.4"}

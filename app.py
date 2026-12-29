@@ -817,6 +817,7 @@ def results(g):
     cols[3].metric("Building", f"{g.shown(g.get('slab_length_m'), 'm')} x {g.shown(g.get('slab_width_m'), 'm')}")
     cols[4].metric("Hall floor load", g.shown(g.get("floor_load_kpa"), "kPa"))
     cols[5].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
+    st.caption(f"Rack heat: {g.get('liquid_load_kw'):,.0f} kW by liquid, {g.get('air_load_kw'):,.0f} kW by air")
 
     # Checks
     failing = g.violations()

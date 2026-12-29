@@ -11,7 +11,7 @@ from workflow import ASSUMED, Workflow, report, schedule_rows, schedule_table, s
 
 SAMPLES = Path(__file__).parent / "data" / "designs"
 GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "kw_per_rack": 40, "liquid_cooled_share": 0.5,
-         "location": "here", "spares": 1}
+         "location": "here"}
 
 
 def this(**more):
@@ -32,8 +32,9 @@ def standing(work, discipline):
 def test_nobody_but_white_space_can_start_without_a_building():
     states = {s.discipline: s.state for s in Workflow(this(), []).standings()}
     assert states.pop("white_space") == "can start" and set(states.values()) == {"waiting"}
-    assert standing(Workflow(this(), []), "mechanical").waiting_for == [("rack_layout", "white_space"), ("rooms", "architectural")]
-    with pytest.raises(ValueError, match="mechanical can't start: it needs rack_layout from white_space, rooms from architectural"):
+    assert standing(Workflow(this(), []), "mechanical").waiting_for == [
+        ("rack_layout", "white_space"), ("cooling_loads", "white_space"), ("rooms", "architectural")]
+    with pytest.raises(ValueError, match="mechanical can't start: it needs rack_layout from white_space, cooling_loads from white_space, rooms from architectural"):
         Workflow(this(), []).used("mechanical")
 
 
@@ -65,6 +66,10 @@ def test_a_change_names_only_those_who_used_the_old_one():
     assert standing(after, "electrical").changed == ["mechanical_equipment has changed"] and standing(after, "mechanical").state == "up to date"
     g.set("density_kw", 80)
     assert "rack_layout has changed" in standing(Workflow(this(), designs.values(), g), "mechanical").changed
+    hotter = sample_graph()
+    hotter.set("liquid_cooled_share", 0.9)
+    late = Workflow(this(), designs.values(), hotter)                                                       # only mechanical reads the heat
+    assert standing(late, "mechanical").changed == ["cooling_loads has changed"] and standing(late, "electrical").changed == []
     more = Workflow(this(it_load="12 MW"), designs.values(), sample_graph())
     assert standing(more, "electrical").changed == ["project_inputs has changed"]
     alone = Workflow(this(), [designs["mechanical"]], sample_graph())
@@ -77,6 +82,16 @@ def test_what_is_still_owed():
     e = e.model_copy(update={"not_needed": {"busway": "cable instead"}, "schedules": {"panel": [{"panel": "P1"}]}})
     assert standing(Workflow(this(), [e], sample_graph()), "electrical").owes == []
     assert standing(Workflow(this(), [e], sample_graph()), "electrical").state == "sent"                     # it doesn't say what it used
+
+
+def test_values_nobody_has_confirmed_keep_a_discipline_preliminary():
+    g = sample_graph()
+    s = standing(Workflow(this(), [], g), "white_space")
+    assert s.status == "preliminary" and "rack_width_m" in s.to_confirm
+    for name in s.to_confirm:
+        g.nodes[name].source = "rack vendor's data sheet"
+    s = standing(Workflow(this(), [], g), "white_space")
+    assert (s.status, s.to_confirm) == ("confirmed", [])
 
 
 def test_two_designs_from_one_discipline_are_refused():

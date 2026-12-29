@@ -20,14 +20,6 @@ inputs:
     source: SI definition
     assumption: named, so no bare 1000 hides a unit conversion inside a formula
 
-  - name: rack_weight_kg
-    from_project: rack_weight        # when project.yaml gives it; until then:
-    value: 1200
-    units: kg
-    category: criterion
-    assumption: loaded rack weight
-    source: "TBD: OCP Open Data Center Spec"
-
   - name: slab_capacity_kpa
     value: 12.0
     units: kPa

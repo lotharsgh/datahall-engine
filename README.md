@@ -28,6 +28,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Guardrails.** Schema validation of rule files, clear errors for duplicate names across files, dependency cycles and for formulas that reference unknown nodes; exception-safe cleanup; calculated values and physical constants cannot be set.
 - **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned.
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs and along the side walls the outer rows blow at; hall length and width follow from the layout.
+- **White space.** Which rack, how many, how they stand, the room they need, and the heat they give off by liquid and by air, all in `rules/white_space.yaml`. A project starts with little more than its compute power, so the file has a stand-in rack until the hardware is chosen. The architect owns the hall itself: if it is given a size, it must hold the racks and their clearances.
 - **Rooms.** The architect lists each room in `rules/architectural.yaml`: its clear inside size, and where it starts (after another room and the wall between, aligned with a room, or at a distance). Sizes and positions can be formulas, so the data hall is sized by its racks and its neighbors move with it. Default exterior and partition walls, with any single wall set separately; near and away rules between rooms, each with a reason and a source; floor loads checked room by room. The slab grows and shrinks to fit, or is fixed and fails when the rooms outgrow it. Overlapping rooms, missing wall space and broken location rules fail by name; floor area in no room is reported. The layout in the repo is a placeholder that exercises the engine, not a building design.
 - **Doors, exits and delivery routes.** Each door joins two rooms, or a room and an outside edge, with its clear opening; it is centered on the shared wall unless placed, works both ways unless it is one way, and is drawn as a double door when wider than a set width. The engine checks that each door fits its wall, that every room has a way outside, that a room has the number and spacing of ways out its engineer entered, and that a delivery's load passes every door and has room to turn. The numbers and their sources are the engineer's; a PASS means those are met, not that a building meets a code.
 - **Checks.** Pass/fail rules such as `floor_load_kpa <= slab_capacity_kpa`, reported with their message and listed for the agent.
@@ -116,7 +117,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `door_table.py` | The studio's door schedule: rows to doors and back, typed lengths, the YAML download |
 | `windows.py`, `window_table.py` | Windows and their catalog, and the studio's window schedule |
 | `swings.py` | What a door leaf sweeps, whether two doors hit each other, and a door's hand |
-| `project.yaml` | This project: its load, rack density, location and spares, and any change to the usual values with a reason |
+| `project.yaml` | This project: its compute power and location, the rack once it is chosen, and any change to the usual values with a reason |
 | `templates/template.yaml`, `templates/schedules/` | The same for every project: who reads what from whom, usual values, and the columns of each schedule |
 | `project.py` | Reads and checks the template and the project file |
 | `workflow.py` | Who can start, what is assumed, owed and out of date; schedules made from the designs; the joined report |
@@ -135,7 +136,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 786 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 793 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -159,7 +160,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (786 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (793 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

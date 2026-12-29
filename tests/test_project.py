@@ -9,7 +9,7 @@ from rules import load_rules
 from units import read_yaml
 
 GIVEN = {"project": "Test hall", "source": "the client", "it_load": "8 MW", "kw_per_rack": 80, "liquid_cooled_share": 0.5,
-         "location": "here", "spares": 1}
+         "location": "here"}
 
 
 def template(change=lambda data: None):
@@ -51,9 +51,9 @@ def test_a_template_that_does_not_hold_together_is_refused(change, why):
 
 
 @pytest.mark.parametrize("change, why", [
-    ({"it_load": None, "spares": None}, "still needed: it_load, spares"), ({"it_laod": 3}, "'it_laod' is not one of the project_inputs"),
+    ({"it_load": None, "location": None}, "still needed: it_load, location"), ({"it_laod": 3}, "'it_laod' is not one of the project_inputs"),
     ({"it_load": "10 ft"}, "it_load: can't read '10 ft' as a power"), ({"liquid_cooled_share": 70}, "a number from 0 to 1"),
-    ({"spares": 1.5}, "a whole number"), ({"source": ""}, "where its values come from"),
+    ({"changes": [{"name": "spares", "value": 1.5, "reason": "x"}]}, "a whole number"), ({"source": ""}, "where its values come from"),
     ({"changes": [{"name": "duct_bank_cover", "value": "42 in"}]}, "reason"),
     ({"changes": [{"name": "duct_cover", "value": "42 in", "reason": "x"}]}, "'duct_cover' is not one of the template's defaults"),
     ({"changes": [{"name": "duct_bank_cover", "value": "slab_length_m", "reason": "x"}]}, "can't read")])
@@ -82,6 +82,16 @@ def test_the_rules_run_on_the_projects_values():
     rack = g.nodes["rack_weight_kg"]
     heavy = load_rules(project=Project(GIVEN | {"rack_weight": "4000 lb"}, load_template())).nodes["rack_weight_kg"]
     assert "TBD" in rack.source and heavy.value == pytest.approx(1814.369, abs=0.01) and (heavy.source, heavy.assumption) == ("the client", "")
+
+
+def test_a_project_needs_only_its_load_and_its_place():
+    """Which rack, and so how its heat leaves, isn't known at the start: white space has a stand-in until it is."""
+    start = {k: GIVEN[k] for k in ("project", "source", "it_load", "location")}
+    g = load_rules(project=Project(start, load_template()))
+    assert g.nodes["density_kw"].source.startswith("TBD") and g.get("racks") > 0
+    assert g.get("liquid_load_kw") + g.get("air_load_kw") == pytest.approx(8000)
+    chosen = load_rules(project=Project(GIVEN, load_template()))
+    assert (chosen.get("liquid_load_kw"), chosen.get("air_load_kw")) == (4000, 4000)
 
 
 def test_a_rule_that_asks_the_project_for_something_it_does_not_have(tmp_path):

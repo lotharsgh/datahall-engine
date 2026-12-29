@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-27 by graph_engine.py.
+Generated 2026-12-29 by graph_engine.py.
 
 ## Inputs
 
@@ -50,6 +50,7 @@ Generated 2026-12-27 by graph_engine.py.
 | `frost_depth_m` | 2'-0" | 0.61 m | typical for the area | criterion | TBD: local building department |
 | `hot_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `lap_diameters` | 40 bar diameters | 40 bar diameters | lap splice length as a multiple of the bar diameter (default 40) | criterion | TBD: structural engineer, per the governing concrete code |
+| `liquid_cooled_share` | 0.7 | 0.7 | stand-in; part of the rack's heat that liquid carries away, 0 to 1; the rest goes to the air | criterion | TBD: rack vendor, when the hardware is chosen |
 | `max_bar_spacing_m` | 1'-6" | 0.457 m | largest spacing allowed | criterion | TBD: structural engineer, per the governing concrete code |
 | `max_racks_per_row` | 20 racks | 20 racks |  | criterion | TBD: OCP Open Data Center Spec |
 | `partition_wall_m` | 6" | 0.152 m | default wall between rooms, finished face to finished face | criterion | TBD: architect |
@@ -77,7 +78,7 @@ Generated 2026-12-27 by graph_engine.py.
 | `tie_hook_diameters` | 6 bar diameters | 6 bar diameters | straight extension past the bend of a tie hook (90 or 135 degrees), as a multiple of the tie bar diameter | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #5 ties) |
 | `tie_hook_min_m` | 3" | 0.076 m | least straight extension of a 135 degree tie hook | criterion | TBD: structural engineer, per the governing concrete code |
 | `window_side_margin_m` | 1'-6" | 0.457 m | least distance from a window to a side wall | criterion | TBD: architect |
-| `density_kw` | 40 kW/rack | 40 kW/rack |  | requirement | project requirement |
+| `density_kw` | 40 kW/rack | 40 kW/rack | stand-in rack | requirement | TBD: owner, when the hardware is chosen |
 | `it_load_kw` | 10,000 kW | 10,000 kW |  | requirement | project requirement |
 
 ## Calculations
@@ -92,37 +93,39 @@ Generated 2026-12-27 by graph_engine.py.
 - **Formula:** `min(max_racks_per_row, racks)`
 - **Inputs:** `max_racks_per_row` = 20 racks, `racks` = 250 racks
 
-### 3. `rows` = 13
-
-- **Formula:** `ceil(racks / racks_per_row)`
-- **Inputs:** `racks` = 250 racks, `racks_per_row` = 20 racks
-
-### 4. `row_pairs` = 7
-
-- **Formula:** `ceil(rows / 2)`
-- **Inputs:** `rows` = 13
-
-### 5. `row_length_m` = 39'-4 1/2" (12 m)
+### 3. `row_length_m` = 39'-4 1/2" (12 m)
 
 - **Formula:** `racks_per_row * rack_width_m + (racks_per_row - 1) * rack_gap_m`
 - **Inputs:** `racks_per_row` = 20 racks, `rack_width_m` = 1'-11 5/8" (0.6 m), `rack_gap_m` = 0" (0 m)
 - **Assumption:** gaps only between racks, none at the row ends
 
-### 6. `hall_length_m` = 49'-2 1/2" (15 m)
+### 4. `hall_length_m` = 49'-2 1/2" (15 m)
 
 - **Formula:** `row_length_m + 2 * end_clearance_m`
 - **Inputs:** `row_length_m` = 39'-4 1/2" (12 m), `end_clearance_m` = 4'-11" (1.5 m)
+- **Assumption:** what the racks need along the rows, end clearances included
 
-### 7. `hall_width_m` = 116'-1 3/4" (35.4 m)
-
-- **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
-- **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 3'-11 1/4" (1.2 m), `hot_aisle_m` = 3'-11 1/4" (1.2 m), `side_clearance_m` = 4'-11" (1.5 m)
-
-### 8. `slab_length_m` = 103'-4 1/2" (31.51 m)
+### 5. `slab_length_m` = 103'-4 1/2" (31.51 m)
 
 - **Formula:** `slab_fixed_flag * slab_fixed_length_m + (1 - slab_fixed_flag) * rooms_length_m`
 - **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_length_m` = 110'-0" (33.528 m), `rooms_length_m` = 103'-4 1/2" (31.51 m)
 - **Assumption:** final concrete size along the rows; what the rooms and exterior walls need, unless the slab is fixed
+
+### 6. `rows` = 13
+
+- **Formula:** `ceil(racks / racks_per_row)`
+- **Inputs:** `racks` = 250 racks, `racks_per_row` = 20 racks
+
+### 7. `row_pairs` = 7
+
+- **Formula:** `ceil(rows / 2)`
+- **Inputs:** `rows` = 13
+
+### 8. `hall_width_m` = 116'-1 3/4" (35.4 m)
+
+- **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
+- **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 3'-11 1/4" (1.2 m), `hot_aisle_m` = 3'-11 1/4" (1.2 m), `side_clearance_m` = 4'-11" (1.5 m)
+- **Assumption:** what the racks need across the rows, side clearances included
 
 ### 9. `slab_width_m` = 116'-9 3/4" (35.603 m)
 
@@ -130,15 +133,16 @@ Generated 2026-12-27 by graph_engine.py.
 - **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_width_m` = 120'-0" (36.576 m), `rooms_width_m` = 116'-9 3/4" (35.603 m)
 - **Assumption:** final concrete size across the rows; what the rooms and exterior walls need, unless the slab is fixed
 
-### 10. `hall_area_m2` = 5,715.636 ft² (531 m²)
-
-- **Formula:** `hall_length_m * hall_width_m`
-- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
-
-### 11. `facility_kw` = 13,000 kW
+### 10. `facility_kw` = 13,000 kW
 
 - **Formula:** `it_load_kw * pue`
 - **Inputs:** `it_load_kw` = 10,000 kW, `pue` = 1.3
+
+### 11. `hall_area_m2` = 5,715.636 ft² (531 m²)
+
+- **Formula:** `hall_length_m * hall_width_m`
+- **Inputs:** `hall_length_m` = 49'-2 1/2" (15 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Assumption:** the floor the rack layout needs
 
 ### 12. `floor_load_kpa` = 115.755 psf (5.542 kPa)
 
@@ -549,10 +553,23 @@ Generated 2026-12-27 by graph_engine.py.
 - **Inputs:** `slab_rebar_weight_kg` = 20,066.72 lb (9,102.111 kg), `footing_bottom_rebar_weight_kg` = 901.935 lb (409.111 kg), `footing_top_rebar_weight_kg` = 450.967 lb (204.555 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 - **Assumption:** slab, perimeter footing, corner steel and corner ties; laps along the footing's straight runs not yet included
 
+### 83. `liquid_load_kw` = 7,000 kW
+
+- **Formula:** `it_load_kw * liquid_cooled_share`
+- **Inputs:** `it_load_kw` = 10,000 kW, `liquid_cooled_share` = 0.7
+- **Assumption:** rack heat that leaves by liquid
+
+### 84. `air_load_kw` = 3,000 kW
+
+- **Formula:** `it_load_kw - liquid_load_kw`
+- **Inputs:** `it_load_kw` = 10,000 kW, `liquid_load_kw` = 7,000 kW
+- **Assumption:** rack heat that leaves by air
+
 ## Checks
 
 | Name | Formula | PASS/FAIL | Message |
 | --- | --- | --- | --- |
+| `hall_fits_racks_ok` | `hall_length_m <= data_hall_length_m + layout_tolerance_m and hall_width_m <= data_hall_width_m + layout_tolerance_m` | PASS |  |
 | `slab_fixed_flag_ok` | `slab_fixed_flag == 0 or slab_fixed_flag == 1` | PASS |  |
 | `slab_fits_rooms_ok` | `rooms_length_m <= slab_length_m + layout_tolerance_m and rooms_width_m <= slab_width_m + layout_tolerance_m` | PASS |  |
 | `electrical_floor_load_ok` | `electrical_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
@@ -603,6 +620,7 @@ Generated 2026-12-27 by graph_engine.py.
 | `footing_top_bar_offset_ok` | `footing_top_bar_offset_m - footing_top_bar_dia_m / 2 >= footing_side_cover_m and footing_top_bar_offset_m + footing_top_bar_dia_m / 2 <= footing_width_m - footing_side_cover_m` | PASS |  |
 | `footing_top_bar_clear_ok` | `footing_bar_layers_clear_m >= footing_bar_layer_min_clear_m` | PASS |  |
 | `stock_covers_lap_ok` | `rebar_stock_length_m >= 2 * max(slab_lap_m, footing_bottom_lap_m, footing_top_lap_m)` | PASS |  |
+| `liquid_cooled_share_ok` | `liquid_cooled_share >= 0 and liquid_cooled_share <= 1` | PASS |  |
 
 ## Bar list
 
@@ -625,7 +643,7 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 
 | Room | x | y | Length (x) | Width (y) | Height | Area | Floor load | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | sized by the rack layout | racks and clearances |
+| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
 | Electrical (`electrical`) | 50'-1/2" = `data_hall_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 13'-9 3/8" = `clear_height_m` | 560 ft² | 200 psf | placeholder size | TBD: architect |
 | Hall entry (`hall_entry`) | 50'-1/2" = `electrical_x_m` | 28'-10" = `electrical_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
 | UPS / battery (`ups_battery`) | 50'-1/2" = `electrical_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 44'-0" | 13'-9 3/8" = `clear_height_m` | 880 ft² | 240 psf | placeholder size | TBD: architect |

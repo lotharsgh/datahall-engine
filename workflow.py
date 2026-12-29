@@ -39,7 +39,9 @@ def _from_the_building(g):
     """What the building model sends: {output: its content}."""
     values = design_values(g)
     boxes = layout_boxes(values)
-    return {"rack_layout": boxes["racks"], "rooms": dict(zip(g.layout.rooms, boxes["rooms"])),
+    rack = [g.get(n) for n in ("density_kw", "rack_weight_kg")]
+    return {"rack_layout": [boxes["racks"], rack], "cooling_loads": [g.get("liquid_load_kw"), g.get("air_load_kw")],
+            "rooms": dict(zip(g.layout.rooms, boxes["rooms"])),
             "doors": [boxes["doors"], values["door_swings"], boxes["open_sides"]],
             "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"]}
 
@@ -54,6 +56,7 @@ class Standing:
     assumes: list = field(default_factory=list)      # outputs it works without for now
     changed: list = field(default_factory=list)      # why it is out of date, in words
     owes: list = field(default_factory=list)         # outputs and schedules not here yet
+    to_confirm: list = field(default_factory=list)   # inputs in its rule file whose source is still TBD
 
 
 class Workflow:
@@ -76,7 +79,7 @@ class Workflow:
         Raises:
             ValueError: If a discipline has two designs.
         """
-        self.project, self.template, self.designs = project, project.template, {}
+        self.project, self.template, self.designs, self.g = project, project.template, {}, g
         for d in designs:
             if d.discipline in self.designs:
                 raise ValueError(f"there are two {d.discipline} designs; send one file for each discipline")
@@ -109,6 +112,10 @@ class Workflow:
         d = self.template.disciplines[discipline]
         return [(r, self.template.sender(r)) for r in d.reads if r not in self.here and r not in d.assume]
 
+    def to_confirm(self, discipline):
+        """The inputs in a discipline's rule file that nobody has confirmed: their source starts with TBD."""
+        return [n.name for n in self.g.nodes.values() if n.discipline == discipline and not n.formula and (n.source or "").startswith("TBD")]
+
     def _changed(self, design):
         """Why a design is out of date: what it used is not what is here now."""
         why = []
@@ -130,7 +137,10 @@ class Workflow:
                 built = not owes and not does.schedules
                 assumes = [] if built else [r for r in does.reads if r in does.assume and r not in self.here]
                 owes += [f"{s} schedule" for s in does.schedules]
-                found.append(Standing(name, "up to date" if built else "waiting" if waiting else "can start", "", waiting, assumes, [], owes))
+                unsure = self.to_confirm(name) if built else []
+                status = "" if not built else "preliminary" if unsure else "confirmed"
+                found.append(Standing(name, "up to date" if built else "waiting" if waiting else "can start", status, waiting, assumes,
+                                      [], owes, unsure))
                 continue
             owes += [f"{s} schedule" for s in does.schedules if s not in design.schedules and s not in design.not_needed]
             changed = self._changed(design)
@@ -160,6 +170,7 @@ def standing_table(work):
         notes = [f"needs {o} from {who}" for o, who in s.waiting_for] + s.changed
         notes += [f"assumes {o}: {work.assumption(s.discipline, o)}" for o in s.assumes]
         notes += ["doesn't say what it used"] if s.state == "sent" else []
+        notes += [f"{len(s.to_confirm)} values still to confirm"] if s.to_confirm else []
         state = f"{s.state} ({s.status})" if s.status else s.state
         rows.append([s.discipline, state, "; ".join(notes) or "-", ", ".join(s.owes) or "-"])
     return table(["Discipline", "Stands at", "Why", "Still owes"], rows)

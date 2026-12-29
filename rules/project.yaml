@@ -5,8 +5,3 @@ inputs:
     from_project: it_load            # the value is in project.yaml
     units: kW
     category: requirement
-
-  - name: density_kw
-    from_project: kw_per_rack
-    units: kW/rack
-    category: requirement

@@ -1,20 +1,120 @@
+# The computers: which rack, how many, how they stand, the room they need and the heat they give off.
+# Everything else follows from this. Until the owner picks the hardware, the rack below is a stand-in,
+# and a value the project gives (from_project) replaces the one here.
 discipline: white_space
 
 inputs:
-  - name: rack_gap_m
-    value: 0.0
-    units: m
-    category: criterion
-    source: "TBD: rack vendor"
-    assumption: bayed racks bolt side to side, so no gap
+  # the rack
+  - {name: density_kw, from_project: kw_per_rack, value: 40, units: kW/rack, category: requirement, assumption: stand-in rack, source: "TBD: owner, when the hardware is chosen"}
+  - {name: rack_weight_kg, from_project: rack_weight, value: 1200, units: kg, category: criterion, assumption: loaded rack weight, source: "TBD: OCP Open Data Center Spec"}
+  - {name: liquid_cooled_share, from_project: liquid_cooled_share, value: 0.7, category: criterion, assumption: "stand-in; part of the rack's heat that liquid carries away, 0 to 1; the rest goes to the air", source: "TBD: rack vendor, when the hardware is chosen"}
+  - {name: rack_width_m, value: 0.6, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_depth_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_height_m, value: 2.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  # how they stand
+  - {name: rack_gap_m, value: 0.0, units: m, category: criterion, assumption: "bayed racks bolt side to side, so no gap", source: "TBD: rack vendor"}
+  - {name: cold_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: hot_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: max_racks_per_row, value: 20, units: racks, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: end_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
 
 calculations:
+  - name: racks
+    formula: ceil(it_load_kw / density_kw)
+    units: racks
+
+  - name: racks_per_row
+    formula: min(max_racks_per_row, racks)
+    units: racks
+
+  - name: rows
+    formula: ceil(racks / racks_per_row)
+
+  - name: row_pairs
+    formula: ceil(rows / 2)
+
   - name: row_length_m
     formula: racks_per_row * rack_width_m + (racks_per_row - 1) * rack_gap_m
     units: m
     assumption: gaps only between racks, none at the row ends
 
+  - name: hall_length_m
+    formula: row_length_m + 2 * end_clearance_m
+    units: m
+    assumption: what the racks need along the rows, end clearances included
+
+  - name: hall_width_m
+    formula: row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m
+    units: m
+    assumption: what the racks need across the rows, side clearances included
+
+  - name: hall_area_m2
+    formula: hall_length_m * hall_width_m
+    units: m²
+    assumption: the floor the rack layout needs
+
+  - name: liquid_load_kw
+    formula: it_load_kw * liquid_cooled_share
+    units: kW
+    assumption: rack heat that leaves by liquid
+
+  - name: air_load_kw
+    formula: it_load_kw - liquid_load_kw
+    units: kW
+    assumption: rack heat that leaves by air
+
+checks:
+  - name: liquid_cooled_share_ok
+    rule: liquid_cooled_share >= 0 and liquid_cooled_share <= 1
+    message: The liquid-cooled share must be from 0 to 1
+
 examples:
+  - node: racks
+    given: {it_load_kw: 10000, density_kw: 40}
+    expect: 250
+    note: 10000 / 40 = 250 racks
+
+  - node: racks
+    given: {it_load_kw: 10001, density_kw: 40}
+    expect: 251
+    note: 250.025 rounds up; a partial rack is still a rack
+
+  - node: racks_per_row
+    given: {max_racks_per_row: 20, racks: 10}
+    expect: 10
+    note: fewer racks than a full row, so the row is short
+
+  - node: rows
+    given: {racks: 250, racks_per_row: 20}
+    expect: 13
+    note: 250 / 20 = 12.5, rounded up
+
+  - node: row_pairs
+    given: {rows: 13}
+    expect: 7
+    note: 13 / 2 = 6.5, rounded up; the last pair has one row
+
+  - node: hall_length_m
+    given: {row_length_m: 12.0, end_clearance_m: 1.5}
+    expect: 15.0
+    note: 12.0 + 2 x 1.5 = 15.0 m
+
+  - node: hall_width_m
+    given: {row_pairs: 7, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}
+    expect: 35.4
+    note: 7 x (2 x 1.2 + 1.2) + 6 x 1.2 + 2 x 1.5 = 25.2 + 7.2 + 3.0 = 35.4 m
+
+  - node: hall_width_m
+    given: {row_pairs: 1, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}
+    expect: 6.6
+    note: one pair has no hot aisle; 3.6 + 0 + 3.0 = 6.6 m
+
+  - node: hall_area_m2
+    given: {hall_length_m: 15.0, hall_width_m: 35.4}
+    expect: 531.0
+    note: 15.0 x 35.4 = 531 m²
+
   - node: row_length_m
     given: {racks_per_row: 20, rack_width_m: 0.6, rack_gap_m: 0.0}
     expect: 12.0
@@ -29,3 +129,18 @@ examples:
     given: {racks_per_row: 1, rack_width_m: 0.6, rack_gap_m: 0.05}
     expect: 0.6
     note: one rack has no gap; 1 x 0.6 + 0 x 0.05 = 0.6 m
+
+  - node: liquid_load_kw
+    given: {it_load_kw: 10000, liquid_cooled_share: 0.7}
+    expect: 7000
+    note: 70% of 10,000 kW
+
+  - node: air_load_kw
+    given: {it_load_kw: 10000, liquid_load_kw: 7000}
+    expect: 3000
+    note: what liquid doesn't take
+
+  - node: liquid_cooled_share_ok
+    given: {liquid_cooled_share: 70}
+    expect: false
+    note: 70% is written 0.7
