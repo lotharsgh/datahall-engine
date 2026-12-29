@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from graph_engine import Graph
 from doors import Access, Door, Exit, Route, access_nodes, access_section
 from openings import clash_nodes
+from project import load_project
 from rooms import SECTION as ROOMS, Layout, Room, RoomRule, Wall, item_node, layout_nodes, rooms_section
 from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
 from windows import Glazing, Window, WindowCatalog, window_nodes, windows_section
@@ -31,17 +32,34 @@ class Strict(BaseModel):
 
 class Input(Strict):
     name: str = NAME
-    value: int | float | str                         # a number in `units`, or a value with its own unit: "20 ft"
+    value: int | float | str | None = None           # a number in `units`, or a value with its own unit: "20 ft"
+    from_project: str | None = None                  # the project input that sets it, over any value here
     units: str = ""
     category: Literal["requirement", "criterion", "constant"]
-    source: str = Field(min_length=1)                # every input must say where it came from
+    source: str | None = Field(default=None, min_length=1)     # required with a value: it must say where it came from
     assumption: str = ""
 
     @model_validator(mode="after")
     def _units(self):
         """Declared unit must be the internal one; a value written with a unit is converted to it."""
+        if self.value is None and self.from_project is None:
+            raise ValueError(f"'{self.name}' needs a value, or from_project with the project input that sets it")
+        if self.value is not None and self.source is None:
+            raise ValueError(f"'{self.name}' has a value, so it needs a source")
         check_declared(self.name, self.units)
         self.value = to_internal(self.value, self.units)
+        return self
+
+    def for_project(self, project):
+        """This input as one project has it: the project's own value when it gives one."""
+        if self.from_project is None:
+            return self
+        if self.from_project not in project.inputs:
+            raise ValueError(f"'{self.name}': '{self.from_project}' is not one of the project_inputs in the template")
+        if self.from_project in project.given:
+            return self.model_copy(update={"value": project.given[self.from_project], "source": project.source, "assumption": ""})
+        if self.value is None:
+            raise ValueError(f"'{self.name}': the project must give {self.from_project}")
         return self
 
 
@@ -208,7 +226,7 @@ def set_bar(g, name, size, catalog=None):
     g.bars[name]["size"] = size
 
 
-def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catalog=None):
+def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catalog=None, project=None):
     """Build the design graph from the rule files.
 
     Args:
@@ -219,6 +237,7 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catal
             the repo's own rules, and for no schedules with any other folder.
         windows: A list of windows.Window to use in place of the listed ones, or None.
         catalog: A windows.WindowCatalog to use in place of catalog/windows.yaml, or None.
+        project: The project.Project whose values the rules run on; None for project.yaml.
 
     Returns:
         The Graph.
@@ -241,7 +260,13 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catal
                 raise ValueError(f"{path.name}: doors are listed here and in schedules/doors.yaml; keep one")
             use = doors if doors is not None else listed
             rf = rf if use is None else rf.model_copy(update={"doors": use})
-        inputs = [*rf.inputs] + [i for b in rf.bars for i in bar_inputs(b, rebar)]
+        try:
+            if any(i.from_project for i in rf.inputs):
+                project = project or load_project()
+            given = [i.for_project(project) for i in rf.inputs]
+        except ValueError as e:
+            raise ValueError(f"{path.name}: {e}") from e
+        inputs = given + [i for b in rf.bars for i in bar_inputs(b, rebar)]
         g.bars |= {b.name: {"rule": b, "size": b.size} for b in rf.bars}
         try:
             layout, access, glazing, made = _layout(g, rf, windows, catalog)

@@ -1,0 +1,12 @@
+# One row for each circuit. The electrical design sends the rows; the columns are what every panel schedule must say.
+title: Panel schedule
+made_from: rows
+columns:
+  - {name: panel, label: Panel, required: true}
+  - {name: circuit, label: Circuit, is: count, required: true}
+  - {name: serves, label: Serves, required: true}
+  - {name: breaker, label: Breaker, is: current, required: true}
+  - {name: poles, label: Poles, is: count, required: true}
+  - {name: voltage, label: Voltage, is: voltage, required: true}
+  - {name: load, label: Load, is: power, required: true}
+  - {name: wire, label: Wire}

@@ -39,6 +39,8 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Drawing standard as data.** Layer colors, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units, and bar-size pickers (#3 to #8, from the rebar catalog) for the slab, footing and tie bars. A picked size changes the bar's diameter and weight and everything downstream, and the calculation package marks it as a studio pick. Adding a control is a line of YAML, checked against the rule files.
 - **Door schedule.** Under Schedules in the studio's sidebar, every door in a table: move, resize, add or delete one and the drawing, checks and report follow. Adding a door offers only rooms that share a wall and says how big a door fits there as it is typed, keeping the trim and some finished wall clear of the side walls (8 in, set in `architectural.yaml`). Inside doors open into the room you reach from the lobby and outside doors open out, unless the schedule says otherwise; the studio works out the hand (LH, RH, LHR, RHR), the drawing shows each swing, and doors that hit each other or a wall fail by name. An entry can also be a roll-up door, or an open side with no door. An edit that can't work (a deleted door a delivery needs) says why, and the last doors that worked stay on screen. A new door starts at the default size in the rule file, with a sketch of where it lands in its wall. Tick a door in the table and *Edit door* opens the same fields filled in, to move it to another wall or change anything about it; *Delete door* names the ticked doors and asks before they go. The drawing follows the fields while a door or window is added or edited, before anything is saved. Undo and redo step through every change. On your own computer, *Save to project* writes `schedules/doors.yaml`, changing only the lines of doors that changed so comments stay; the online studio offers that file as a download instead. The page is public, so a length takes a plain measurement only, never a formula.
+- **One form for every discipline.** Each discipline's engine sends a YAML file in the same form: *items* (chillers, transformers, switchgear) as boxes with what they give and need, and *runs* (pipes, duct banks, busway) along a path. `coordination.py` joins the files with the building and finds what no single discipline can see in its own: a chilled water pipe through a duct bank, equipment nothing feeds, a buried run too shallow or too close to another, a pipe through the footing. Files hold measurements only, never formulas, so a file from someone else can't run code. The distances are in `templates/template.yaml`, each with its source.
+- **One template for every project.** No discipline can start without someone else's results. `templates/template.yaml` says what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources; `project.yaml` holds only what is particular to one project. `python workflow.py [folder of designs]` prints who can start, who is waiting and for whom, what is assumed, what is still owed, and whose design is out of date because something it used has changed; then the equipment and buried-run schedules and the checks across disciplines. What each schedule holds is a file in `templates/schedules/`.
 - **Window schedule.** Windows work like doors, with their sizes in a catalog (`catalog/windows.yaml`) by type: W1, W2 and so on. The studio offers only the sizes that fit the chosen wall and stay 18 in from its side walls (also in `architectural.yaml`), sizes are added, edited and deleted the same way as windows, and changing a size changes every window of that type; one that a window still uses can't be deleted; the report lists just the types in use. Each window has a sill height or follows the default. Two openings that overlap in one wall fail by name, and the studio says where the wall is free.
 
 
@@ -114,6 +116,12 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `door_table.py` | The studio's door schedule: rows to doors and back, typed lengths, the YAML download |
 | `windows.py`, `window_table.py` | Windows and their catalog, and the studio's window schedule |
 | `swings.py` | What a door leaf sweeps, whether two doors hit each other, and a door's hand |
+| `project.yaml` | This project: its load, rack density, location and spares, and any change to the usual values with a reason |
+| `templates/template.yaml`, `templates/schedules/` | The same for every project: who reads what from whom, usual values, and the columns of each schedule |
+| `project.py` | Reads and checks the template and the project file |
+| `workflow.py` | Who can start, what is assumed, owed and out of date; schedules made from the designs; the joined report |
+| `coordination.py` | The form every discipline sends its design in, its reader, and the checks across disciplines when they are joined |
+| `solids.py` | The space between boxes, pipes and ducts in any direction, or how deep they overlap |
 | `openings.py` | What doors and windows share: where an opening sits, whether it fits, how it is drawn, overlaps |
 | `schedule_file.py` | Saves an edited schedule or catalog, changing only the lines that changed |
 | `settings.yaml` | Display units: US or SI, and the US unit for each internal unit |
@@ -127,7 +135,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 702 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 786 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -151,7 +159,7 @@ python -m pytest --cov --cov-report=term-missing    # Test for code coverage (se
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (702 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (786 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

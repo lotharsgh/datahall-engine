@@ -1,0 +1,92 @@
+# What is the same for every project: what a project must tell us, who reads what from whom, what
+# each discipline sends, and the usual values. A project says only what is its own, in project.yaml.
+# What goes in each schedule is in templates/schedules/, one file for each.
+
+project_inputs:                 # is: the kind of value. optional: the rule files have one to use when the project says nothing
+  compute:                      # what the facility is for; everything else follows
+    - {name: it_load, is: power}
+    - {name: kw_per_rack, is: power}
+    - {name: rack_weight, is: weight, optional: true}
+    - {name: liquid_cooled_share, is: share}          # of the racks' heat, 0 to 1; the rest leaves by air
+  site:
+    - {name: location, is: text}
+    - {name: frost_depth, is: length, optional: true}
+  owner:
+    - {name: spares, is: count}                       # extra units of each kind of plant: 1 is N+1
+
+disciplines:                    # assume: what to work with until the real thing arrives
+  white_space:
+    reads:
+      - project_inputs
+    sends:
+      - rack_layout
+
+  architectural:
+    reads:
+      - project_inputs
+      - rack_layout
+    sends:
+      - rooms
+      - doors
+      - windows
+      - building_outline
+
+  mechanical:
+    reads:
+      - project_inputs
+      - rack_layout
+      - rooms
+      - electrical_equipment
+    assume:
+      electrical_equipment: {cooling: 5% of it_load, source: "TBD: electrical engineer"}
+    sends:
+      - mechanical_equipment
+      - piping
+
+  electrical:
+    reads:
+      - project_inputs
+      - rack_layout
+      - rooms
+      - mechanical_equipment
+    assume:
+      mechanical_equipment: {power: 30% of it_load, source: "TBD: mechanical engineer"}
+    sends:
+      - electrical_equipment
+      - duct_banks
+      - busway
+    schedules:
+      - panel
+
+  structural:
+    reads:
+      - project_inputs
+      - building_outline
+      - rack_layout
+    sends:
+      - footings
+
+from_the_building_model:        # sent by the rule files and schedules we already have
+  - rack_layout
+  - rooms
+  - doors
+  - windows
+  - building_outline
+  - footings
+
+made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
+  mechanical_equipment: [chiller, pump, cooling unit]
+  piping: [chilled water supply, chilled water return]
+  electrical_equipment: [transformer, generator, switchgear, ups, panel]
+  duct_banks: [duct bank, conduit]
+  busway: [busway, cable tray]
+
+buried:                         # what a kind of run keeps to below ground, by the names under defaults
+  duct bank: {cover: duct_bank_cover, apart: duct_bank_spacing}
+
+defaults:                       # the usual values; a project changes one by name and says why
+  ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
+  duct_bank_cover: {value: 36 in, is: length, assumption: "ground to the top of the bank; an owner's standard, not code",
+                    source: "University of Missouri design guideline 33 71 19, 2.1.4"}
+  duct_bank_spacing: {value: 12 in, is: length, assumption: "to any other buried run; an owner's standard, not code",
+                      source: "University of Missouri design guideline 33 71 19, 2.1.5"}

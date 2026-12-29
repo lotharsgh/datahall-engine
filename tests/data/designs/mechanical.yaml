@@ -1,0 +1,25 @@
+# A small design with problems planted in it, for the tests. Not an engineer's work.
+discipline: mechanical
+source: test maker
+
+items:
+  - id: CH-1
+    type: chiller
+    position: {x: -60 ft, y: 40 ft}
+    size: {length: 12 ft, width: 40 ft, height: 9 ft}
+    weight: 40000 lb
+    clearance: 4 ft
+    gives: {cooling: 2500 kW}
+    needs: {power: 600 kW}
+
+runs:
+  - id: CHWS-1
+    type: chilled water supply
+    from: CH-1
+    to: data_hall
+    diameter: 12 in
+    top: 42 in below ground
+    path:
+      - {x: -48 ft, y: 60 ft}
+      - {x: 4 ft, y: 60 ft}
+    carries: {cooling: 2500 kW}

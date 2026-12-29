@@ -37,6 +37,17 @@ VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "tie_hook_135_ext_m", "tie_hook_90_ext_m"]
 
 
+def footing_boxes(v):
+    """The footing round the building, below the slab, as four boxes. `v` holds the slab's and the footing's sizes."""
+    L, W = v["slab_length_m"], v["slab_width_m"]
+    fw, fd = v["footing_width_m"], v["footing_depth_m"]
+    ring = fd - v["slab_thickness_m"]
+    return [(0.0, 0.0, -fd, L, fw, ring),             # along y = 0
+            (0.0, W - fw, -fd, L, fw, ring),          # along y = W
+            (0.0, fw, -fd, fw, W - 2 * fw, ring),     # along x = 0, between the two above
+            (L - fw, fw, -fd, fw, W - 2 * fw, ring)]  # along x = L
+
+
 def layout_boxes(v):
     """Turn computed values into boxes (x0, y0, z0, dx, dy, dz), grouped by layer.
 
@@ -76,14 +87,8 @@ def layout_boxes(v):
 
     L, W = v["slab_length_m"], v["slab_width_m"]
     slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]
-    fw, fd = v["footing_width_m"], v["footing_depth_m"]
-    ring = fd - slab_t                                # the footing below the slab
-    footings = [(0.0, 0.0, -fd, L, fw, ring),         # along y = 0
-                (0.0, W - fw, -fd, L, fw, ring),      # along y = W
-                (0.0, fw, -fd, fw, W - 2 * fw, ring),     # along x = 0, between the two above
-                (L - fw, fw, -fd, fw, W - 2 * fw, ring)]  # along x = L
 
-    return {"footings": footings,
+    return {"footings": footing_boxes(v),
             "racks": racks,
             "cold_aisles": cold_aisles,
             "hot_aisles": hot_aisles,
@@ -481,14 +486,20 @@ def tidy_extensions(dims, min_len):
     return dims
 
 
+def design_values(g):
+    """The computed values the drawing is made from: {name: value}, with the rooms and openings as boxes and lines."""
+    return {name: g.get(name) for name in VIEW_NODES} | {
+        "rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
+        "door_swings": swing_lines(g), "open_sides": open_boxes(g)}
+
+
 def scene(g):
     """The design as plain data: every layer's style and boxes, ready for any viewer.
 
     web/index.html (three.js) draws it, embedded by viewer_html() or read from
     the JSON that write_scene() saves. x along the rows, y across, z up, metres.
     """
-    v = {name: g.get(name) for name in VIEW_NODES} | {"rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
-                                                     "door_swings": swing_lines(g), "open_sides": open_boxes(g)}
+    v = design_values(g)
     shapes = {**layout_boxes(v), **layout_lines(v)}
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}

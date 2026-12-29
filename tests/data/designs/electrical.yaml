@@ -1,0 +1,27 @@
+# A small design with problems planted in it, for the tests. Not an engineer's work.
+discipline: electrical
+source: test maker
+
+items:
+  - id: TX-1
+    type: transformer
+    position: {x: -35 ft, y: 90 ft}
+    size: {length: 10 ft, width: 10 ft, height: 9 ft}
+    weight: 15000 lb
+    clearance: 10 ft
+    gives: {power: 2500 kW}
+
+runs:
+  - id: DB-1
+    type: duct bank
+    from: TX-1
+    to: electrical
+    width: 24 in
+    height: 20 in
+    top: 30 in below ground
+    path:
+      - {x: -30 ft, y: 90 ft}
+      - {x: -30 ft, y: -10 ft}
+      - {x: 60 ft, y: -10 ft}
+      - {x: 60 ft, y: 4 ft}
+    carries: {power: 2500 kW}

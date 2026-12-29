@@ -21,6 +21,7 @@ inputs:
     assumption: named, so no bare 1000 hides a unit conversion inside a formula
 
   - name: rack_weight_kg
+    from_project: rack_weight        # when project.yaml gives it; until then:
     value: 1200
     units: kg
     category: criterion
@@ -268,6 +269,7 @@ inputs:
     source: "TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8)"
 
   - name: frost_depth_m
+    from_project: frost_depth        # when project.yaml gives it; until then:
     value: 2 ft
     units: m
     category: criterion

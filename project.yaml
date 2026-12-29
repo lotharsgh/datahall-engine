@@ -1,0 +1,11 @@
+# This project: only what is its own. templates/template.yaml says what must be here and holds the usual values.
+project: Sample data hall
+source: project requirement
+
+it_load: 10000 kW
+kw_per_rack: 40 kW
+liquid_cooled_share: 0.7        # not used yet
+location: Albuquerque, New Mexico
+spares: 1
+
+changes: []                     # such as {name: duct_bank_cover, value: 42 in, reason: client standard}

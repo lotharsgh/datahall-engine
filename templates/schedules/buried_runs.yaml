@@ -1,0 +1,14 @@
+# One row for each buried run: what a trench has to hold. The earthwork itself is civil's.
+title: Buried runs
+made_from: buried_runs
+columns:
+  - {name: id, label: Mark}
+  - {name: type, label: Type}
+  - {name: discipline, label: Discipline}
+  - {name: start, label: From}
+  - {name: end, label: To}
+  - {name: long, label: Length, is: length}
+  - {name: width, label: Width, is: length}
+  - {name: top_depth, label: Depth to top, is: length}
+  - {name: bottom_depth, label: Deepest bottom, is: length}
+  - {name: status, label: Status}

@@ -92,7 +92,50 @@ The engine counts and measures; how many exits, how far apart and how big a load
 
 Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout. Tests of the studio page use `studio_page()` from the same file, which runs `app.py` on a frozen project in a temporary folder.
 
-Rules:
+## The template and the project
+
+`templates/template.yaml` is the same for every project: what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources. `project.yaml` holds one project's own values, and any change to a usual value with its reason. `project.py` reads both; `workflow.py` says who can start, what is assumed, owed and out of date.
+
+- **A value the project gives is in `project.yaml` only.** A rule file asks for it with `from_project: it_load` in place of a `value`; with both, the value is used when the project says nothing.
+- **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items` or `buried_runs` fills it from the designs, with the columns `_item_row()` and `_run_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
+- **A new kind of equipment or run** goes under `made_of` in the template, in the output it belongs to.
+- **A discipline's engine** writes `Workflow.used(discipline)` under `used`, so a later change to anything it read marks its design out of date.
+
+## A discipline's design
+
+An engine for one discipline writes one file, in the form every discipline shares (schema in `coordination.py`):
+
+```yaml
+discipline: mechanical
+source: who or what made it      # required; an entry can give its own
+status: preliminary              # or confirmed
+items:                           # equipment, as upright boxes standing on the floor
+  - id: CH-1                     # unique across every discipline's file
+    type: chiller                # a kind under made_of in the template, in something this discipline sends
+    position: {x: -60 ft, y: 40 ft}      # its low corner: x along the rack rows, y across them
+    size: {length: 12 ft, width: 40 ft, height: 9 ft}    # length along x, width along y
+    clearance: 4 ft              # optional: bottom, room, weight, clearance, gives, needs, assumption
+    gives: {cooling: 2500 kW}
+    needs: {power: 600 kW}
+runs:                            # pipes, duct banks, busway
+  - id: CHWS-1
+    type: chilled water supply
+    from: CH-1                   # an item, another run or a room
+    to: data_hall
+    diameter: 12 in              # outside; or width and height
+    top: 42 in below ground      # or bottom; above or below, floor or ground. A point can have its own
+    path:                        # its centerline in plan
+      - {x: -48 ft, y: 60 ft}
+      - {x: 4 ft, y: 60 ft}
+    carries: {cooling: 2500 kW}
+```
+
+- **Measurements only, never a formula.** The file may come from someone else, and formulas run as code.
+- **An engine writes only its own file.** It may read the building and other disciplines' files. A change to the form is a change to `coordination.py`, made before the engines use it.
+- **Distances designs are checked against** go under `defaults` in the template with a source, never in Python.
+- Try a folder of designs with `python workflow.py tests/data/designs`.
+
+## House rules for rule files
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.
 - **Every input needs a `source`.** If the value is not confirmed yet, write `TBD: <who or what will confirm it>`. Never invent a source.

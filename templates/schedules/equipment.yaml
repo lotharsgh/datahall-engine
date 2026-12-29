@@ -1,0 +1,17 @@
+# One row for each item in the designs. Add, remove or reorder columns here; nothing else has to change.
+title: Equipment schedule
+made_from: items
+columns:
+  - {name: id, label: Mark}
+  - {name: type, label: Type}
+  - {name: discipline, label: Discipline}
+  - {name: room, label: Room}
+  - {name: length, label: Length, is: length}
+  - {name: width, label: Width, is: length}
+  - {name: height, label: Height, is: length}
+  - {name: weight, label: Weight, is: weight}
+  - {name: gives_power, label: Gives power, is: power}
+  - {name: needs_power, label: Needs power, is: power}
+  - {name: gives_cooling, label: Gives cooling, is: cooling}
+  - {name: needs_cooling, label: Needs cooling, is: cooling}
+  - {name: status, label: Status}

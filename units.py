@@ -8,6 +8,7 @@ before the engine sees it.
 """
 import ast
 import math
+import re
 from copy import deepcopy
 from fractions import Fraction
 from functools import lru_cache
@@ -126,6 +127,44 @@ def to_internal(value, declared):
         return float(q.to(pint_units(declared)).magnitude)
     except pint.DimensionalityError as e:
         raise ValueError(f"'{value}' can't be converted to {declared}") from e
+
+
+TON = 3.51685                                        # kW in a ton of cooling
+AMOUNTS = {"length": ("m", {"ft", "in", "m", "cm", "mm"}), "weight": ("kg", {"lb", "kg"}),
+           "power": ("kW", {"kW", "MW"}), "cooling": ("kW", {"kW", "MW", "tons"}),
+           "current": ("A", {"A"}), "voltage": ("V", {"V", "kV"})}
+
+
+def read_amount(value, kind):
+    """A plain value from a file that may be someone else's: a measurement, never a formula.
+
+    Args:
+        value: A number in the internal unit, or text such as "12 in".
+        kind: A key of AMOUNTS, "share" (0 to 1), "count" (a whole number) or "text".
+
+    Returns:
+        A number in the internal unit, or the text itself.
+
+    Raises:
+        ValueError: If it can't be read as that kind.
+    """
+    if kind == "text":
+        if not isinstance(value, str) or not value.strip() or len(value) > 200:
+            raise ValueError("write some text, up to 200 characters")
+        return value.strip()
+    number = isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if kind in ("share", "count"):
+        if not number or value < 0 or (kind == "share" and value > 1) or (kind == "count" and value != int(value)):
+            wanted = "a number from 0 to 1" if kind == "share" else "a whole number, 0 or more"
+            raise ValueError(f"can't read '{str(value)[:40]}'; write {wanted}")
+        return value
+    if number:
+        return float(value)
+    internal, known = AMOUNTS[kind]
+    found = re.fullmatch(r"\s*(-?\d{1,9}(?:\.\d{1,6})?)\s*([A-Za-z]+)\s*", value) if isinstance(value, str) else None
+    if not found or found[2] not in known:
+        raise ValueError(f"can't read '{str(value)[:40]}' as a {kind}; write a number and one of {', '.join(sorted(known))}")
+    return float(found[1]) * TON if found[2] == "tons" else to_internal(f"{found[1]} {found[2]}", internal)
 
 
 def _q_ceil(x):
