@@ -2,6 +2,7 @@
 source = .
 omit = 
     tests/*
+    conftest.py
     app.py
     design_agent.py
 

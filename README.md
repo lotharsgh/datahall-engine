@@ -147,14 +147,15 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 ```
 pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
-python -m pytest                # tests, includes tests for the viewer
+python -m pytest                # the quick tests, includes tests for the viewer
+python -m pytest --all          # every test: also the slow ones that click through the studio page
 python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
 python view.py                  # writes web/scene.json and view.html, and opens the viewer
 python -m http.server           # then open http://localhost:8000/web/ for the three.js viewer on its own
 python -m streamlit run app.py  # the studio, with live controls and the 3D viewer
                                 # to let it save schedules: put STUDIO_CAN_SAVE = true in .streamlit/secrets.toml
 
-python -m pytest --cov --cov-report=term-missing    # Test for code coverage (settings in .coveragerc)
+python -m pytest --all --cov --cov-report=term-missing    # Test for code coverage (settings in .coveragerc)
 ```
 
 

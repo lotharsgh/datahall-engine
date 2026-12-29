@@ -162,7 +162,7 @@ runs:                            # pipes, duct banks, busway
 ## Checking your work
 
 ```
-python -m pytest
+python -m pytest          # the quick ones; add --all after a change to app.py, door_table.py, window_table.py or schedule_file.py
 ```
 
 This validates every rule file against the schema in `rules.py`, runs every worked example, and runs the engine tests. A rule file with a missing source, a misspelled field, an unknown node name or a duplicate name fails with a message naming the file and the rule.
