@@ -45,6 +45,7 @@ SUFFIXES = {"_m": "m", "_m2": "m²", "_m3": "m³", "_kg": "kg", "_kg_per_m": "kg
             "_kpa": "kPa", "_kw": "kW", "_kn": "kN"}
 
 
+@lru_cache(maxsize=1000)
 def pint_units(declared):
     """The pint unit for a declared unit string; counts become dimensionless.
 
@@ -66,6 +67,7 @@ def pint_units(declared):
         raise ValueError(f"unknown unit '{declared}'") from e
 
 
+@lru_cache(maxsize=20_000)                          # only a name that passes is kept: an error is raised every time
 def check_declared(name, declared):
     """Check a node's declared unit: an internal unit, a count, or a ratio, and matching its name.
 
@@ -117,8 +119,12 @@ def to_internal(value, declared):
         ValueError: If the string can't be read, or its unit doesn't fit (say
             "20 kg" for a length).
     """
-    if not isinstance(value, str):
-        return value
+    return _read_quantity(value, declared) if isinstance(value, str) else value
+
+
+@lru_cache(maxsize=5000)
+def _read_quantity(value, declared):
+    """Text such as "20 ft" as a number in the declared unit."""
     try:
         q = UREG.Quantity(value)
     except Exception as e:

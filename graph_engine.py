@@ -8,6 +8,7 @@ about data centers: the rule files in rules/ define the nodes (see rules.py).
 """
 import math
 import ast
+from functools import lru_cache
 
 from swings import swing_gap, wall_side
 
@@ -136,6 +137,20 @@ def fmt(x):
     return str(x)
 
 
+@lru_cache(maxsize=20_000)
+def _parsed(formula):
+    """A formula's names, in order. Kept, because the studio builds the same formulas again on every change."""
+    tree = ast.parse(formula, mode="eval")
+    nodes = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id not in FUNCS]
+    return tuple(dict.fromkeys(n.id for n in sorted(nodes, key=lambda n: n.col_offset)))      # each name once, in order
+
+
+@lru_cache(maxsize=20_000)
+def _compiled(formula):
+    """A formula ready to run, kept for the same reason. eval() skips leading spaces; compile() doesn't."""
+    return compile(formula.lstrip(" \t"), "<string>", "eval")
+
+
 def names_in(formula):
     """Node names a formula uses, read from its syntax tree (no duplicates).
 
@@ -149,14 +164,7 @@ def names_in(formula):
     Raises:
         SyntaxError: If the formula isn't a valid Python expression.
     """
-
-    tree = ast.parse(formula, mode="eval")
-    nodes = [n for n in ast.walk(tree)
-                if isinstance(n, ast.Name) and n.id not in FUNCS]
-
-    names = [n.id for n in sorted(nodes, key=lambda n: n.col_offset)]
-
-    return list(dict.fromkeys(names))          # dedupe, keep order
+    return list(_parsed(formula))
 
 def evaluate(formula, inputs):
     """Run a formula with its inputs bound by name. Formulas are our own code, not user input.
@@ -173,7 +181,7 @@ def evaluate(formula, inputs):
         ZeroDivisionError: If the formula divides by zero for these inputs.
     """
 
-    return eval(formula, {"__builtins__": {}, **FUNCS}, inputs)
+    return eval(_compiled(formula), {"__builtins__": {}, **FUNCS}, inputs)
 
 
 class Node:
