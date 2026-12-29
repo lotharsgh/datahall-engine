@@ -105,6 +105,7 @@ def studio_page(monkeypatch, folder, can_save=False, site=None):
     monkeypatch.setattr(st, "dataframe", table)
     monkeypatch.setattr(st, "iframe", frame)
     monkeypatch.setattr(graph_engine, "build_graph", build_graph)
+    monkeypatch.setattr(rules, "RULES_DIR", project / "rules")
     monkeypatch.setattr(rules, "SCHEDULES_DIR", project / "schedules")
     monkeypatch.setattr(rules, "WINDOW_CATALOG", project / "catalog" / "windows.yaml")
     monkeypatch.setattr(schedule_file, "saving_allowed", lambda setting, host: can_save)

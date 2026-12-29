@@ -43,7 +43,7 @@ class Area(Strict):
     beside: str | None = None                        # a room it is centered on
     next_to: Name | None = None                      # or a yard on the same side
     toward: str | None = None                        # and which way from it
-    apart: Length = Field(default=0.0, ge=0)
+    apart: Length = Field(default=0.0, ge=0)         # the least space from it to any other yard, to drive between them
     length: Length = Field(gt=0)
     width: Length = Field(gt=0)
     assumption: str = ""
@@ -196,7 +196,9 @@ class SitePlan:
         L, W = g.get("slab_length_m"), g.get("slab_width_m")
         self.building, self._extent = Rect(0.0, 0.0, L, W), {"x": L, "y": W}
         self._spans = {}                             # {area: (its start along the building, its length)}
-        self.yards = {y.name: self._area(y, y.from_building) for y in self.site.yards}
+        self.yards = {}
+        for y in self.site.yards:
+            self.yards[y.name] = self._area(y, y.from_building)
         self.clear = {k.name: self._area(k, 0.0) for k in self.site.keep_clear}
 
     def _room_span(self, room, side):
@@ -218,13 +220,24 @@ class SitePlan:
         """An area's Rect, its near edge `out` from the building."""
         if a.beside:
             lo, hi = self._room_span(a.beside, a.side)
-            start = (lo + hi - a.length) / 2
+            start = self._clear_of_others(a, (lo + hi - a.length) / 2)
         else:
             start, length = self._spans[a.next_to]
             start = start + length + a.apart if SIDES[a.toward][1] else start - a.apart - a.length
         self._spans[a.name] = (start, a.length)
         p, q = self._point(a.side, out, start), self._point(a.side, out + a.width, start + a.length)
         return Rect(min(p[0], q[0]), min(p[1], q[1]), abs(p[0] - q[0]), abs(p[1] - q[1]))
+
+    def _clear_of_others(self, a, start):
+        """Where an area beside a room starts along its side, slid along so a yard round the corner can grow without closing the gap."""
+        axis = "y" if SIDES[a.side][0] == "x" else "x"
+        for name, r in self.yards.items():
+            other = next(y for y in self.site.yards if y.name == name)
+            if SIDES[other.side][0] != axis or not a.apart:
+                continue                             # on the same side or across the building
+            edge = r.x if axis == "x" else r.y
+            start = min(start, edge - a.apart - a.length) if SIDES[other.side][1] else max(start, edge + (r.dx if axis == "x" else r.dy) + a.apart)
+        return start
 
     def _middle(self, route, half):
         """The middle of a route's trench in plan, from the yard's edge to where it comes up in the room."""
@@ -248,6 +261,16 @@ class SitePlan:
     def lands(self, name):
         """The middle of where a route comes up through its room's floor: (x, y)."""
         return self._middle(next(r for r in self.site.routes if r.name == name), 0.0)[-1]
+
+    def leaves(self, name):
+        """Where a route leaves its yard, and the edge of the building its first service is nearer to: ((x, y), side).
+
+        The middle of its services leaves there, or as near to it as they all fit along the yard's edge.
+        """
+        points = self._middle(next(r for r in self.site.routes if r.name == name), 0.0)[:2]
+        (x, y), (u, v) = points[0], _beside(points, 1.0)[0]
+        axis = "x" if abs(u - x) > 0.5 else "y"
+        return points[0], f"outside_{axis}{int((u - x if axis == 'x' else v - y) > 0)}"
 
     def lanes(self, name, widths=None):
         """Each service in a route and its path: [Lane, ...].
@@ -321,7 +344,12 @@ class SitePlan:
             for b, s in areas[i + 1:]:
                 if r.overlap(s) > TOUCH:
                     found.append(f"{label[a]} and {label[b]} overlap by {shown(r.overlap(s))}")
-        for y in self.site.yards:
+        for i, y in enumerate(self.site.yards):
+            for z in self.site.yards[i + 1:]:
+                r, s, want = self.yards[y.name], self.yards[z.name], max(y.apart, z.apart)
+                gap = max(-min(r.x + r.dx, s.x + s.dx) + max(r.x, s.x), -min(r.y + r.dy, s.y + s.dy) + max(r.y, s.y))
+                if 0 <= gap < want - TOUCH:
+                    found.append(f"{y.label} and {z.label} are {shown(gap)} apart; they need {shown(want)} to drive between them")
             if min(y.length, y.width) <= 2 * y.clear_around:
                 found.append(f"{y.label} has no room for equipment inside its {shown(y.clear_around)} of clear space")
         trenches = {}

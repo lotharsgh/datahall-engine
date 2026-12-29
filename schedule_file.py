@@ -142,12 +142,17 @@ def update_entries(text, name, items, model, renamed=None):
     return text
 
 
+def new_text(text, *change):
+    """A file's text after one change: by a function (function, its arguments ...), or as update_entries() takes it."""
+    return change[0](text, *change[1:]) if callable(change[0]) else update_entries(text, *change)
+
+
 def save_files(changes):
     """Bring several files up to date together: every new text is worked out before any file is written.
 
     Args:
         changes: [(path, name, items, model, renamed), ...], as update_entries() takes
-            them; renamed may be left out.
+            them; renamed may be left out. Or [(path, function, its arguments ...), ...].
 
     Raises:
         ValueError: As update_entries(); no file has been touched then.
@@ -155,7 +160,7 @@ def save_files(changes):
     ready = []
     for path, *change in changes:
         was = Path(path).read_bytes().decode("utf-8")
-        text = update_entries(was, *change)
+        text = new_text(was, *change)
         ready.append((Path(path), text.replace("\n", "\r\n") if "\r\n" in was else text))
     for path, text in ready:
         path.write_bytes(text.encode("utf-8"))

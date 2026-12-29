@@ -15,6 +15,7 @@ import streamlit as st
 
 import graph_engine
 import schedule_file
+import sizes
 import window_table as wt
 from coordination import Joined, load_designs, parse_design
 from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
@@ -23,8 +24,9 @@ from doors import KINDS, Door, door_hand, swing_problems
 from engines import design_text, run
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
-from rules import (SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_window_catalog, load_window_schedule,
-                   set_bar)
+from rules import (RULES_DIR, SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_rule_files,
+                   load_window_catalog, load_window_schedule, set_bar)
+from site_plan import SITE_FILE
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
@@ -96,7 +98,7 @@ def control(c):
 
 
 MOST_SHOWN = 6                                       # more problems across disciplines than this are shown by kind
-SCHEDULES = {"Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
+SCHEDULES = {"Room and yard sizes": "room", "Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
 
 
 def state(kind, name, default=None):
@@ -236,9 +238,10 @@ def design(**lists):
     """The design with the sidebar's values, on the files' schedules or these; raises if they don't work.
 
     Args:
-        **lists: doors, windows and catalog, as graph_engine.build_graph() takes them.
+        **lists: doors, windows and catalog, as graph_engine.build_graph() takes them; and sizes, as sizes.changes() gives them.
     """
-    new = graph_engine.build_graph(**lists)
+    changed = lists.pop("sizes", {})
+    new = sizes.resize(graph_engine.build_graph(**lists), changed)
     for name, value in values.items():
         new.set(name, value)
     for name, size in bars.items():                # a bar size sets its diameter and weight nodes
@@ -765,6 +768,44 @@ def size_part(tables, version):
     st.rerun()
 
 
+# ---------------------------------------------------------------- room and yard sizes
+
+def size_schedule(rows):
+    """Draw a pair of fields for each room and yard; return the rows with what was typed."""
+    st.subheader("Room and yard sizes")
+    st.caption("Lengths need a unit: 24 ft, 90 in, 7'-6\". Press Enter or Tab after typing. A room's length is its size down the plan view, "
+               "and its width is across it. A yard's length runs along the building, and its width away from it. "
+               f"Sizes in gray follow from others and can't be typed. Doors and equipment move with the walls. {HOW_KEPT}")
+    version, out, gray, shares = state("room", "version", 0), [], [], [1.6, 1, 1]
+    for box in st.columns(2):
+        for cell, heading in zip(box.columns(shares), ("Room or yard", *sizes.FIELDS)):
+            cell.markdown(f"**{heading}**")
+    for part, (left, right) in enumerate(st.columns(2) for _ in range(-(-len(rows) // 2))):
+        for box, row in zip((left, right), rows[2 * part:2 * part + 2]):
+            title, *cells = box.columns(shares)
+            title.markdown(row["Place"])
+            typed = {}
+            for cell, (label, field) in zip(cells, sizes.FIELDS.items()):
+                if row[label] is None:
+                    gray.append((cell, f"{row['name']}_{field}_m"))
+                else:
+                    typed[label] = cell.text_input(f"{row['Place']} {label.lower()}", row[label], key=f"size:{version}:{row['name']}:{field}",
+                                                   label_visibility="collapsed", help=label)
+            out.append(row | typed)
+    try:
+        now = design(**st.session_state.get("good_lists", {}) | {"sizes": sizes.changes(out, schedules[0].listed)})
+    except (ValueError, ArithmeticError):          # what was typed can't be used: the page says why, and shows the last that could
+        now = last_good()
+    for cell, node in gray:
+        cell.caption(shown(now.get(node)))
+    return out
+
+
+def size_files(lists, renamed):
+    """The files a size change can touch: the rule file with the rooms, and the site layout."""
+    return [(path, sizes.update_sizes, name, lists["sizes"]) for name, path in SIZE_FILES.items() if any(kind == name for kind, _ in lists["sizes"])]
+
+
 # ---------------------------------------------------------------- what every schedule does
 
 @dataclass
@@ -778,6 +819,7 @@ class Schedule:
     files: Callable                                # what read() gave, and renamed -> what save_files() takes
     changed: bool = False
     whole: bool = True                             # false while it holds something that can't be saved
+    holds: tuple = ()                              # the names of its lists, as design() takes them
     lists: dict | None = None
     renamed: dict | None = None                    # {key now: key in the file}, for entries whose rooms or name changed
 
@@ -815,9 +857,9 @@ def save(kind, files, listed):
     restart(kind, None)
 
 
-def download(files):
+def download(files, kind):
     """The project's own files with these entries, comments and all: (data, file name, type), a zip for more than one that changed."""
-    texts = {path: schedule_file.update_entries(path.read_text(encoding="utf-8"), *rest) for path, *rest in files}
+    texts = {path: schedule_file.new_text(path.read_text(encoding="utf-8"), *rest) for path, *rest in files}
     texts = {p: t for p, t in texts.items() if t != p.read_text(encoding="utf-8")} or dict([next(iter(texts.items()))])
     if len(texts) == 1:
         (path, text), = texts.items()
@@ -826,7 +868,7 @@ def download(files):
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as z:        # with their folders: unzip it over the project
         for path, text in texts.items():
             z.writestr(f"{path.parent.name}/{path.name}", text)
-    return packed.getvalue(), "windows.zip", "application/zip"
+    return packed.getvalue(), f"{kind}s.zip", "application/zip"
 
 
 def schedule_buttons(s):
@@ -847,7 +889,7 @@ def schedule_buttons(s):
                    help="Save or cancel the fields first." if editing(kind) else None,
                    args=(kind, s.files(s.lists, s.renamed) if ready else [], s.listed))
     else:
-        data, name, mime = download(s.files(s.lists, s.renamed)) if ready else ("", f"{kind}s.yaml", "text/yaml")
+        data, name, mime = download(s.files(s.lists, s.renamed), kind) if ready else ("", f"{kind}s.yaml", "text/yaml")
         out.download_button(f"Download {kind} list", data, file_name=name, mime=mime, disabled=not ready, key=f"{kind}_download")
 
 
@@ -921,12 +963,15 @@ FILES = g                                          # the design as the project's
 schedules = []
 if g.layout:
     PLACES = places(g.layout)
+    SIZE_FILES = {"rooms": next(path for path, rf in load_rule_files(RULES_DIR) if rf.rooms), "yards": SCHEDULES_DIR / SITE_FILE}
+    schedules.append(Schedule("Room and yard sizes", "room", sizes.size_rows(g, {n: sizes.listed(p, n) for n, p in SIZE_FILES.items()}),
+                              size_schedule, lambda rows: ({"sizes": sizes.changes(rows, schedules[0].listed)}, []), size_files, holds=("sizes",)))
     FILE_CATALOG, FILE_WINDOWS = load_window_catalog(WINDOW_CATALOG), load_window_schedule(SCHEDULES_DIR) or []
     if g.access:
         schedules.append(Schedule("Doors", "door", rows_from_doors(g.access), door_schedule, read_doors,
-                                  lambda lists, renamed: [(SCHEDULES_DIR / "doors.yaml", "doors", lists["doors"], Door, renamed)]))
+                                  lambda lists, renamed: [(SCHEDULES_DIR / "doors.yaml", "doors", lists["doors"], Door, renamed)], holds=("doors",)))
     schedules.append(Schedule("Windows", "window", {"windows": wt.window_rows(FILE_WINDOWS, g.layout), "sizes": wt.size_rows(FILE_CATALOG)},
-                              window_schedule, read_windows, window_files))
+                              window_schedule, read_windows, window_files, holds=("windows", "catalog")))
 good, lists = st.session_state.get("good_lists", {}), {}
 for s in schedules:
     before = state(s.kind, "rows")                 # None: no changes
@@ -944,7 +989,7 @@ for s in schedules:
         continue
     try:
         s.lists, waiting = s.read(rows)
-        s.renamed = renames(s.kind, rows["windows"] if s.kind == "window" else rows)
+        s.renamed = {} if s.kind == "room" else renames(s.kind, rows["windows"] if s.kind == "window" else rows)
         if waiting:
             s.whole = False
             panel.info(f"{s.title}: row {', '.join(map(str, waiting))} isn't complete, so it doesn't count yet.")
@@ -952,7 +997,7 @@ for s in schedules:
     except (ValueError, ArithmeticError) as e:
         s.whole = False
         panel.error(f"{e}\n\nThe last {s.title.lower()} that worked are shown.")
-        lists |= {k: v for k, v in good.items() if k in (("doors",) if s.kind == "door" else ("windows", "catalog"))}
+        lists |= {k: v for k, v in good.items() if k in s.holds}
 try:
     g = design(**lists)
     st.session_state["good_lists"] = lists

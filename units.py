@@ -139,7 +139,9 @@ def _read_quantity(value, declared):
 TON = 3.51685                                        # kW in a ton of cooling
 AMOUNTS = {"length": ("m", {"ft", "in", "m", "cm", "mm"}), "weight": ("kg", {"lb", "kg"}),
            "power": ("kW", {"kW", "MW"}), "cooling": ("kW", {"kW", "MW", "tons"}),
-           "current": ("A", {"A"}), "voltage": ("V", {"V", "kV"})}
+           "current": ("A", {"A"}), "voltage": ("V", {"V", "kV"}),
+           "flow": ("m³/s", {"gpm"}), "speed": ("m/s", set())}
+GPM = 6.30902e-5                                     # m³/s in a US gallon a minute
 
 
 def read_amount(value, kind):
@@ -171,7 +173,8 @@ def read_amount(value, kind):
     found = re.fullmatch(r"\s*(-?\d{1,9}(?:\.\d{1,6})?)\s*([A-Za-z]+)\s*", value) if isinstance(value, str) else None
     if not found or found[2] not in known:
         raise ValueError(f"can't read '{str(value)[:40]}' as a {kind}; write a number and one of {', '.join(sorted(known))}")
-    return float(found[1]) * TON if found[2] == "tons" else to_internal(f"{found[1]} {found[2]}", internal)
+    counted = {"tons": TON, "gpm": GPM}
+    return float(found[1]) * counted[found[2]] if found[2] in counted else to_internal(f"{found[1]} {found[2]}", internal)
 
 
 def amount(kind):

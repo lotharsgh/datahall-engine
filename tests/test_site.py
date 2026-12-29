@@ -5,7 +5,7 @@ import pytest
 import yaml
 
 import solids
-from coordination import Joined, read_design
+from coordination import RACKS, Joined, read_design
 from project import load_template
 from sample_design import sample_graph
 from site_plan import Rect, SitePlan, _beside, _solids, load_site
@@ -46,7 +46,8 @@ def found(g, *designs):
     """{check: [message, ...]} for designs joined on a site."""
     out = {}
     for f in Joined(designs, g).findings():
-        out.setdefault(f.check, []).append(f.message)
+        if f.ids != (RACKS,):                        # these small designs don't feed the racks; test_run_space.py has that check
+            out.setdefault(f.check, []).append(f.message)
     return out
 
 
@@ -63,6 +64,39 @@ def test_yards_stand_off_the_building_beside_their_room(tmp_path):
     assert chillers.x - (gens.x + gens.dx) == pytest.approx(100 * FT) and chillers.y == pytest.approx(gens.y)
     assert apron.x == pytest.approx(g.get("slab_length_m")) and apron.dx == pytest.approx(60 * FT)
     assert plan.problems() == []
+
+
+def test_a_yard_round_the_corner_keeps_room_to_drive_between(tmp_path):
+    def corner(length="60 ft", **more):
+        def change(d):
+            d["yards"][0] |= {"side": "outside_x0", "beside": "electrical", "length": length}
+            d["yards"][1] = {k: v for k, v in d["yards"][1].items() if k not in ("next_to", "toward", "apart")} | {"beside": "electrical", "length": "200 ft"} | more
+            d["routes"] = []
+        return SitePlan(graph(tmp_path, change))
+    gap = lambda plan: plan.yards["chillers"].x - plan.yards["gens"].x - plan.yards["gens"].dx
+    assert gap(corner()) < 30 * FT                                                                         # centered on its room
+    kept = corner(apart="30 ft")
+    assert gap(kept) == pytest.approx(30 * FT) and kept.problems() == []
+    assert corner("300 ft", apart="30 ft").yards["chillers"] == kept.yards["chillers"]                     # the other can grow without moving it
+
+
+def test_yards_too_close_to_drive_between_are_named(tmp_path):
+    def change(d):
+        d["yards"][0]["apart"], d["yards"][1]["apart"] = "30 ft", "10 ft"
+    assert SitePlan(graph(tmp_path, change)).problems() == ["Generator yard and Chiller yard are 10'-0\" apart; they need 30'-0\" to drive between them"]
+
+
+def test_an_engine_learns_where_a_route_leaves_its_yard(tmp_path):
+    g = graph(tmp_path)
+    plan = SitePlan(g)
+    for route in ("power", "water"):
+        (x, y), first = plan.leaves(route)
+        lanes = plan.lanes(route)
+        axis = 0 if first[8] == "x" else 1
+        if len(lanes) > 1:
+            assert (lanes[0].points[0][axis] > lanes[1].points[0][axis]) == first.endswith("1")
+        yard = plan.yards[next(r.start for r in g.site.routes if r.name == route)]
+        assert y == pytest.approx(yard.y + yard.dy) and yard.x <= x <= yard.x + yard.dx
 
 
 def test_the_site_moves_with_the_building(tmp_path):
@@ -186,7 +220,7 @@ def test_equipment_outside_stands_in_a_yard_with_its_space(tmp_path):
 
 def test_a_hand_drawn_run_needs_the_deeper_cover_outside(tmp_path):
     g = graph(tmp_path)
-    run = lambda y: design("electrical", runs=[{"id": "DB", "type": "duct bank", "from": "gens", "to": "chillers", "width": "2 ft", "height": "2 ft",
+    run = lambda y: design("electrical", runs=[{"id": "DB", "type": "duct bank", "from": "outside_x0", "to": "outside_x1", "width": "2 ft", "height": "2 ft",
                                                 "top": "40 in below ground", "path": [{"x": "10 ft", "y": y}, {"x": "30 ft", "y": y}]}])
     assert found(g, run("-20 ft")) == {"too shallow": ["DB (duct bank) has 3'-4\" of cover; it needs 4'-0\""]}
     assert found(g, run("20 ft")) == {}                                                                     # under the building, 36 in is enough

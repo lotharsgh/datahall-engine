@@ -45,11 +45,14 @@ def cooling_loads(inputs):
 
 
 def share_out(loads, boards):
-    """Give each load to the board with the least on it, biggest loads first: {board: [(id, kW), ...]}."""
-    given = {b: [] for b in boards}
+    """Give each load to the board with the least on it, biggest loads first.
+
+    Args:
+        loads: [(id, kW), ...].
+        boards: {board: [(id, kW), ...]}, what each has already; the loads are added to it.
+    """
     for key, kw in sorted(loads, key=lambda load: -load[1]):
-        given[min(boards, key=lambda b: sum(k for _, k in given[b]))].append((key, kw))
-    return given
+        min(boards.values(), key=lambda on: sum(k for _, k in on)).append((key, kw))
 
 
 def design(data):
@@ -128,10 +131,10 @@ def design(data):
     boards = along_walls(home, [(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
                          v("board_wall_gap_m"), v("board_front_m"), [*door_fronts(inputs, route["to"]), banks], room=route["to"])
 
-    # What feeds what. The last block, and everything on it, is spare.
-    on = share_out(running or [], [b["id"] for b in boards[:live]]) | share_out(spare or [], [b["id"] for b in boards[live:]] or [boards[-1]["id"]])
-    if running is None:
-        on = {b["id"]: [] for b in boards}
+    # What feeds what. The last block is spare. Spare cooling units go on its board first, then wherever there is least.
+    on = {b["id"]: [] for b in boards}
+    share_out(running or [], {b["id"]: on[b["id"]] for b in boards[:live]})
+    share_out(spare or [], on)
     feeds, rows = [], []
     link = lambda a, b, kw: feeds.append({"from": a, "to": b, "power": kw})
     for n in range(blocks):

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from coordination import Joined, load_designs, read_design
+from coordination import RACKS, Joined, load_designs, read_design
 from project import Project, load_project
 from sample_design import sample_graph
 from units import TON, read_yaml
@@ -40,7 +40,8 @@ def found(*designs, g=None):
     """{check: [message, ...]} for joined designs."""
     out = {}
     for f in Joined(designs, g).findings():
-        out.setdefault(f.check, []).append(f.message)
+        if f.ids != (RACKS,):                        # these small designs don't feed the racks; test_run_space.py has that check
+            out.setdefault(f.check, []).append(f.message)
     return out
 
 
@@ -132,7 +133,7 @@ def test_the_sample_designs_have_the_problems_planted_in_them():
     samples = load_designs(SAMPLES)
     assert list(samples) == ["electrical.yaml", "mechanical.yaml"]
     model = Joined(samples.values(), sample_graph())
-    clash, shallow, unfed = model.findings()
+    clash, shallow, unfed = (f for f in model.findings() if f.ids != (RACKS,))
     assert (clash.check, clash.ids, clash.disciplines) == ("clash", ("DB-1", "CHWS-1"), ("electrical", "mechanical"))
     assert 'by 8"' in clash.message                                                     # the bank's bottom at 50 in, the pipe's top at 42
     assert clash.at[:2] == pytest.approx((-30 * FT, 60 * FT))
@@ -196,7 +197,7 @@ def test_supply_adds_up_over_several_runs():
 
 def test_runs_and_items_name_real_places():
     g = sample_graph()
-    lost = design([item(at=(-9, 0, 0), room="boiler_room")], [run(start="data_hall", end="CH-9", path=((-9, 3, -2), (-5, 3, -2)))])
+    lost = design([item(at=(-9, 0, 0), room="boiler_room")], [run(start="outside_x0", end="CH-9", path=((-9, 3, -2), (-5, 3, -2)))])
     assert found(lost, g=g) == {"no such end": ["P-1 (pump) stands in 'boiler_room', which is not a room or a yard",
                                                 "R-1 (chilled water supply) ends at 'CH-9', which no design has"]}
 
@@ -213,8 +214,8 @@ def test_equipment_stands_inside_its_room():
 
 def test_a_pipe_through_the_footing_is_a_clash():
     g = sample_graph()
-    pipe = lambda z: design(runs=[run(path=((-3, 10, z), (3, 10, z)), start="outside_x0", end="data_hall")])
-    clash, = Joined([pipe(-0.5)], g).findings()
+    pipe = lambda z: design(runs=[run(path=((-3, 10, z), (3, 10, z)), start="outside_x0", end="outside_x0")])
+    clash, = (f for f in Joined([pipe(-0.5)], g).findings() if f.ids != (RACKS,))
     assert clash.check == "clash" and clash.disciplines == ("mechanical", "structural") and "the building's footing" in clash.message
     assert found(pipe(-g.get("footing_depth_m") - 0.2), g=g) == {}
 

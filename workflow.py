@@ -13,6 +13,7 @@ Or, to write what one discipline's engine reads:  python workflow.py --inputs me
 """
 import hashlib
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,7 +29,7 @@ from view import design_values, layout_boxes
 
 ASSUMED = "assumed"                                  # in a code, for what was assumed because it hadn't arrived
 PLACES = 6                                           # letters and digits for each thing in a code
-UNITS = {"length": "m", "weight": "kg", "power": "kW", "cooling": "kW", "current": "A", "voltage": "V"}
+UNITS = {"length": "m", "weight": "kg", "power": "kW", "cooling": "kW", "current": "A", "voltage": "V", "flow": "m³/s", "speed": "m/s"}
 
 
 def version(content):
@@ -77,10 +78,15 @@ def _site(g, project):
     """The site layout: yards and areas to keep clear where they are, and the routes that can be used."""
     plan = SitePlan(g, project)
     comes_up = lambda r: dict(zip("xy", plan.lands(r.name)))
+
+    def leaves(r):
+        """Where a route starts at its yard's edge, how deep, and which way its services lie."""
+        (x, y), first = plan.leaves(r.name)
+        return {"x": x, "y": y, "first_toward": first, "top_below_ground": {l.kind: plan.depth(l.kind, l.points) for l in plan.lanes(r.name)}}
     return {"yards": {y.name: {"side": y.side, **_flat(plan.yards[y.name]), "clear_around": y.clear_around} for y in plan.site.yards},
             "keep_clear": {k.name: _flat(plan.clear[k.name]) for k in plan.site.keep_clear},
             "routes": {r.name: {"from": r.start, "to": r.end, "enters": r.enters, "side_by_side": r.side_by_side,
-                                "working_space": r.working_space, "comes_up": comes_up(r)} for r in plan.site.routes}}
+                                "working_space": r.working_space, "assumed_width": r.assumed_width, "leaves": leaves(r), "comes_up": comes_up(r)} for r in plan.site.routes}}
 
 
 def _from_the_building(g, project):
@@ -261,16 +267,21 @@ def schedule_rows(template, model, sent=()):
 
     Args:
         template: The ScheduleTemplate.
-        model: The Joined designs, for a schedule made from their items or buried runs.
+        model: The Joined designs, for a schedule made from their items, their buried runs or the holes their runs need.
         sent: The rows a design sent, for one made from rows.
 
     Raises:
         ValueError: If the template asks for a column the designs don't hold.
     """
     if template.made_from == "rows":
-        return list(sent)
+        rows, runs = list(sent), {r.id for r in model.runs}
+        if "long" in {c.name for c in template.columns}:                 # the platform knows how long a run is, whoever placed it
+            rows = [r | {"long": _long(model.points[r["id"]])} if r.get("id") in runs else r for r in rows]
+        return rows
     if template.made_from == "items":
         rows = [_item_row(e, model) for e in model.items]
+    elif template.made_from == "openings":
+        rows = [_opening_row(o, model) for o in model.openings()]
     else:
         rows = [_run_row(e, model) for e in model.runs if e.route or model.buried(e.id)]
     for c in template.columns:
@@ -295,14 +306,27 @@ def _item_row(item, model):
         "gives_cooling": item.gives.cooling, "needs_cooling": item.needs.cooling}
 
 
+def _long(points):
+    """The length of a centerline, in m."""
+    return sum(math.dist(p, q) for p, q in zip(points, points[1:]))
+
+
 def _run_row(run, model):
     """What a schedule can say about a run. Depths are below the ground outside."""
     points = model.points[run.id][:-1] if run.route else model.points[run.id]      # the trench, without the riser
     levels = [p[2] for p in points]
     return _about(run, model) | {
         "start": run.start, "end": run.end, "width": run.wide, "height": run.high,
-        "long": sum(sum((a - b) ** 2 for a, b in zip(p, q)) ** 0.5 for p, q in zip(points, points[1:])),
+        "long": _long(points),
         "top_depth": model.ground - max(levels) - run.high / 2, "bottom_depth": model.ground - min(levels) + run.high / 2}
+
+
+def _opening_row(hole, model):
+    """What a schedule can say about a hole a run needs; its place is the middle of the hole."""
+    run = model.entries[hole.run]
+    x, y, z = hole.at
+    return _about(run, model) | {"through": hole.through, "start": model.label(hole.start), "end": model.label(hole.end),
+                                 "width": run.wide, "height": run.high, "x": x, "y": y, "z": z}
 
 
 def schedule_table(template, rows):

@@ -50,7 +50,7 @@ def test_nobody_but_white_space_can_start_without_a_building():
 def test_with_a_building_the_engineers_can_start_on_assumptions():
     work = Workflow(this(), [], with_site())
     s = standing(work, "mechanical")
-    assert (s.state, s.assumes, s.owes) == ("can start", ["electrical_equipment"], ["mechanical_equipment", "piping"])
+    assert (s.state, s.assumes, s.owes) == ("can start", ["electrical_equipment"], ["mechanical_equipment", "piping", "pipe schedule"])
     given = work.inputs("mechanical")["inputs"]
     assert given["electrical_equipment"] == {"assumed": {"cooling": 500}} and set(given) >= {PROJECT, "rooms"}
     assert "kW (" in standing_table(work) and standing(work, "architectural").state == "up to date"
@@ -117,7 +117,7 @@ def test_every_column_of_every_schedule_can_be_filled():
     model = Joined(samples().values(), sample_graph(), this())
     for template in load_schedules().values():
         rows = schedule_rows(template, model)
-        assert template.made_from == "rows" or len(rows) == 2
+        assert template.made_from in ("rows", "openings") or len(rows) == 2
 
 
 def test_the_buried_runs_give_a_trenchs_depth():

@@ -20,10 +20,9 @@ yards:                          # the only places equipment may stand outside. l
     walls: 3                    # the open side faces the building; noted, not drawn yet
   - name: chiller_yard
     label: Chiller yard
-    side: outside_x0
-    next_to: generator_yard
-    toward: outside_y0          # which way from it
-    apart: 20 ft
+    side: outside_y0
+    beside: mechanical          # straight out from it, or as near as `apart` allows
+    apart: 30 ft                # from any other yard, so a truck crane or a telehandler can pass between them; TBD civil engineer
     from_building: 40 ft
     length: 112 ft
     width: 100 ft               # two rows of units

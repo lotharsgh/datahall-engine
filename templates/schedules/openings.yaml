@@ -1,0 +1,15 @@
+# One row for each hole a pipe, duct bank or cable tray needs, for the architect and the structural engineer to provide.
+# The size is the run's own, insulation included; the sleeve and the seal round it are theirs to add.
+title: Openings needed in walls and floors
+made_from: openings
+columns:
+  - {name: id, label: For}
+  - {name: type, label: Type}
+  - {name: through, label: Through}
+  - {name: start, label: From}
+  - {name: end, label: To}
+  - {name: width, label: Width, is: length}
+  - {name: height, label: Height, is: length}
+  - {name: x, label: Middle x, is: length}
+  - {name: y, label: Middle y, is: length}
+  - {name: z, label: Above floor, is: length}

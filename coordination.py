@@ -25,14 +25,16 @@ import solids
 from doorways import fronts, way_through
 from project import first_problem, load_project, load_schedules, load_template
 from rooms import SIDES
+from run_space import openings, pieces
 from site_plan import Rect, SitePlan
 from units import amount, read_amount, read_yaml
-from view import footing_boxes
+from view import design_values, footing_boxes, layout_boxes
 
 DESIGNS_DIR = Path(__file__).parent / "designs"
 BIGGEST = 512_000                                    # bytes in a design file
 MOST = 2000                                          # items and runs in all: a public page shouldn't stall on one file
 LEEWAY = 0.01                                        # kW: less than this short or over is rounding in someone's file
+REACH = 0.15                                         # m: a run that stops further than this from what it serves doesn't reach it
 TOUCH = 1e-3                                         # m: closer than this counts as touching, not as a clash
 
 
@@ -338,7 +340,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -385,6 +387,7 @@ class Joined:
         self.points = {r.id: self._points(r) for r in self.runs}
         if sum(len(p) for p in self.points.values()) > 2 * MOST:
             raise ValueError(f"the runs have more than {2 * MOST} points between them")
+        self.pieces = {r.id: pieces(self.points[r.id], r.wide, r.high) for r in self.runs}
         self.solids = {k: e.solids(self.points[k]) if isinstance(e, Run) else e.solids(self.ground) for k, e in self.entries.items()}
 
     def _points(self, run):
@@ -415,7 +418,8 @@ class Joined:
         """What something is called in words, such as "DB-1 (duct bank)"."""
         if key in self.entries:
             return f"{key} ({self.entries[key].type})"
-        return self.rooms[key].label if key in self.rooms else key
+        yards = {y.name: y.label for y in self.plan.site.yards} if self.plan else {}
+        return self.rooms[key].label if key in self.rooms else yards.get(key, key)
 
     def finding(self, check, ids, message, at=None):
         """A Finding with its disciplines filled in."""
@@ -424,7 +428,7 @@ class Joined:
 
     def findings(self):
         """Everything wrong, clashes first: [Finding, ...]."""
-        return [*self._space(), *self._cover(), *self._rooms(), *self._doors(), *self._site(), *self._ends(), *self._supply()]
+        return [*self._space(), *self._racks(), *self._cover(), *self._rooms(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -455,6 +459,27 @@ class Joined:
             return 0.0, ""                           # working space is above ground: a pipe may pass below it
         return clear[0], f"{clear[1]} needs"
 
+    def _nearest(self, a, b, want):
+        """The least space between two entries and where it is. Working space a run may be in counts as clear.
+
+        A run may be in a unit's working space where it passes overhead, though not over the unit, and when a
+        branch joins the two of them: it is there to serve it.
+        """
+        item, run = (a, b) if isinstance(self.entries[a], Item) else (b, a)
+        if not want or not isinstance(self.entries[item], Item) or not isinstance(self.entries[run], Run):
+            return _closest(self.solids[a], self.solids[b], want)
+        unit, over = self.solids[item], self.ground + self.project.value("pipe_headroom")
+        served = any({r.start, r.end} == {item, run} for r in self.runs)
+        (x0, y0, _), (x1, y1, _) = unit[0].bounds()
+        found = []
+        for leg in self.solids[run]:
+            low, high = leg.bounds()
+            above = min(x1, high[0]) - max(x0, low[0]) > TOUCH and min(y1, high[1]) - max(y0, low[1]) > TOUCH
+            keeps = want if above or (low[2] < over - TOUCH and not served) else 0.0
+            gap, where = _closest(unit, [leg], keeps)
+            found.append((gap if keeps or gap < 0 else float("inf"), where))
+        return min(found, key=lambda f: f[0])
+
     def _space(self):
         """Things in each other's way, or closer than they may be."""
         found, footings = [], _footings(self.g)
@@ -462,7 +487,7 @@ class Joined:
             if self._joined_up(a, b):
                 continue
             want, why = self._wanted(a, b)
-            least, where = _closest(self.solids[a], self.solids[b], want)
+            least, where = self._nearest(a, b, want)
             if least < -TOUCH:
                 found.append(self.finding("clash", (a, b), f"{self.label(a)} runs into {self.label(b)} by {self.shown(-least)}", where))
             elif least < want - TOUCH:
@@ -474,6 +499,31 @@ class Joined:
                 found.append(self.finding("clash", (key, FOOTING), f"{self.label(key)} runs into the building's footing by "
                                                                    f"{self.shown(-least)}", where))
         return found
+
+    def _racks(self):
+        """Equipment and runs that go through the racks: one finding each, with how many."""
+        if self.g is None or RACKS not in self.rooms:
+            return []
+        found, boxes = [], layout_boxes(design_values(self.g))["racks"]
+        if not boxes:
+            return []
+        low, high = [min(b[i] for b in boxes) for i in range(3)], [max(b[i] + b[i + 3] for b in boxes) for i in range(3)]
+        around, racks = solids.box(*low, *(b - a for a, b in zip(low, high))), [solids.box(*b) for b in boxes]
+        for key in self.entries:
+            close = [s for s in self.solids[key] if solids.near(s, around)]      # most are nowhere near: don't try them on every rack
+            hit = [(gap, solids.meeting(s, r)) for r in racks for s in close if solids.near(s, r) and (gap := solids.gap(s, r)) < -TOUCH]
+            if hit:
+                deep, where = min(hit)
+                found.append(self.finding("clash", (key, RACKS), f"{self.label(key)} runs into the racks by {self.shown(-deep)}", where))
+        return found
+
+    def openings(self):
+        """The holes the runs need in walls, floors and ceilings: [run_space.Opening, ...]. A list to act on, not a fault."""
+        return [o for r in self.runs for o in openings(self.g, r.id, self.points[r.id])]
+
+    def _above_floor(self, run, below):
+        """The floor a run takes from anyone or anything so high: [Rect, ...]. What is under the floor or passes overhead takes none."""
+        return [r for r, low, high in self.pieces[run.id] if high > TOUCH and low < below - TOUCH]
 
     def _cover(self):
         """Buried runs that aren't deep enough."""
@@ -516,30 +566,33 @@ class Joined:
         """Things standing in front of a door, and rooms a delivery can no longer get through."""
         if self.g is None or not self.g.access:
             return []
-        found, standing = [], {}                     # {room: [(id, Rect), ...]}
-        for i in self.items:
-            if i.room in self.rooms:
-                standing.setdefault(i.room, []).append((i.id, Rect(i.position.x, i.position.y, i.size.length, i.size.width)))
-        ends = {r.name: r.end for r in self.plan.site.routes} if self.plan else {}
-        for r in self.runs:
-            if r.route:
-                (x, y, _), wide = self.points[r.id][-1], r.wide
-                standing.setdefault(ends[r.route], []).append((r.id, Rect(x - wide / 2, y - wide / 2, wide, wide)))
+        found, named = [], set()
+        room_of = {room: Rect(*(self.g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width"))) for room in self.rooms}
+
+        def standing(room, below):
+            """What takes up the floor of a room for something so high: [(id, Rect), ...]."""
+            items = [(i.id, Rect(i.position.x, i.position.y, i.size.length, i.size.width)) for i in self.items
+                     if i.room == room and i.bottom.z(self.ground) < below - TOUCH]
+            return items + [(r.id, rect) for r in self.runs for rect in self._above_floor(r, below) if rect.overlap(room_of[room]) > TOUCH]
+
         clear = fronts(self.g, self.project.value("door_clear"))
         for key, sides in clear.items():
             for room, front in sides.items():
-                for entry, rect in standing.get(room, []):
-                    if rect.overlap(front) > TOUCH:
-                        found.append(self.finding("blocks a door", (entry, room), f"{self.label(entry)} stands in front of the door "
+                for entry, rect in standing(room, self.g.get(f"{key}_height_m")):
+                    if rect.overlap(front) > TOUCH and (entry, key) not in named:
+                        named.add((entry, key))
+                        does = "stands in front of" if isinstance(self.entries[entry], Item) or self.entries[entry].route else "runs across"
+                        found.append(self.finding("blocks a door", (entry, room), f"{self.label(entry)} {does} the door "
                                                   f"{self.g.access.door_label(key)}", (rect.x, rect.y, 0.0)))
         for load in self.g.access.routes.values():
             doors = self.g.access.steps(load.name)
             for room, a, b in zip(load.through[1:], doors, doors[1:]):
-                if room in standing and room in clear.get(a, {}) and room in clear.get(b, {}):
-                    wide, box = self.g.get(f"route_{load.name}_width_m"), [self.g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width")]
-                    if not way_through(Rect(*box), clear[a][room], clear[b][room], wide, [rect for _, rect in standing[room]]):
+                there = standing(room, self.g.get(f"route_{load.name}_height_m"))
+                if there and room in clear.get(a, {}) and room in clear.get(b, {}):
+                    wide, box = self.g.get(f"route_{load.name}_width_m"), room_of[room]
+                    if not way_through(box, clear[a][room], clear[b][room], wide, [rect for _, rect in there]):
                         found.append(self.finding("no way through", (room,), f"{load.label} ({self.shown(wide)} wide) can't get through "
-                                                  f"{self.label(room)} past what stands in it", (box[0], box[1], 0.0)))
+                                                  f"{self.label(room)} past what stands in it", (box.x, box.y, 0.0)))
         return found
 
     def _truck_cover(self, run):
@@ -562,6 +615,14 @@ class Joined:
                 if out > TOUCH:
                     found.append(self.finding("outside its room", (r.id, ends[r.route]), f"{self.label(r.id)} comes up {self.shown(out)} "
                                                                                          f"outside {self.label(ends[r.route])}", (x, y, z)))
+        trucks = self.project.value("truck_headroom")
+        for k in self.plan.site.keep_clear:
+            for r in self.runs:
+                low = [rect for rect, bottom, top in self.pieces[r.id] if top > self.ground + TOUCH and bottom < self.ground + trucks - TOUCH]
+                across = [rect for rect in low if rect.overlap(self.plan.clear[k.name]) > TOUCH]
+                if across:
+                    found.append(self.finding("in the way", (r.id,), f"{self.label(r.id)} crosses {k.label} above ground and lower than "
+                                                                     f"{self.shown(trucks)}", (across[0].x, across[0].y, self.ground)))
         for item in self.items:
             foot = Rect(item.position.x, item.position.y, item.size.length, item.size.width)
             where = item.corner(self.ground)
@@ -588,6 +649,29 @@ class Joined:
                 if end not in known and (self.g is not None or end in self.owner)] + [
             self.finding("no such end", (f.start,), f"{f.start} feeds {f.end}, and no design has '{end}'")
             for f in self.feeds for end in (f.start, f.end) if end not in known and self.g is not None]
+
+    def _reaches(self):
+        """Runs with a path of their own that stop short of what they say they start or end at."""
+        if self.g is None:
+            return []
+        found, yards = [], self.plan.yards if self.plan else {}
+        for r in self.runs:
+            if r.route:
+                continue                             # the site layout places it, from the yard to the room
+            for way, end, (x, y, z) in (("starts", r.start, self.points[r.id][0]), ("ends", r.end, self.points[r.id][-1])):
+                if end in self.entries:
+                    served = self.entries[end]       # a buried run needn't draw how it comes up under the equipment
+                    level = max(z, served.bottom.z(self.ground)) if isinstance(served, Item) and self.buried(r.id) else z
+                    tip = solids.box(x - TOUCH, y - TOUCH, level - TOUCH, 2 * TOUCH, 2 * TOUCH, 2 * TOUCH)
+                    short = min(solids.gap(tip, s) for s in self.solids[end])
+                elif end in self.rooms or end in yards:
+                    p = yards[end] if end in yards else Rect(*(self.g.get(f"{end}_{k}_m") for k in ("x", "y", "length", "width")))
+                    short = max(p.x - x, x - p.x - p.dx, p.y - y, y - p.y - p.dy)
+                else:
+                    continue                         # a side of the building, or see _ends()
+                if short > REACH:
+                    found.append(self.finding("doesn't reach", (r.id,), f"{self.label(r.id)} {way} {self.shown(short)} from {self.label(end)}", (x, y, z)))
+        return found
 
     def _carried(self, kind, start=None, end=None):
         """The kW of power or cooling in every run and feed from one thing, or to one: [kW, ...]."""
@@ -624,10 +708,29 @@ class Joined:
                 if asked > most + LEEWAY:
                     found.append(self.finding("overloaded", (item.id,), f"{self.label(item.id)} gives {most:,.0f} kW of {kind} and "
                                                                         f"{asked:,.0f} kW is drawn from it"))
+        idle = {i.id for i in self.items if i.spare}
+        for run in self.runs:
+            for kind, most in run.carries.amounts().items():
+                brought = self._carried(kind, end=run.id)
+                asked = sum(kw for f in self.feeds if f.start == run.id and f.end not in idle and (kw := getattr(f, kind)))
+                if brought and sum(brought) < most - LEEWAY:
+                    found.append(self.finding("not supplied", (run.id,), f"{self.label(run.id)} is to carry {most:,.0f} kW of {kind} and "
+                                                                         f"{sum(brought):,.0f} kW is brought to it"))
+                if asked > most + LEEWAY:
+                    found.append(self.finding("overloaded", (run.id,), f"{self.label(run.id)} carries {most:,.0f} kW of {kind} and "
+                                                                       f"{asked:,.0f} kW is drawn from it"))
+        if self.g is not None and RACKS in self.rooms:
+            heat = self.g.get("liquid_load_kw") + self.g.get("air_load_kw")
+            for kind, need in (("power", self.g.get("it_load_kw")), ("cooling", heat)):
+                got = sum(self._carried(kind, end=RACKS))
+                if not self.waiting_for(kind) and got < need - LEEWAY:
+                    found.append(self.finding("not supplied", (RACKS,), f"{self.label(RACKS)}: the racks need {need:,.0f} kW of {kind} and "
+                                              + (f"get {got:,.0f} kW" if got else "nothing brings them any")))
         return found
 
 
 FOOTING = "footing"
+RACKS = "data_hall"                                  # the room the racks stand in
 
 
 def _footings(g):

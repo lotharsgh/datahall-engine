@@ -1,0 +1,14 @@
+# One row for each pipe. The mechanical design sends the rows; the platform fills in each length from the pipe's path.
+title: Pipe schedule
+made_from: rows
+columns:
+  - {name: id, label: Mark, required: true}
+  - {name: service, label: Service, required: true}
+  - {name: start, label: From, required: true}
+  - {name: end, label: To, required: true}
+  - {name: size, label: Nominal size, required: true}
+  - {name: material, label: Material, required: true}
+  - {name: insulation, label: Insulation, is: length}
+  - {name: long, label: Length, is: length}
+  - {name: flow, label: Flow, is: flow, required: true}
+  - {name: speed, label: Water speed, is: speed}

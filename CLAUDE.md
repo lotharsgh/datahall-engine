@@ -86,6 +86,8 @@ windows:                     # optional: sill, offset, name
   - {between: [kitchen, outside_x1], type: W4, source: "TBD: architect"}
 ```
 
+Room and yard sizes typed in the studio go through `sizes.py`: measurements only, and saving changes just those words in the rule file and the site layout. A size that is a formula is shown and never typed over.
+
 Geometry that doors and windows share goes in `openings.py`; don't copy it into either.
 
 The engine counts and measures; how many exits, how far apart and how big a load are inputs with a source. Never write a code requirement into Python.
@@ -98,7 +100,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 
 - **A value the project gives is in `project.yaml` only.** A rule file asks for it with `from_project: it_load` in place of a `value`; with both, the value is used when the project says nothing.
 - **Racks are white space's**, in `rules/white_space.yaml`: the rack, its count, aisles and clearances, and its heat by liquid and by air. The hall is the architect's, and `hall_fits_racks_ok` compares the two. A project may not know its rack yet, so those inputs are optional in the template.
-- **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items` or `buried_runs` fills it from the designs, with the columns `_item_row()` and `_run_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
+- **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items`, `buried_runs` or `openings` fills it from the designs, with the columns `_item_row()`, `_run_row()` and `_opening_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
 - **A new kind of equipment or run** goes under `made_of` in the template, in the output it belongs to.
 - **What an engine reads is one file**, from `Workflow.inputs(discipline)`. Its `version` is a code for everything in it; the design repeats it as `made_from`, so a later change to any of it marks the design out of date and says which.
 
@@ -112,6 +114,11 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand outside a yard. Anything buried outside gets the gravel's `cover_under`.
 
 - **Doors need floor in front of them.** `doorways.py` works out how much on each side (`door_clear` in the template, or the leaf when it swings that way) and whether each delivery route's load can still cross a room past what stands in it. Engines get the same areas as `keep_clear` in their inputs, with where each route `comes_up`; the stand-ins place around both with `along_walls()` in `engines/common.py`.
+
+- **Runs with a path of their own get the same checks.** `run_space.py` works out the floor a run takes and the walls and floors it goes through. Low ones may not cross a doorway, a delivery's way or an area kept clear for trucks (`truck_headroom`); none may go through the racks; each has to reach what it says it serves. A hole in a wall or floor isn't a fault: it goes in the openings schedule.
+
+- **Yards keep room to drive between them.** `apart` is the least space from a yard to any other. One beside a room slides along its side to keep it from a yard round the corner, however long that one grows; `SitePlan.problems()` names any that are closer.
+- **Pipes overhead may cross working space** once they are `pipe_headroom` up, but not pass over equipment. The stand-in's yard pipes are routed in `engines/piping.py`: one level along the building and one away from it, so crossings never meet.
 
 ## A discipline's design
 
@@ -176,7 +183,7 @@ runs:                            # pipes, duct banks, busway
 ## Checking your work
 
 ```
-python -m pytest          # the quick ones; add --all after a change to app.py, door_table.py, window_table.py or schedule_file.py
+python -m pytest          # the quick ones; add --all after a change to app.py, door_table.py, window_table.py, sizes.py or schedule_file.py
 ```
 
 This validates every rule file against the schema in `rules.py`, runs every worked example, and runs the engine tests. A rule file with a missing source, a misspelled field, an unknown node name or a duplicate name fails with a message naming the file and the rule.
