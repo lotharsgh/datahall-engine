@@ -153,6 +153,7 @@ def test_formula_functions_work_with_and_without_units():
     (35.4, "116'-1 3/4\""),        # 1393.70" rounds to 1393 3/4"
     (0.30479, "1'-0\""),           # 11.9996" rounds up to 12"
     (-0.1524, '-6"'),
+    (1.527175, "5'-0 1/8\""),       # never 5'-1/8"
     (0, '0"'),
 ])
 def test_feet_and_inches(metres, text):
@@ -211,7 +212,7 @@ def test_viewer_formats_lengths_like_python():
         pytest.skip("node is not installed")
     page = (Path(__file__).parent.parent / "web" / "index.html").read_text(encoding="utf-8")
     js = re.search(r"^function length\(m\) \{.*?^\}", page, re.S | re.M).group(0)
-    samples = [0.2032, 0.015875, 0.0889, 0.3048, 0.3302, 0.762, 10.77, 35.4, 0.30479, -0.1524, 0, 15]
+    samples = [0.2032, 0.015875, 0.0889, 0.3048, 0.3302, 0.762, 10.77, 35.4, 0.30479, -0.1524, 0, 15, 1.527175, 31.51]
     script = (f"const data = {{length_display: {{ft_in: true, fraction: 8}}}};\n{js}\n"
               f"console.log(JSON.stringify({json.dumps(samples)}.map(length)));")
     out = subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout

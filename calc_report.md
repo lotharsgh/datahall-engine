@@ -229,7 +229,7 @@ Generated 2026-12-29 by graph_engine.py.
 - **Formula:** `rebar_stock_length_m - footing_top_lap_m`
 - **Inputs:** `rebar_stock_length_m` = 20'-0" (6.096 m), `footing_top_lap_m` = 2'-1" (0.635 m)
 
-### 27. `slab_bar_run_x_m` = 103'-1/2" (31.408 m)
+### 27. `slab_bar_run_x_m` = 103'-0 1/2" (31.408 m)
 
 - **Formula:** `slab_length_m - 2 * slab_cover_m`
 - **Inputs:** `slab_length_m` = 103'-4 1/2" (31.51 m), `slab_cover_m` = 2" (0.051 m)
@@ -244,7 +244,7 @@ Generated 2026-12-29 by graph_engine.py.
 ### 29. `slab_pieces_x` = 955 pieces
 
 - **Formula:** `ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
-- **Inputs:** `slab_bars_x` = 147 bars, `slab_bar_run_x_m` = 103'-1/2" (31.408 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
+- **Inputs:** `slab_bars_x` = 147 bars, `slab_bar_run_x_m` = 103'-0 1/2" (31.408 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** every other bar starts half a piece earlier, so neighboring laps don't line up; its first piece is cut short
 
 ### 30. `slab_pieces_y` = 892 pieces
@@ -645,19 +645,19 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 | Data hall (`data_hall`) | 4" = `exterior_wall_m` | 29'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
 | Electrical (`electrical`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 13'-9 3/8" = `clear_height_m` | 560 ft² | 200 psf | placeholder size | TBD: architect |
 | Mechanical (`mechanical`) | 20'-10" = `electrical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 28'-8 1/2" = `data_hall_x_end_m - mechanical_x_m` | 28'-0" | 13'-9 3/8" = `clear_height_m` | 803.953 ft² |  | placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser | TBD: architect |
-| Hall entry (`hall_entry`) | 50'-1/2" = `data_hall_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
-| UPS / battery (`ups_battery`) | 50'-1/2" = `hall_entry_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 44'-0" | 13'-9 3/8" = `clear_height_m` | 880 ft² | 240 psf | placeholder size | TBD: architect |
-| Telecom (`telecom`) | 50'-1/2" = `hall_entry_x_m` | 85'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 13'-9 3/8" = `clear_height_m` | 600 ft² |  | placeholder size | TBD: architect |
-| High bay (`high_bay`) | 50'-1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 53'-0" = `storage_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | 1,484 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
+| Hall entry (`hall_entry`) | 50'-0 1/2" = `data_hall_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
+| UPS / battery (`ups_battery`) | 50'-0 1/2" = `hall_entry_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 44'-0" | 13'-9 3/8" = `clear_height_m` | 880 ft² | 240 psf | placeholder size | TBD: architect |
+| Telecom (`telecom`) | 50'-0 1/2" = `hall_entry_x_m` | 85'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 13'-9 3/8" = `clear_height_m` | 600 ft² |  | placeholder size | TBD: architect |
+| High bay (`high_bay`) | 50'-0 1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 53'-0" = `storage_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | 1,484 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
 | Corridor (`corridor`) | 70'-6 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 116'-3 3/4" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 13'-9 3/8" = `clear_height_m` | 1,395.701 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
-| Storage (`storage`) | 83'-1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
-| Janitor (`janitor`) | 83'-1/2" = `storage_x_m` | 37'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 13'-9 3/8" = `clear_height_m` | 80 ft² |  | placeholder size | TBD: architect |
-| Restrooms (`restrooms`) | 83'-1/2" = `storage_x_m` | 41'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Kitchen (`kitchen`) | 83'-1/2" = `storage_x_m` | 50'-4" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 1 (`office_1`) | 83'-1/2" = `storage_x_m` | 58'-10" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 2 (`office_2`) | 83'-1/2" = `storage_x_m` | 67'-4" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Control room (`control`) | 83'-1/2" = `storage_x_m` | 75'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
-| Lobby (`lobby`) | 83'-1/2" = `storage_x_m` | 85'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Storage (`storage`) | 83'-0 1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
+| Janitor (`janitor`) | 83'-0 1/2" = `storage_x_m` | 37'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 13'-9 3/8" = `clear_height_m` | 80 ft² |  | placeholder size | TBD: architect |
+| Restrooms (`restrooms`) | 83'-0 1/2" = `storage_x_m` | 41'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Kitchen (`kitchen`) | 83'-0 1/2" = `storage_x_m` | 50'-4" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 1 (`office_1`) | 83'-0 1/2" = `storage_x_m` | 58'-10" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 2 (`office_2`) | 83'-0 1/2" = `storage_x_m` | 67'-4" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Control room (`control`) | 83'-0 1/2" = `storage_x_m` | 75'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Lobby (`lobby`) | 83'-0 1/2" = `storage_x_m` | 85'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
 
 **Slab the rooms need, with their exterior walls:** 103'-4 1/2" x 145'-5 3/4".
 
@@ -709,7 +709,7 @@ Clear openings. A swing door wider than 4'-0" is a double door. A door works bot
 
 | Room | Doors that count | Needed | Result | Farthest apart | Needed (of the diagonal) | Result | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 115'-3/4" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
+| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 115'-0 3/4" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
 | Electrical | 2: Mechanical to Electrical; Electrical to outside (y0 side) | 2 | PASS |  |  |  | placeholder | TBD: electrical engineer, per NEC 110.26 |
 
 **Delivery routes.** The load must pass every door and room height. Where it turns, the room must be wide enough to spin it, which is safe but stricter than a careful crew needs.

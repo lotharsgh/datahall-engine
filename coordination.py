@@ -18,6 +18,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import Annotated, Literal
 
+import yaml
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 import solids
@@ -28,6 +29,7 @@ from units import amount, read_amount, read_yaml
 from view import footing_boxes
 
 DESIGNS_DIR = Path(__file__).parent / "designs"
+BIGGEST = 512_000                                    # bytes in a design file
 MOST = 2000                                          # items and runs in all: a public page shouldn't stall on one file
 TOUCH = 1e-3                                         # m: closer than this counts as touching, not as a clash
 
@@ -203,7 +205,7 @@ class Design(Strict):
     source: str = Field(min_length=1)                # who or what made it, for every number that doesn't say otherwise
     assumption: str = ""
     status: Literal["preliminary", "confirmed"] = "preliminary"
-    used: dict[str, str] = {}                        # {what it read: its version, or "assumed"}, as workflow.py gives them
+    made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
     items: list[Item] = []
     runs: list[Run] = []
@@ -282,6 +284,33 @@ def read_design(data, name, template=None, schedules=None):
     return design
 
 
+def parse_design(data, name, template=None):
+    """Read a design file that came from someone else, such as one uploaded to the studio.
+
+    Args:
+        data: The file's bytes.
+        name: What to call it in an error.
+        template: The project.Template it follows; None for the one in templates/.
+
+    Returns:
+        A Design.
+
+    Raises:
+        ValueError: If it is too big, isn't plain YAML, or isn't a design. Anchors and aliases are refused:
+            a small file can use them to stand for an enormous one.
+    """
+    if len(data) > BIGGEST:
+        raise ValueError(f"{name}: the file is over {BIGGEST // 1000} kB")
+    try:
+        text = data.decode("utf-8")
+        if any(isinstance(t, (yaml.AnchorToken, yaml.AliasToken)) for t in yaml.scan(text)):
+            raise ValueError(f"{name}: it uses YAML anchors (& and *); write each value out")
+        plain = yaml.safe_load(text)
+    except (yaml.YAMLError, UnicodeDecodeError, RecursionError) as e:
+        raise ValueError(f"{name}: not a YAML file: {str(e).splitlines()[0] if str(e) else 'nested too deeply'}") from e
+    return read_design(plain, name, template)
+
+
 def load_designs(folder=DESIGNS_DIR, template=None):
     """Read every design in a folder: {file name: Design}, in name order; empty when there is no folder."""
     return {p.name: read_design(read_yaml(p), p.name, template) for p in sorted(Path(folder).glob("*.yaml"))}
@@ -334,6 +363,8 @@ class Joined:
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
         self.plan = SitePlan(g, self.project) if g is not None and g.site else None
         self.points = {r.id: self._points(r) for r in self.runs}
+        if sum(len(p) for p in self.points.values()) > 2 * MOST:
+            raise ValueError(f"the runs have more than {2 * MOST} points between them")
         self.solids = {k: e.solids(self.points[k]) if isinstance(e, Run) else e.solids(self.ground) for k, e in self.entries.items()}
 
     def _points(self, run):

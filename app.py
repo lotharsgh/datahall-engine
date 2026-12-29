@@ -16,7 +16,7 @@ import streamlit as st
 import graph_engine
 import schedule_file
 import window_table as wt
-from coordination import Joined, load_designs
+from coordination import Joined, load_designs, parse_design
 from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
                         rows_from_doors, wall_sketch)
 from doors import KINDS, Door, door_hand, swing_problems
@@ -30,6 +30,7 @@ from studio import problems as studio_problems
 from units import load_settings
 from view import scene, viewer_html
 from windows import SILL, Window, WindowSize
+from workflow import Workflow, inputs_text, report, standing_table
 
 
 def secret(name, default):
@@ -75,6 +76,8 @@ if problems:                                       # say what's wrong instead of
 CATALOG = load_rebar_catalog()                     # bar sizes a bar control offers
 INPUTS = {name: n.units for name, n in g.nodes.items() if not n.formula}
 baseline = {name: g.nodes[name].value for name in INPUTS}
+MADE_OF = g.project.template.made_of if g.project else {}
+ENGINEERS = [n for n, d in g.project.template.disciplines.items() if any(s in MADE_OF for s in d.sends)] if g.project else []
 
 
 def control(c):
@@ -183,6 +186,23 @@ with st.sidebar:
                     bars[c.bar] = control(c)
                 else:
                     values[c.node] = control(c)
+    uploaded = {}                                  # {discipline: the design someone sent}, for this visit only: never saved
+    if g.site:
+        with st.expander("Engines"):
+            for name in ENGINEERS:
+                file = st.file_uploader(f"{name.capitalize()} design", type=["yaml", "yml"], key=f"upload:{name}",
+                                        help="A design from this discipline's own engine, in place of the stand-in's. "
+                                             "Only you see it, and it isn't saved.")
+                if file is None:
+                    continue
+                try:
+                    sent = parse_design(file.getvalue(), file.name, g.project.template)
+                    if sent.discipline != name:
+                        raise ValueError(f"{file.name}: this is a design from {sent.discipline}, not {name}")
+                    uploaded[name] = sent
+                    st.caption(f"In use: {sent.source}")
+                except (ValueError, ArithmeticError) as e:
+                    st.error(str(e))
     if g.layout:
         with st.expander("Schedules", expanded=st.session_state.get("schedule") is not None):
             for name in SCHEDULES:                 # opens on the main page: a schedule is too wide for the sidebar
@@ -190,6 +210,26 @@ with st.sidebar:
                 st.button(name, key=f"schedule:{name}", on_click=show_schedule, args=(None if shown_now else name,),
                           type="tertiary", help="Close" if shown_now else "Open on the main page",
                           icon=":material/expand_more:" if shown_now else ":material/chevron_right:")   # an arrow, like the sections'
+
+
+def exchange(g, model, work):
+    """What goes to each discipline's engine and what has come back, and the joined report."""
+    st.markdown(standing_table(work))
+    for d in ENGINEERS:
+        send, back = st.columns(2)
+        if work.waiting(d):
+            send.caption(f"{d.capitalize()} can't start yet, so it has no inputs file.")
+        else:
+            send.download_button(f"Download {d} inputs", inputs_text(work.inputs(d)), file_name=f"{d}_inputs.yaml", mime="text/yaml",
+                                 key=f"inputs:{d}", help="What this discipline's engine reads, in one file")
+        made = next((x for x in model.designs if x.discipline == d), None)
+        if made:
+            back.download_button(f"Download {d} design", design_text(made.as_sent()), file_name=f"{d}.yaml", mime="text/yaml",
+                                 key=f"design:{d}", help=made.source)
+        else:
+            back.caption(f"No {d} design yet. Upload one under Engines in the sidebar.")
+    st.download_button("Download joined report", report(g.project, model.designs, g), file_name="joined_report.md", mime="text/markdown",
+                       help="Who can start, one equipment schedule, the buried runs and the checks, across every discipline")
 
 
 def design(**lists):
@@ -812,19 +852,22 @@ def schedule_buttons(s):
 
 
 def join(g):
-    """The disciplines' designs on this building: the ones in designs/, and the stand-in engines' for the rest.
+    """The disciplines' designs on this building: the uploaded ones, then the ones in designs/, and the stand-in
+    engines' for the rest.
 
     Returns:
-        (Joined, ""), or (None, what stopped it).
+        (Joined, Workflow, ""), or (None, None, what stopped it).
     """
     g.project.given["it_load"] = g.get("it_load_kw")      # the slider's: what a discipline assumes is a share of it
     try:
-        return Joined(run(g.project, g, load_designs(template=g.project.template).values()), g, g.project), ""
-    except ValueError as e:
-        return None, str(e)
+        sent = {d.discipline: d for d in load_designs(template=g.project.template).values()} | uploaded
+        designs = run(g.project, g, sent.values())
+        return Joined(designs, g, g.project), Workflow(g.project, designs, g), ""
+    except (ValueError, ArithmeticError) as e:
+        return None, None, str(e)
 
 
-def results(g, model, stopped):
+def results(g, model, work, stopped):
     """The key results and the checks."""
     cols = st.columns([1, 1, 2, 2, 1.3, 1.3])
     cols[0].metric("Racks", g.get("racks"))
@@ -843,6 +886,9 @@ def results(g, model, stopped):
             st.markdown(f":red[**FAIL** {n.name}: {g.failure(n.name)}{rule}]")
     site = [f"site layout: {text}" for text in model.plan.problems()] if model and model.plan else []
     joined = [f"{f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in model.findings()] if model else [stopped]
+    late = [s for s in work.standings() if s.state == "out of date"] if work else []
+    for s in late:
+        st.warning(f"**Out of date:** the {s.discipline} design. Since it was made, {'; '.join(s.changed)}.")
     for text in [*site, *joined[:MOST_SHOWN]]:
         st.markdown(f":red[**FAIL** {text}]")
     if len(joined) > MOST_SHOWN:
@@ -855,7 +901,7 @@ def results(g, model, stopped):
         st.caption(f"{d.source}: {', '.join(counts)}")
     for who, kind, n, kw in model.waiting() if model else []:
         st.caption(f"Waiting for {who}: {n} items, spares included, need {kw:,.0f} kW of {kind}")
-    if not failing and not site and not joined:
+    if not failing and not site and not joined and not late:
         st.markdown(":green[**All checks pass**]")
 
     st.caption(f"Unassigned floor area, in no room and no wall: {g.shown(unassigned_m2(g), 'm²')}")
@@ -914,9 +960,9 @@ with panel:
         show_note, words = note
         show_note(words)
 
-model, stopped = join(g)
+model, work, stopped = join(g)
 with top:
-    results(g, model, stopped)
+    results(g, model, work, stopped)
 
 # The model: the three.js viewer, redrawn from scene() on every slider change, and on every field that adds or edits an opening.
 drawn = g
@@ -935,6 +981,10 @@ for s in schedules:
                     st.caption(f":red[This change would fail a check. {drawn.failure(n.name)}]")
 st.iframe(viewer_html(scene(drawn, model if drawn is g else join(drawn)[0])), height=750)      # an HTML string or a URL
 
+if work and g.site:
+    with st.expander("Exchange with the disciplines' engines"):
+        exchange(g, model, work)
+
 # The calculation package for exactly this scenario
 now = {name: n.value for name, n in g.nodes.items() if not n.formula}      # the door table can add and drop inputs
 changes = [(name, baseline.get(name), now.get(name), INPUTS[name] if name in INPUTS else g.nodes[name].units)
@@ -945,9 +995,7 @@ with tempfile.TemporaryDirectory() as tmp:
     report_text = path.read_text(encoding="utf-8")
 
 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-left, right, *others = st.columns(2 + (len(model.designs) if model else 0))
-for spot, d in zip(others, model.designs if model else []):          # the file that discipline sends, or would
-    spot.download_button(f"Download {d.discipline} design (YAML)", design_text(d.as_sent()), file_name=f"{d.discipline}.yaml", mime="text/yaml")
+left, right = st.columns(2)
 left.download_button("Download calculation package", report_text,
                      file_name=f"calc_report_{stamp}.md", mime="text/markdown")
 right.download_button("Download bar list (CSV)", bar_list_csv(g),        # for the rebar fabricator

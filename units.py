@@ -165,7 +165,7 @@ def read_amount(value, kind):
             wanted = "a number from 0 to 1" if kind == "share" else "a whole number, 0 or more"
             raise ValueError(f"can't read '{str(value)[:40]}'; write {wanted}")
         return value
-    if number:
+    if number and abs(value) < 1e9:
         return float(value)
     internal, known = AMOUNTS[kind]
     found = re.fullmatch(r"\s*(-?\d{1,9}(?:\.\d{1,6})?)\s*([A-Za-z]+)\s*", value) if isinstance(value, str) else None
@@ -360,7 +360,7 @@ def ft_in(metres, fraction=8):
     if inches < 12:
         return sign + _inches(inches)
     feet, rest = divmod(inches, 12)
-    return f"{sign}{feet}'-{_inches(rest)}"
+    return f"{sign}{feet}'-{'0 ' if 0 < rest < 1 else ''}{_inches(rest)}"          # 5'-0 1/8", as drawings write it
 
 
 def show(value, declared, display):

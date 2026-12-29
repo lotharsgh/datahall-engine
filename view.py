@@ -506,18 +506,18 @@ def equipment_layers(model):
         model: A coordination.Joined.
 
     Returns:
-        (layers, groups): the layers as scene() gives them, and their sections of the layer panel. A kind
-        with something wrong is in the fail style.
+        (layers, groups): the layers as scene() gives them, and their sections of the layer panel. The units
+        with something wrong are in a layer of their own, in the fail style.
     """
     g, wrong = model.g, {i for f in model.findings() for i in f.ids}
     layers, marks = {}, {}
     for key, entry in model.entries.items():
         style, group = DRAWING.equipment[entry.type], model.owner[key].replace("_", " ").capitalize()
-        layer = layers.setdefault(entry.type, {
-            "name": entry.type.replace(" ", "_"), "label": style.label, "color": style.color, "group": group, "opacity": 1.0,
-            "failed": False, "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": []})
-        if key in wrong and not layer["failed"]:
-            layer |= {"failed": True, "color": DRAWING.fail.color, "label": style.label + DRAWING.fail.label_suffix}
+        failed = key in wrong
+        layer = layers.setdefault((entry.type, failed), {
+            "name": entry.type.replace(" ", "_") + "_failing" * failed, "label": style.label + DRAWING.fail.label_suffix * failed,
+            "color": DRAWING.fail.color if failed else style.color, "group": group, "opacity": 1.0, "failed": failed,
+            "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": []})
         if key in model.points:
             layer["boxes"] += path_boxes(model.points[key], entry.wide, entry.high)
             continue

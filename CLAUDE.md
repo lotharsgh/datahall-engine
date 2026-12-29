@@ -100,7 +100,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **Racks are white space's**, in `rules/white_space.yaml`: the rack, its count, aisles and clearances, and its heat by liquid and by air. The hall is the architect's, and `hall_fits_racks_ok` compares the two. A project may not know its rack yet, so those inputs are optional in the template.
 - **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items` or `buried_runs` fills it from the designs, with the columns `_item_row()` and `_run_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
 - **A new kind of equipment or run** goes under `made_of` in the template, in the output it belongs to.
-- **A discipline's engine** writes `Workflow.used(discipline)` under `used`, so a later change to anything it read marks its design out of date.
+- **What an engine reads is one file**, from `Workflow.inputs(discipline)`. Its `version` is a code for everything in it; the design repeats it as `made_from`, so a later change to any of it marks the design out of date and says which.
 
 ## The site
 
@@ -150,7 +150,7 @@ runs:                            # pipes, duct banks, busway
 
 `engines/` holds simplified stand-ins, one module and one rule file for each discipline, until that discipline's engineer sends designs from an engine of their own. A design in `designs/` always takes the stand-in's place.
 
-- **An engine is a function `design(g, work)`** that gives its design as plain data in the shared form. List it in `ENGINES` in `engines/__init__.py`. It reads the building from `g` and the other designs from `work.designs`, and writes `work.used(discipline)` under `used`.
+- **An engine is a function `design(data)`**: its inputs file in, its design out, both as plain data. List it in `ENGINES` in `engines/__init__.py`. It never touches the graph, the project or another design: if it needs something more, add it to the inputs in `workflow.py`, where an outside engine gets it too. See `docs/connecting_an_engine.md`.
 - **Its numbers are in its YAML file**, in the same form as `rules/`: every input with a source, every calculation with a worked example. No engineering value in the Python.
 - **It never checks its own fit.** It lays equipment out where the architect said, and the platform's checks say when that no longer works.
 - `engines.run()` runs them in turn until nothing changes, because two engines may read each other.

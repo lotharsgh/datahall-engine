@@ -3,12 +3,13 @@ import subprocess
 import sys
 from copy import deepcopy
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 
 import engines
-from coordination import Joined, read_design
+from coordination import BIGGEST, Joined, parse_design, read_design
 from engines import design_text, mechanical, run
 from graph_engine import evaluate
 from project import Project, load_template
@@ -20,7 +21,7 @@ from standards import load_drawing
 from symbols import SYMBOLS, name_box, symbol
 from units import check_formula_units, read_yaml
 from view import scene
-from workflow import ASSUMED, Workflow, report
+from workflow import Workflow, inputs_text, report
 
 ROOT = Path(__file__).parent.parent
 GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "location": "here"}
@@ -120,12 +121,12 @@ def test_nothing_to_cool_needs_no_equipment(tmp_path):
 
 def test_it_uses_electricals_own_heat_once_it_has_come(tmp_path):
     g = building(tmp_path)
-    assert run(this(), g)[0].used["electrical_equipment"] == ASSUMED
+    assert run(this(), g)[0].made_from.endswith("-assumed")
     ups = {"id": "UPS-1", "type": "ups", "room": "ups_battery", "position": {"x": g.get("ups_battery_x_m") + 1, "y": g.get("ups_battery_y_m") + 1},
            "size": {"length": 1, "width": 1, "height": 2}, "needs": {"cooling": "1.4 MW"}}
     electrical = read_design({"discipline": "electrical", "source": "test", "items": [ups]}, "e.yaml")
     sent, m = run(this(), g, [electrical])
-    assert sent is electrical and kinds(m)["chiller"] == 6 and m.used["electrical_equipment"] != ASSUMED     # 4,400 kW now, not 3,500
+    assert sent is electrical and kinds(m)["chiller"] == 6 and "assumed" not in m.made_from     # 4,400 kW now, not 3,500
 
 
 def test_a_design_that_was_sent_takes_the_stand_ins_place(tmp_path):
@@ -146,7 +147,7 @@ def test_no_route_or_no_pipe_says_so(tmp_path):
 
 def test_engines_that_never_settle_are_stopped(tmp_path, monkeypatch):
     turn = iter(range(1000))
-    restless = lambda g, work: {"discipline": "mechanical", "source": f"try {next(turn)}"}
+    restless = lambda data: {"discipline": "mechanical", "source": f"try {next(turn)}"}
     monkeypatch.setattr(engines, "ENGINES", {"mechanical": restless})
     with pytest.raises(ValueError, match="mechanical engines keep changing"):
         run(this(), building(tmp_path))
@@ -154,7 +155,7 @@ def test_engines_that_never_settle_are_stopped(tmp_path, monkeypatch):
 
 def test_the_file_it_writes_reads_back_the_same(tmp_path):
     g = building(tmp_path)
-    data = mechanical.design(g, Workflow(this(), [], g))
+    data = mechanical.design(Workflow(this(), [], g).inputs("mechanical"))
     text = design_text(data)
     assert "&id" not in text and "not for design" in text.splitlines()[0]
     back, direct = read_design(yaml.safe_load(text), "back"), read_design(data, "direct")
@@ -171,12 +172,48 @@ def test_power_is_waited_for_not_called_missing(tmp_path):
     assert "## Waiting" in report(this(), [m], g)
 
 
-def test_the_command_line(tmp_path):
-    go = lambda *words: subprocess.run([sys.executable, "-m", "engines", *words], cwd=ROOT, capture_output=True, text=True)
-    out = tmp_path / "m.yaml"
-    done = go("mechanical", str(out))
-    assert done.returncode == 0 and done.stderr == "" and yaml.safe_load(out.read_text(encoding="utf-8"))["discipline"] == "mechanical"
-    assert "Say which engine" in go("plumbing").stderr
+def test_an_engine_works_from_its_inputs_file_alone(tmp_path):
+    """As an outside one has to: the platform writes a file, the engine writes one back, and neither sees the other."""
+    g = building(tmp_path)
+    work = Workflow(this(), [], g)
+    text = inputs_text(work.inputs("mechanical"))
+    data = yaml.safe_load(text)
+    assert data["version"] == work.code("mechanical") and data["inputs"]["electrical_equipment"] == {"assumed": {"cooling": 500}}
+    from_file, = [read_design(mechanical.design(data), "m")]
+    assert [i.id for i in from_file.items] == [i.id for i in run(this(), g)[0].items]
+    stands = {s.discipline: s for s in Workflow(this(), [from_file], g).standings()}
+    assert stands["mechanical"].state == "up to date" and stands["mechanical"].assumes == ["electrical_equipment"]
+
+
+def test_the_command_lines_pass_files_to_each_other(tmp_path):
+    go = lambda *words: subprocess.run([sys.executable, *words], cwd=ROOT, capture_output=True, text=True)
+    given, back = tmp_path / "in.yaml", tmp_path / "out.yaml"
+    assert go("workflow.py", "--inputs", "mechanical", str(given)).returncode == 0
+    done = go("-m", "engines", "mechanical", str(given), str(back))
+    assert done.returncode == 0 and done.stderr == ""
+    assert yaml.safe_load(back.read_text(encoding="utf-8"))["made_from"] == yaml.safe_load(given.read_text(encoding="utf-8"))["version"]
+    assert "'plumbing' is not a discipline" in go("workflow.py", "--inputs", "plumbing").stderr
+    assert "Say which engine" in go("-m", "engines", "mechanical").stderr
+    assert "not an inputs file for mechanical" in go("-m", "engines", "mechanical", str(back)).stderr
+    given.write_text("for: mechanical\ninputs: {}\n", encoding="utf-8")
+    assert "has no 'site_layout'" in go("-m", "engines", "mechanical", str(given)).stderr
+
+
+@pytest.mark.parametrize("data, why", [
+    (b"x" * (BIGGEST + 1), "over 512 kB"), (b"a: &x [1]\nb: *x\n", "YAML anchors"), (b"a: [", "not a YAML file"), (b"\xff\xfe\x00", "not a YAML file"),
+    (b"[" * 5000, "not a YAML file"), (b"- 1\n", "not a design"), (b"!!python/object/apply:os.system ['x']", "not a YAML file"),
+    (b"discipline: mechanical\nsource: t\nitems: [{id: P, type: pump, position: {x: 1.0e+300, y: 0}, size: {length: 1, width: 1, height: 1}}]", "can't read")])
+def test_a_file_from_someone_else_cannot_do_harm(data, why):
+    with pytest.raises(ValueError, match=why):
+        parse_design(data, "sent.yaml")
+
+
+def test_runs_with_far_too_many_points_are_refused(monkeypatch):
+    monkeypatch.setattr("coordination.MOST", 2)
+    long = {"id": "R", "type": "duct bank", "from": "a", "to": "b", "width": 1, "height": 1, "top": "3 ft below ground",
+            "path": [{"x": n, "y": 0} for n in range(6)]}
+    with pytest.raises(ValueError, match="more than 4 points"):
+        Joined([read_design({"discipline": "electrical", "source": "t", "runs": [long]}, "e")], project=this())
 
 
 # ---------------------------------------------------------------- the drawing
@@ -196,7 +233,9 @@ def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
 def test_what_does_not_fit_is_drawn_as_failing(tmp_path):
     g, project = building(tmp_path, it_load_kw=20000), this(it_load="20 MW")
     layers = {l["name"]: l for l in scene(g, Joined(run(project, g), g, project))["layers"]}
-    assert layers["pump"]["failed"] and layers["pump"]["color"] == load_drawing().fail.color and not layers["warm_water_supply"]["failed"]
+    good, bad = layers["pump"], layers["pump_failing"]
+    assert bad["color"] == load_drawing().fail.color and bad["label"] == "Pumps (fails check)" and not good["failed"] and not layers["warm_water_supply"]["failed"]
+    assert len(good["boxes"]) + len(bad["boxes"]) == 8 and "CHWP-1" in [n["label"] for n in bad["names"]]        # only the ones that don't fit
 
 
 def test_every_kind_a_design_can_hold_has_a_style():
@@ -220,7 +259,7 @@ def test_a_design_can_be_downloaded_and_sent_back(tmp_path):
     g = building(tmp_path)
     m, = run(this(), g)
     again = read_design(yaml.safe_load(design_text(m.as_sent())), "downloaded.yaml")
-    assert [i.id for i in again.items] == [i.id for i in m.items] and again.used == m.used
+    assert [i.id for i in again.items] == [i.id for i in m.items] and again.made_from == m.made_from
     assert Joined([again], g, this()).findings() == []
     bank = {"id": "DB", "type": "duct bank", "from": "a", "to": "b", "width": 1, "height": 1, "top": "3 ft below ground",
             "path": [{"x": 0, "y": 0}, {"x": 1, "y": 0}]}
@@ -242,4 +281,23 @@ def test_the_studio_runs_the_stand_in_and_says_what_no_longer_fits(run_page):
     run_page.slider(key="it_load_kw").set_value(20000).run()
     assert not run_page.exception
     assert "8 dry coolers" in words() and "outside its yard" in words() and "more]" in words()
-    assert len(drawn(run_page, "dry_cooler")) == 8
+    assert len(drawn(run_page, "dry_cooler")) + len(drawn(run_page, "dry_cooler_failing")) == 8
+
+
+def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, tmp_path, run_page):
+    import streamlit as st
+    sent = {}
+    monkeypatch.setattr(st, "file_uploader", lambda label, key=None, **options: sent.get(key))
+    words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption, *run_page.error, *run_page.warning])
+    upload = lambda text: SimpleNamespace(name="ours.yaml", getvalue=text.encode)
+    (tmp_path / "again").mkdir()
+    m, = run(this(), building(tmp_path / "again"))
+    old = m.as_sent() | {"source": "Their own engine", "made_from": "v" + "-".join(["000000"] * 5) + "-assumed"}
+    sent["upload:mechanical"] = upload(design_text(old))
+    run_page.run()
+    assert not run_page.exception
+    assert "In use: Their own engine" in words() and "Out of date" in words() and "rack_layout has changed" in words()
+    assert "stand-in engine" not in words() and "All checks pass" not in words()
+    sent["upload:mechanical"] = upload(design_text(old | {"discipline": "electrical", "items": [], "runs": []}))
+    run_page.run()
+    assert "this is a design from electrical, not mechanical" in words() and "stand-in engine" in words()        # back to the stand-in

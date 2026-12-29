@@ -3,11 +3,13 @@
 Nobody can design without someone else's results first. The template (templates/template.yaml)
 says what each discipline reads and sends. This module compares that with what has arrived: a
 discipline can start when everything it reads is here, or has something the template lets it
-assume. Every output has a version made from its contents, and a design says which versions it
-used, so when one changes, whoever used the old one is named.
+assume. A discipline's engine gets one file with everything it reads (Workflow.inputs()) and sends one
+file back. The inputs carry a code made from their contents, which the design repeats as made_from, so
+when something changes, whoever worked from the old one is named, with what changed.
 
 Run with:  python workflow.py [folder of designs]
 Without a folder it takes the designs in designs/, and runs a stand-in engine for the disciplines that have one.
+Or, to write what one discipline's engine reads:  python workflow.py --inputs mechanical [file]
 """
 import hashlib
 import json
@@ -15,12 +17,16 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import yaml
+
 from coordination import DESIGNS_DIR, Joined, load_designs
 from project import PROJECT, load_project, load_schedules
 from units import load_settings, show
+from site_plan import SitePlan
 from view import design_values, layout_boxes
 
-ASSUMED = "assumed"                                  # what a design writes when it used the template's assumption
+ASSUMED = "assumed"                                  # in a code, for what was assumed because it hadn't arrived
+PLACES = 6                                           # letters and digits for each thing in a code
 UNITS = {"length": "m", "weight": "kg", "power": "kW", "cooling": "kW", "current": "A", "voltage": "V"}
 
 
@@ -33,19 +39,54 @@ def version(content):
         if isinstance(x, (list, tuple)):
             return [plain(v) for v in x]
         return round(float(x), 6) if isinstance(x, (int, float)) else x if x is None else str(x)
-    return "v" + hashlib.sha256(json.dumps(plain(content), sort_keys=True).encode()).hexdigest()[:8]
+    return hashlib.sha256(json.dumps(plain(content), sort_keys=True).encode()).hexdigest()[:PLACES]
 
 
-def _from_the_building(g):
+def plain(x):
+    """Content as a file holds it: fresh lists and dicts, and numbers to a tenth of a millimeter."""
+    if isinstance(x, dict):
+        return {str(k): plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [plain(v) for v in x]
+    return round(x, 4) if isinstance(x, float) else x
+
+
+def _box(b):
+    """A box (x0, y0, z0, dx, dy, dz) as a design writes one."""
+    return {"x": b[0], "y": b[1], "length": b[3], "width": b[4], "height": b[5]}
+
+
+def _racks(g, boxes):
+    """The rack layout: the rack, and each row from its first rack to its last."""
+    rows = {}
+    for b in boxes:
+        rows.setdefault(b[1], []).append(b)
+    return {"racks": len(boxes), "kw_per_rack": g.get("density_kw"), "rack_weight": g.get("rack_weight_kg"),
+            "rack": {"length": g.get("rack_width_m"), "width": g.get("rack_depth_m"), "height": g.get("rack_height_m")},
+            "rows": [{"x": min(b[0] for b in row), "y": y, "length": max(b[0] + b[3] for b in row) - min(b[0] for b in row), "racks": len(row)}
+                     for y, row in rows.items()]}
+
+
+def _site(g, project):
+    """The site layout: yards and areas to keep clear where they are, and the routes that can be used."""
+    plan, flat = SitePlan(g, project), lambda r: {"x": r.x, "y": r.y, "length": r.dx, "width": r.dy}
+    return {"yards": {y.name: {"side": y.side, **flat(plan.yards[y.name]), "clear_around": y.clear_around} for y in plan.site.yards},
+            "keep_clear": {k.name: flat(plan.clear[k.name]) for k in plan.site.keep_clear},
+            "routes": {r.name: {"from": r.start, "to": r.end, "enters": r.enters, "side_by_side": r.side_by_side,
+                                "working_space": r.working_space} for r in plan.site.routes}}
+
+
+def _from_the_building(g, project):
     """What the building model sends: {output: its content}."""
     values = design_values(g)
     boxes = layout_boxes(values)
-    site = {"site_layout": values["site"]} if values["site"] else {}
-    rack = [g.get(n) for n in ("density_kw", "rack_weight_kg")]
-    return {"rack_layout": [boxes["racks"], rack], "cooling_loads": [g.get("liquid_load_kw"), g.get("air_load_kw")],
-            "rooms": dict(zip(g.layout.rooms, boxes["rooms"])),
-            "doors": [boxes["doors"], values["door_swings"], boxes["open_sides"]],
-            "windows": boxes["windows"], "building_outline": boxes["shell"], "footings": boxes["footings"]} | site
+    sent = {"rack_layout": _racks(g, boxes["racks"]), "cooling_loads": {"liquid": g.get("liquid_load_kw"), "air": g.get("air_load_kw")},
+            "rooms": {name: {"label": r.label, **_box(b)} for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
+            "doors": {"openings": [_box(b) for b in boxes["doors"]], "open_sides": [_box(b) for b in boxes["open_sides"]],
+                      "swings": [list(s) for s in values["door_swings"]]},
+            "windows": [_box(b) for b in boxes["windows"]], "building_outline": _box(boxes["shell"][0]),
+            "footings": [_box(b) | {"bottom": b[2]} for b in boxes["footings"]]}
+    return sent | ({"site_layout": _site(g, project)} if g.site else {})
 
 
 @dataclass
@@ -67,7 +108,8 @@ class Workflow:
     Attributes:
         project: The Project.
         designs: {discipline: Design}.
-        here: {output: its version} for everything that has arrived.
+        content: {output: what it holds, as plain data} for everything that has arrived.
+        here: {output: the code for its content}.
     """
 
     def __init__(self, project, designs, g=None):
@@ -87,27 +129,44 @@ class Workflow:
                 raise ValueError(f"there are two {d.discipline} designs; send one file for each discipline")
             self.designs[d.discipline] = d
         usual = {n: project.value(n) for n in self.template.defaults}
-        self.here = {PROJECT: version([project.given, usual])}
+        self.content = {PROJECT: {**project.given, **usual}}
         if g is not None:
-            built = _from_the_building(g)
-            self.here |= {o: version(built[o]) for o in self.template.from_the_building_model if o in built}
+            built = _from_the_building(g, project)
+            self.content |= {o: built[o] for o in self.template.from_the_building_model if o in built}
         for d in self.designs.values():
+            sent = d.as_sent()
             for output in self.template.disciplines[d.discipline].sends:
                 kinds = self.template.made_of.get(output, [])
-                made = [e.model_dump(by_alias=True) for e in [*d.items, *d.runs] if e.type in kinds]
-                if made or output in d.not_needed:
-                    self.here[output] = version(made)
+                made = {part: [e for e in sent.get(part, []) if e["type"] in kinds] for part in ("items", "runs")}
+                if any(made.values()) or output in d.not_needed:
+                    self.content[output] = {part: entries for part, entries in made.items() if entries}
+        self.content = plain(self.content)
+        self.here = {output: version(content) for output, content in self.content.items()}
 
-    def used(self, discipline):
-        """What a discipline's engine writes under `used`: {what it reads: its version now, or "assumed"}.
+    def code(self, discipline):
+        """One code for everything a discipline reads, as it is now: a part for each thing, in the template's order."""
+        return "v" + "-".join(self.here.get(r, ASSUMED) for r in self.template.disciplines[discipline].reads)
+
+    def inputs(self, discipline):
+        """Everything a discipline's engine reads, as plain data to write to a file.
+
+        Returns:
+            A dict: who it is for, the code to send back, and under `inputs` each thing it reads. One that hasn't
+            arrived holds what to assume for now: {"assumed": {"cooling": kW}}.
 
         Raises:
-            ValueError: If it can't start yet.
+            ValueError: If the discipline isn't in the template, or can't start yet.
         """
+        if discipline not in self.template.disciplines:
+            raise ValueError(f"'{discipline}' is not a discipline in the template ({', '.join(self.template.disciplines)})")
         waiting = self.waiting(discipline)
         if waiting:
             raise ValueError(f"{discipline} can't start: it needs {', '.join(f'{o} from {who}' for o, who in waiting)}")
-        return {r: self.here.get(r, ASSUMED) for r in self.template.disciplines[discipline].reads}
+        found = {}
+        for r in self.template.disciplines[discipline].reads:
+            guess = {what: kw for what in ("power", "cooling") if (kw := self.project.assumed(discipline, r, what)) is not None}
+            found[r] = self.content[r] if r in self.content else {"assumed": plain(guess)}
+        return {"for": discipline, "project": self.project.name, "version": self.code(discipline), "inputs": found}
 
     def waiting(self, discipline):
         """What a discipline reads that hasn't arrived and can't be assumed: [(output, who sends it), ...]."""
@@ -118,12 +177,23 @@ class Workflow:
         """The inputs in a discipline's rule file that nobody has confirmed: their source starts with TBD."""
         return [n.name for n in self.g.nodes.values() if n.discipline == discipline and not n.formula and (n.source or "").startswith("TBD")]
 
+    def _parts(self, design):
+        """What a design was made from: {what it read: its code then}; None when it doesn't say."""
+        if design.made_from is None:
+            return None
+        reads, parts = self.template.disciplines[design.discipline].reads, design.made_from.removeprefix("v").split("-")
+        return dict(zip(reads, parts)) if len(parts) == len(reads) else {}
+
     def _changed(self, design):
-        """Why a design is out of date: what it used is not what is here now."""
-        why = []
-        for r in self.template.disciplines[design.discipline].reads:
-            was, now = design.used.get(r), self.here.get(r)
-            if was is None or was == now or (was == ASSUMED and now is None):
+        """Why a design is out of date: what it was made from is not what is here now."""
+        parts, why = self._parts(design), []
+        if parts is None:
+            return []
+        if not parts:
+            return ["what it reads has changed since its inputs were made"]
+        for r, was in parts.items():
+            now = self.here.get(r)
+            if was == now or (was == ASSUMED and now is None):
                 continue
             why.append(f"{r} has arrived; it was assumed" if was == ASSUMED else f"{r} is gone" if now is None else f"{r} has changed")
         return why
@@ -146,9 +216,9 @@ class Workflow:
                 continue
             owes += [f"{s} schedule" for s in does.schedules if s not in design.schedules and s not in design.not_needed]
             changed = self._changed(design)
-            unsaid = [r for r in does.reads if r not in design.used]
-            state = "out of date" if changed else "sent" if unsaid else "up to date"
-            assumes = [r for r in does.reads if design.used.get(r) == ASSUMED and r not in self.here]
+            parts = self._parts(design)
+            state = "out of date" if changed else "sent" if parts is None else "up to date"
+            assumes = [r for r, was in (parts or {}).items() if was == ASSUMED and r not in self.here]
             found.append(Standing(name, state, design.status, waiting, assumes, changed, owes))
         return found
 
@@ -171,7 +241,7 @@ def standing_table(work):
     for s in work.standings():
         notes = [f"needs {o} from {who}" for o, who in s.waiting_for] + s.changed
         notes += [f"assumes {o}: {work.assumption(s.discipline, o)}" for o in s.assumes]
-        notes += ["doesn't say what it used"] if s.state == "sent" else []
+        notes += ["doesn't say which inputs it was made from"] if s.state == "sent" else []
         notes += [f"{len(s.to_confirm)} values still to confirm"] if s.to_confirm else []
         state = f"{s.state} ({s.status})" if s.status else s.state
         rows.append([s.discipline, state, "; ".join(notes) or "-", ", ".join(s.owes) or "-"])
@@ -239,6 +309,14 @@ def schedule_table(template, rows):
     return table([c.label for c in template.columns], [[cell(r.get(c.name), c.is_) for c in template.columns] for r in rows])
 
 
+def inputs_text(data):
+    """A discipline's inputs as the YAML file its engine reads."""
+    head = (f"# What the {data['for']} engine reads. Lengths are in m, weights in kg, power and cooling in kW. x runs along the rack rows\n"
+            "# and y across them, from the building's corner; length is along x and width along y. Send `version` back in\n"
+            "# the design as `made_from`, and the platform can say when the design is out of date, and why.\n")
+    return head + yaml.safe_dump(plain(data), sort_keys=False, allow_unicode=True)
+
+
 def report(project, designs, g):
     """Everything about the joined designs as Markdown: who can start, the schedules, and what is wrong."""
     work, model = Workflow(project, designs, g), Joined(designs, g, project)
@@ -263,13 +341,21 @@ def report(project, designs, g):
 if __name__ == "__main__":
     from engines import run
     from graph_engine import build_graph
+    words = sys.argv[1:]
     try:
-        if len(sys.argv) > 1 and not Path(sys.argv[1]).is_dir():
-            raise ValueError(f"There is no folder {sys.argv[1]}.")
-        this = load_project()
-        building = build_graph()
-        if len(sys.argv) > 1:
-            print(report(this, list(load_designs(sys.argv[1], this.template).values()), building))
+        this, building = load_project(), build_graph()
+        if words[:1] == ["--inputs"]:
+            sent = load_designs(DESIGNS_DIR, this.template).values()
+            others = [d for d in run(this, building, sent) if d.discipline != "".join(words[1:2])]
+            text = inputs_text(Workflow(this, others, building).inputs("".join(words[1:2])))
+            if len(words) > 2:
+                Path(words[2]).write_text(text, encoding="utf-8")
+                text = f"wrote {words[2]}"
+            print(text)
+        elif words:
+            if not Path(words[0]).is_dir():
+                raise ValueError(f"There is no folder {words[0]}.")
+            print(report(this, list(load_designs(words[0], this.template).values()), building))
         else:
             print(report(this, run(this, building, load_designs(DESIGNS_DIR, this.template).values()), building))
     except ValueError as e:

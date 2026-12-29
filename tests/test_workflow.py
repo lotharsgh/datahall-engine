@@ -9,7 +9,7 @@ from sample_design import sample_graph
 from site_plan import Site
 from test_site import SITE
 from units import TON, read_amount
-from workflow import ASSUMED, Workflow, report, schedule_rows, schedule_table, standing_table, version
+from workflow import Workflow, report, schedule_rows, schedule_table, standing_table, version
 
 SAMPLES = Path(__file__).parent / "data" / "designs"
 GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "kw_per_rack": 40, "liquid_cooled_share": 0.5,
@@ -28,9 +28,9 @@ def with_site():
     return g
 
 
-def samples(**used):
-    """The sample designs, {discipline: Design}, with what each says it used."""
-    return {d.discipline: d.model_copy(update={"used": used.get(d.discipline, {})}) for d in load_designs(SAMPLES).values()}
+def samples(**codes):
+    """The sample designs, {discipline: Design}, with the inputs each says it was made from."""
+    return {d.discipline: d.model_copy(update={"made_from": codes.get(d.discipline)}) for d in load_designs(SAMPLES).values()}
 
 
 def standing(work, discipline):
@@ -44,31 +44,32 @@ def test_nobody_but_white_space_can_start_without_a_building():
     assert standing(Workflow(this(), []), "mechanical").waiting_for == [
         ("rack_layout", "white_space"), ("cooling_loads", "white_space"), ("rooms", "architectural"), ("site_layout", "architectural")]
     with pytest.raises(ValueError, match="mechanical can't start: it needs rack_layout from white_space, cooling_loads from white_space, rooms from architectural"):
-        Workflow(this(), []).used("mechanical")
+        Workflow(this(), []).inputs("mechanical")
 
 
 def test_with_a_building_the_engineers_can_start_on_assumptions():
     work = Workflow(this(), [], with_site())
     s = standing(work, "mechanical")
     assert (s.state, s.assumes, s.owes) == ("can start", ["electrical_equipment"], ["mechanical_equipment", "piping"])
-    assert work.used("mechanical")["electrical_equipment"] == ASSUMED and set(work.used("mechanical")) >= {PROJECT, "rooms"}
+    given = work.inputs("mechanical")["inputs"]
+    assert given["electrical_equipment"] == {"assumed": {"cooling": 500}} and set(given) >= {PROJECT, "rooms"}
     assert "kW (" in standing_table(work) and standing(work, "architectural").state == "up to date"
 
 
 def test_assume_then_run_again_until_nothing_changes():
     g = with_site()
-    first = samples(mechanical=Workflow(this(), [], g).used("mechanical"))
+    first = samples(mechanical=Workflow(this(), [], g).code("mechanical"))
     assert standing(Workflow(this(), [first["mechanical"]], g), "mechanical").state == "up to date"         # on an assumption, for now
     both = Workflow(this(), [first["mechanical"], samples()["electrical"]], g)
     assert standing(both, "mechanical").changed == ["electrical_equipment has arrived; it was assumed"]
-    again = samples(mechanical=both.used("mechanical"), electrical=both.used("electrical"))                 # the same result, so it settles
+    again = samples(mechanical=both.code("mechanical"), electrical=both.code("electrical"))                 # the same result, so it settles
     assert {s.state for s in Workflow(this(), again.values(), g).standings()} == {"up to date"}
 
 
 def test_a_change_names_only_those_who_used_the_old_one():
     g = with_site()
     work = Workflow(this(), samples().values(), g)
-    designs = samples(mechanical=work.used("mechanical"), electrical=work.used("electrical"))
+    designs = samples(mechanical=work.code("mechanical"), electrical=work.code("electrical"))
     moved = designs["mechanical"].model_copy(deep=True)
     moved.items[0].position.x -= 1
     after = Workflow(this(), [moved, designs["electrical"]], g)
@@ -110,7 +111,6 @@ def test_two_designs_from_one_discipline_are_refused():
 
 def test_a_version_follows_the_content():
     assert version({"a": 1, "b": [0.1 + 0.2]}) == version({"b": [0.3], "a": 1.0}) != version({"a": 1, "b": [0.31]})
-    assert version(1).startswith("v")                                                                       # never read back as a number
 
 
 def test_every_column_of_every_schedule_can_be_filled():
@@ -147,3 +147,20 @@ def test_amounts_are_read_by_kind():
     for value, kind in (("", "text"), (3, "text"), (True, "count"), (-1, "count"), ("half", "share"), (float("inf"), "length"), ("3 V", "current")):
         with pytest.raises(ValueError):
             read_amount(value, kind)
+
+
+def test_a_code_the_platform_did_not_make_is_out_of_date():
+    odd = samples(mechanical="v123456")["mechanical"]
+    assert standing(Workflow(this(), [odd], with_site()), "mechanical").changed == ["what it reads has changed since its inputs were made"]
+
+
+def test_the_inputs_hold_what_the_building_says():
+    g = with_site()
+    given = Workflow(this(), samples().values(), g).inputs("mechanical")["inputs"]
+    racks, room = given["rack_layout"], given["rooms"]["mechanical"]
+    assert sum(r["racks"] for r in racks["rows"]) == racks["racks"] == g.get("racks") and len(racks["rows"]) == g.get("rows")
+    assert racks["rows"][0]["length"] == pytest.approx(g.get("row_length_m"), abs=1e-3)
+    assert (room["x"], room["length"]) == pytest.approx((g.get("mechanical_x_m"), g.get("mechanical_length_m")), abs=1e-4)
+    assert [i["id"] for i in given["electrical_equipment"]["items"]] == ["TX-1"]
+    with pytest.raises(ValueError, match="'plumbing' is not a discipline"):
+        Workflow(this(), [], g).inputs("plumbing")

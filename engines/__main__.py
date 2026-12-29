@@ -1,27 +1,28 @@
-"""Run one stand-in engine and show, or write, the design file it sends.
+"""Run one stand-in engine the way an outside one runs: it reads its inputs file and writes a design file.
 
-Run with:  python -m engines mechanical [file to write]
+Run with:  python -m engines mechanical inputs.yaml [design.yaml]
+The platform writes the inputs:  python workflow.py --inputs mechanical inputs.yaml
 """
 import sys
 from pathlib import Path
 
-from coordination import DESIGNS_DIR, load_designs
 from engines import ENGINES, design_text
-from graph_engine import build_graph
-from project import load_project
-from workflow import Workflow
+from units import read_yaml
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2 or sys.argv[1] not in ENGINES:
-        sys.exit(f"Say which engine to run: python -m engines {' or '.join(ENGINES)}")
+    words = sys.argv[1:]
+    if len(words) < 2 or words[0] not in ENGINES:
+        sys.exit(f"Say which engine, and its inputs file: python -m engines {' or '.join(ENGINES)} inputs.yaml [design.yaml]")
     try:
-        this, building = load_project(), build_graph()
-        others = [d for d in load_designs(DESIGNS_DIR, this.template).values() if d.discipline != sys.argv[1]]
-        text = design_text(ENGINES[sys.argv[1]](building, Workflow(this, others, building)))
-    except ValueError as e:
+        data = read_yaml(words[1])
+        if not isinstance(data, dict) or data.get("for") != words[0]:
+            raise ValueError(f"{words[1]} is not an inputs file for {words[0]}")
+        text = design_text(ENGINES[words[0]](data))
+    except (ValueError, OSError) as e:
         sys.exit(f"Stopped: {e}")
-    if len(sys.argv) > 2:
-        Path(sys.argv[2]).write_text(text, encoding="utf-8")
-        print(f"wrote {sys.argv[2]}")
-    else:
-        print(text)
+    except KeyError as e:
+        sys.exit(f"Stopped: {words[1]} has no {e}")
+    if len(words) > 2:
+        Path(words[2]).write_text(text, encoding="utf-8")
+        text = f"wrote {words[2]}"
+    print(text)

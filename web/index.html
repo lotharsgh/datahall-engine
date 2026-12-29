@@ -636,7 +636,8 @@ function length(m) {
   };
   const perFoot = 12 * d.fraction;
   if (n < perFoot) return sign + inches(n);
-  return `${sign}${Math.floor(n / perFoot)}'-${inches(n % perFoot)}`;
+  const rest = n % perFoot, zero = rest > 0 && rest < d.fraction ? "0 " : "";      // 5'-0 1/8"
+  return `${sign}${Math.floor(n / perFoot)}'-${zero}${inches(rest)}`;
 }
 
 // ---------------------------------------------------------------- dimension text placement
