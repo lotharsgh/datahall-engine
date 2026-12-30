@@ -24,7 +24,7 @@ yards:                          # the only places equipment may stand outside. l
     beside: mechanical          # straight out from it, or as near as `apart` allows
     apart: 30 ft                # from any other yard, so a truck crane or a telehandler can pass between them; TBD civil engineer
     from_building: 40 ft
-    length: 126 ft              # two rows of units, dry coolers in both if it comes to that, and an aisle that points at the building
+    length: 134 ft              # two rows of units, dry coolers in both if it comes to that, and an aisle that points at the building
     width: 112 ft               # six units side by side on each side of an aisle
     clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
     walls: 3

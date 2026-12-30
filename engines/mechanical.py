@@ -3,7 +3,8 @@
 It reads the racks' heat, the site layout and the mechanical room, sizes the cooling loops by the rules
 in mechanical.yaml, and lays the equipment out: dry coolers and chillers in the yard, pumps in the room,
 a supply and return main for each loop in the route the architect gave them, and buried pipes in the
-yard from the mains to every unit (see piping.py). It writes no coordinates for the mains: the platform
+yard from the mains to every unit (see piping.py), and the pipes through the room and the pumps to the data
+hall (see pump_room.py). It writes no coordinates for the mains: the platform
 works those out from the route. Everything it knows about the
 project comes from its inputs, as it would for an engine outside this repo.
 
@@ -14,8 +15,9 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, door_fronts, grown, size, sizing, span
+from engines.common import door_fronts, grown, size, sizing, span
 from engines.piping import aisle_for, buried, moved, strip_for, two_rows
+from engines.pump_room import Room, hang_drives, room_pipes, stand_pumps
 from rooms import SIDES
 from units import read_yaml, to_internal
 
@@ -55,6 +57,7 @@ class Loop:
     flow: float                                      # m³/s
     pumps: int                                       # spares included
     cools: list = field(default_factory=list)        # [(what, kW), ...]
+    running_pumps: int = 1                           # the ones that aren't spare
 
     def main(self, way):
         """The mark of its supply ("S") or return ("R") main."""
@@ -123,26 +126,16 @@ def design(data):
     mains = {key: mains[key] for l in loops for key in l.keys}
     begins = lie(ground, route, mains)
 
-    # The room: pumps along the wall across from where the pipes come up, then beside the pipes and
-    # along the other two, clear of the doors.
-    room, entry = inputs["rooms"][route["to"]], SIDES[route["enters"]]
-    deep = wide
-    along, away = ("y", "x") if entry[0] == "x" else ("x", "y")
-    up = {along: whole, away: deep}
-    pipes = {"x": route["comes_up"]["x"] - up["x"] / 2, "y": route["comes_up"]["y"] - up["y"] / 2, "length": up["x"], "width": up["y"]}
+    # The room: pumps along the inner wall, each return line with its own, and their drives on the walls beside it.
     project = inputs["project_inputs"]
-    fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
-    pumps = along_walls(room, [(entry[0], 1 - entry[1]), entry, (along, 0), (along, 1)], "P", "pump", sum(l.pumps for l in loops), size(v, "pump"), v("pump_gap_m"),
-                        v("pump_wall_gap_m"), v("pump_front_m"), [*fronts, grown(pipes, v("pump_gap_m"))],
-                        room=route["to"], bottom=f"{project['pad_height']:.6f} m above floor", note="on vibration isolators")
-    whose = [(l, n) for l in loops for n in range(l.pumps)]
-    count = {}
-    for p, (loop, n) in zip(pumps, whose):
-        count[loop.kind] = count.get(loop.kind, 0) + 1
-        power = loop.flow / (loop.pumps - spares) * v("pump_head_kpa") / v("pump_efficiency")
-        p |= {"id": f"{LOOPS[loop.kind]}P-{count[loop.kind]}", "assumption": f"{loop.kind} water, loop {loop.number}", "needs": {"power": power}}
-        if n >= loop.pumps - spares:
-            p["spare"] = True
+    room, pumps, drives, theirs = Room(inputs["rooms"][route["to"]], route["enters"]), [], [], {}
+    lanes, comes_up = room.lanes(route, mains)
+    if loops:
+        fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
+        theirs, pumps = stand_pumps(v, room, loops, lanes, size(v, "pump"), fronts, spares, LOOPS,
+                                    {"room": route["to"], "bottom": f"{project['pad_height']:.6f} m above floor", "note": "on vibration isolators"})
+        risers = [{"x": x - w / 2, "y": y - w / 2, "length": w, "width": w} for (x, y), w in ((room.point(lanes[k], comes_up), w) for k, w in mains.items())]
+        drives = hang_drives(v, room, pumps, inputs, [*fronts, *risers], route["to"])
 
     runs, rows = [], []
 
@@ -159,12 +152,14 @@ def design(data):
     for l in loops:
         for way, letter in (("supply", "S"), ("return", "R")):
             pipe(l.main(letter), l, way, route["from"], route["to"], l.flow, l.load if way == "supply" else None,
-                 {"route": name, "top": f"{levels(v, route, mains)[way]:.6f} m below ground"})
+                 {"route": name, "comes_up": way == "supply", "top": f"{levels(v, route, mains)[way]:.6f} m below ground"})
     if loops:
         yard_pipes(v, ground, route, stands, middle, aisle, loops, begins, levels(v, route, mains), pipe)
+        size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + 2 * v(f"{l.kind}_insulation_m")
+        room_pipes(v, room, route["to"], inputs["rooms"].get("data_hall"), loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "items": [*items, *pumps], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}}
+            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}}
 
 
 def bore(v, flow):
@@ -181,7 +176,7 @@ def make_loops(v, items, inputs):
         mine = running[n * each:(n + 1) * each]
         load = v("chilled_load_kw") * len(mine) / len(running)
         spare = [i["id"] for i in chillers if i.get("spare")] if n == count - 1 else []
-        found.append(Loop("chilled", n + 1, mine + spare, mine, load, heat(load, "chilled"), int(v("chilled_pumps"))))
+        found.append(Loop("chilled", n + 1, mine + spare, mine, load, heat(load, "chilled"), int(v("chilled_pumps")), running_pumps=int(v("chilled_pumps") - v("spares"))))
     # What the chilled loops cool: electrical equipment that says it needs it, then the racks' air. Spares get theirs besides.
     left = {l.number: l.load for l in found}
     for i in inputs["electrical_equipment"].get("items", []):
@@ -203,7 +198,7 @@ def make_loops(v, items, inputs):
     if coolers:
         load = v("warm_load_kw")
         found.append(Loop("warm", 1, [i["id"] for i in coolers], [i["id"] for i in coolers if not i.get("spare")], load, heat(load, "warm"),
-                          int(v("warm_pumps")), [("data_hall", load)]))
+                          int(v("warm_pumps")), [("data_hall", load)], int(v("warm_pumps") - v("spares"))))
     return found
 
 

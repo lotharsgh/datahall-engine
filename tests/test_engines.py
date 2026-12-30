@@ -2,6 +2,7 @@
 import subprocess
 import sys
 from copy import deepcopy
+from itertools import combinations
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -94,7 +95,7 @@ def test_the_rules_are_whole():
 def test_loops_with_a_spare_of_each_kind(tmp_path):
     g = building(tmp_path)
     m, = alone(this(), g)
-    assert kinds(m) == {"dry cooler": 5, "chiller": 5, "pump": 7} and "not for design" in m.source
+    assert kinds(m) == {"dry cooler": 5, "chiller": 5, "pump": 7, "pump drive": 7} and "not for design" in m.source
     assert [r.id for r in m.runs if r.route] == ["CHWS-1", "CHWR-1", "CHWS-2", "CHWR-2", "WWS-1", "WWR-1"] and {r.route for r in m.runs} == {"water", None}
     by = {r.id: r for r in m.runs}
     assert by["CHWS-1"].carries.cooling == by["CHWS-2"].carries.cooling == 1750 and by["WWS-1"].carries.cooling == 7000                      # air + electrical, and liquid
@@ -141,7 +142,7 @@ def test_supply_and_return_go_in_as_pairs_and_no_loop_passes_another(tmp_path, l
     assert all(len(p) == 1 for p in pairs)                                                                  # the same loop's
     loop_of = lambda key: (key.startswith("C"), key.split("-")[1])
     legs = [(loop_of(r.id), min(p[0], q[0]), max(p[0], q[0]), min(p[1], q[1]), max(p[1], q[1]))
-            for r in m.runs for p, q in zip(model.points[r.id], model.points[r.id][1:])]
+            for r in m.runs if r.route or r.id.endswith("-H") or r.id.count("-") > 2 for p, q in zip(model.points[r.id], model.points[r.id][1:])]      # the yard's
     assert not [1 for n, (a, *p) in enumerate(legs) for b, *q in legs[:n] if a != b and p[0] <= q[1] and q[0] <= p[1] and p[2] <= q[3] and q[2] <= p[3]]
 
 
@@ -296,6 +297,8 @@ def test_every_unit_is_piped_both_ways_underground(both):
         if i.type in ("chiller", "dry cooler"):
             assert any(a == i.id for a, _ in ends) and any(b == i.id for _, b in ends), i.id
     for r in m.runs:
+        if model.points[r.id][0][1] > 0 or model.points[r.id][-1][1] > 0 and not r.route:
+            continue                                 # in the room
         level = [p[2] for p, q in zip(model.points[r.id], model.points[r.id][1:]) if abs(p[2] - q[2]) < 1e-6]
         assert max(p[2] for p in model.points[r.id]) < 1 and (r.route or all(z < -4 * 0.3048 or z == pytest.approx(3 * 0.3048) for z in level))
         assert ("valve" in r.note) == ("-CH-" in r.id or "-DC-" in r.id)
@@ -306,6 +309,57 @@ def test_each_loop_has_its_own_insulation(both):
     by = {r.id: r for r in m.runs}
     assert by["CHWS-1"].diameter == pytest.approx((6.625 + 4) * 0.0254) and "with its insulation" in by["CHWS-1"].assumption
     assert by["WWS-1"].diameter == pytest.approx(12.75 * 0.0254) and "not insulated" in by["WWS-1"].assumption
+
+
+@pytest.mark.parametrize("start, share", [(-5, 1), (0.5, 0.5), (0, 0.35)])
+def test_the_pipes_reach_the_data_hall_though_the_room_is_longer_than_the_wall_between(tmp_path, start, share):
+    g = building(tmp_path)
+    data = Workflow(this(), [], g).inputs("mechanical")
+    rooms = data["inputs"]["rooms"]
+    room = rooms["high_bay"]
+    hall = rooms["data_hall"] = {"x": room["x"] + max(start, 0) * room["length"] + min(start, 0), "y": room["y"] + room["width"] + 0.2, "length": share * room["length"] - min(start, 0),
+                                 "width": 20, "height": room["height"]}      # behind only a part of the wall
+    m = read_design(mechanical.design(data), "m")
+    wall = {r.id: (r, r.points()[-1 if r.type.endswith("supply") else 0]) for r in m.runs if "data_hall" in (r.start, r.end)}
+    assert len(wall) == sum(r.route is not None for r in m.runs) == 6                                        # one of each main
+    assert all(hall["x"] < x - r.wide / 2 and x + r.wide / 2 < hall["x"] + hall["length"] and y > hall["y"] for r, (x, y, _) in wall.values())
+    inside = [r for r in m.runs if not r.route and min(p[1] for p in r.points()) > 0]
+    parts = {r.id: r.solids(r.points()) for r in inside}
+    assert len(inside) == 3 + 5 * 3 - 3 + 14                                                                 # each loop's supply, its four shared pieces, and two for each pump
+    for a, b in combinations(inside, 2):
+        if not {a.start, a.end} & {b.id} and not {b.start, b.end} & {a.id}:
+            assert min(solids.gap(p, q) for p in parts[a.id] for q in parts[b.id]) > -1e-3, (a.id, b.id)
+
+
+def test_a_loops_pumps_share_a_pipe_and_each_has_a_drive(both):
+    _, m, _, model = both
+    ends = {r.id: (r.start, r.end) for r in m.runs}
+    for main in ("CHWR-1", "CHWR-2", "WWR-1"):
+        assert ends[f"{main}-F"] == (f"{main}-D", main) and ends[f"{main}-R"][1] == f"{main}-P"              # from the hall, through the pumps, out under the floor
+    pumps = [i for i in m.items if i.type == "pump"]
+    assert all(f"{p.id}-S" in ends and f"{p.id}-D" in ends for p in pumps)
+    drives = {i.id: i for i in m.items if i.type == "pump drive"}
+    assert set(drives) == {f"VFD-{p.id}" for p in pumps} and not any(d.needs.amounts() for d in drives.values())
+    wall = max(p.position.y + p.size.width for p in pumps)
+    assert {round(p.position.y + p.size.width, 6) for p in pumps} == {round(wall, 6)}                        # all along the inner wall
+    crossing = [r.id for r in m.runs if any(p[2] > 1 and q[2] > 1 and min(p[1], q[1]) < pumps[0].position.y - 0.5 for p, q in zip(model.points[r.id], model.points[r.id][1:]))
+                and model.points[r.id][0][1] > 0]
+    assert set(crossing) == {"CHWS-1-R", "CHWS-2-R", "WWS-1-R"}                                              # only the supplies cross the room overhead
+
+
+def test_with_no_spares_a_loop_has_one_pump_and_nothing_to_share(tmp_path):
+    project = this(changes=[{"name": "spares", "value": 0, "reason": "a test"}])
+    g = building(tmp_path, liquid_cooled_share=0.5)
+    m, = alone(project, g)
+    model = Joined([m], g, project)
+    ends = {r.id: (r.start, r.end) for r in m.runs}
+    assert ends["CHWR-1-R"][1] == "CHWP-1" and ends["CHWR-1-F"] == ("CHWP-1", "CHWR-1") and "CHWR-1-P" not in ends
+    assert [f.message for f in model.findings() if f.ids[0] in ends] == []
+
+
+def test_a_pipe_near_a_unit_is_let_off_only_when_it_is_the_units_own(both):
+    _, m, _, model = both
+    assert "CHWR-1-F" in model._piping("CHWP-1") and "CHWR-2-F" not in model._piping("CHWP-1") and "CHWR-1-F" not in model._piping("CH-1")
 
 
 def test_losing_a_chiller_is_traced_to_its_loop(both):
@@ -335,7 +389,7 @@ def test_the_yard_is_piped_at_other_loads(tmp_path, load, share):
         d["yards"][1] |= {"width": "160 ft"}
     g, project = building(tmp_path, bigger, it_load_kw=load, liquid_cooled_share=share), this(it_load=load)
     m, = alone(project, g)
-    yard = {i.id for i in m.items if i.room == "chillers"} | {r.id for r in m.runs if not r.route}
+    yard = {i.id for i in m.items if i.room == "chillers"} | {r.id for r in m.runs if r.id.endswith("-H") or r.id.count("-") > 2}
     assert [f.message for f in Joined([m], g, project).findings() if f.ids[0] in yard] == []
 
 
@@ -449,13 +503,15 @@ def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
     assert [len(layers[n]["boxes"]) for n in ("dry_cooler", "chiller", "pump", "chilled_water_return")][:3] == [5, 5, 7]
     assert [n["label"] for n in layers["chiller"]["names"]] == [f"CH-{n}" for n in range(1, 6)] and layers["chiller"]["names"][0]["size"] == "1,000 kW"
     assert len(layers["routes"]["boxes"]) == 2                                                               # only the duct bank still waits
-    assert not any(l["failed"] for l in s["layers"])
+    assert not any(l["failed"] for l in s["layers"]) and len(layers["pump_drive"]["boxes"]) == 7
     back, runs = layers["chilled_water_return"], [r for r in m.runs if r.type == "chilled water return"]     # round: a cylinder for each leg
     assert back["boxes"] == [] and set(back["marks"]) == {r.id for r in runs} and {t[6] for t in back["tubes"]} == {round(r.diameter, 4) for r in runs}
     model = Joined([m], g, this())
     assert len(back["tubes"]) == len(back["marks"]) == sum(len(model.points[r.id]) - 1 for r in runs)
-    bends, loops = sum(len(model.points[r.id]) - 2 for r in runs), sum(r.route is not None for r in runs)
-    assert len(back["joints"]) == bends + 4 * loops                                                          # and at both ends of each long run, one for each pipe
+    bends = [tuple(round(c, 4) for c in p) for r in runs for p in model.points[r.id][1:-1]]
+    corner = {tuple(round(c, 4) for c in model.points[r.id][-1 if r.type.endswith("supply") else 0]) for r in runs if r.id.endswith("-H")}
+    balls = {tuple(j[:3]) for j in back["joints"]}
+    assert set(bends) <= balls and corner <= balls                                                           # and where one pipe meets the end of another
     assert "chiller" not in {l["name"] for l in scene(g)["layers"]}
 
 
@@ -577,7 +633,7 @@ def test_everything_that_needs_power_or_cooling_gets_it(both):
     _, m, e, model = both
     assert "not supplied" not in {f.check for f in model.findings()} and "overloaded" not in {f.check for f in model.findings()} and model.waiting() == []
     fed = {f.end for f in e.feeds}
-    assert {i.id for i in m.items} <= fed and "data_hall" in fed
+    assert {i.id for i in m.items if i.type != "pump drive"} <= fed and "data_hall" in fed
     cut = e.model_copy(update={"feeds": [f for f in e.feeds if f.end != "CH-3"]})
     assert [f.message for f in Joined([m, cut], model.g, this()).findings() if f.check == "not supplied"] == [
         "CH-3 (chiller) needs 250 kW of power and nothing brings it any"]
@@ -593,7 +649,7 @@ def test_the_panel_schedule_lists_every_cooling_unit_once(both):
     _, m, e, _ = both
     rows = e.schedules["panel"]
     served = [r["serves"] for r in rows if r["serves"] != "lights and controls"]
-    assert sorted(served) == sorted(i.id for i in m.items)
+    assert sorted(served) == sorted(i.id for i in m.items if i.type != "pump drive")
     chiller = next(r for r in rows if r["serves"] == "CH-1")
     assert (chiller["breaker"], chiller["voltage"], chiller["load"]) == (450, 480, 250)                      # 334 A x 1.25 = 418
 

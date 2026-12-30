@@ -43,7 +43,7 @@ def test_only_what_stands_low_in_a_room_gets_a_pad():
 
 def test_the_stand_ins_equipment_inside_is_on_pads(both):  # noqa: F811
     _, m, e, model = both
-    inside = {i.id for d in (m, e) for i in d.items if i.room in model.rooms}
+    inside = {i.id for d in (m, e) for i in d.items if i.room in model.rooms and i.type != "pump drive"}        # drives hang on the wall
     assert {key for p in model.pads for key in p.under} == inside
     rows = schedule_rows(load_schedules()["pads"], model)
     assert len(rows) == len(model.pads) and all(r["height"] == pytest.approx(4 * IN) for r in rows)

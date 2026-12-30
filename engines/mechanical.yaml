@@ -45,9 +45,17 @@ inputs:
   - {name: pump_length_m, value: 6 ft, units: m, category: criterion, assumption: pump and motor on one base, source: "TBD: pump maker"}
   - {name: pump_width_m, value: 30 in, units: m, category: criterion, source: "TBD: pump maker"}
   - {name: pump_height_m, value: 4 ft, units: m, category: criterion, source: "TBD: pump maker"}
-  - {name: pump_gap_m, value: 3 ft, units: m, category: criterion, assumption: "between pumps, to work on either one", source: "TBD: mechanical engineer"}
+  - {name: pump_gap_m, value: 30 in, units: m, category: criterion, assumption: "between pumps, to work on either one", source: "TBD: mechanical engineer"}
   - {name: pump_front_m, value: 3 ft, units: m, category: criterion, assumption: "in front of a pump, to work on it", source: "TBD: mechanical engineer"}
   - {name: pump_wall_gap_m, value: 2 ft, units: m, category: criterion, assumption: from the wall behind them, source: "TBD: mechanical engineer"}
+  - {name: truss_gap_m, value: 9 in, units: m, category: criterion, assumption: "from the trusses to the pipes that hang below them", source: "TBD: mechanical engineer"}
+  # the pumps' variable speed drives (VFDs)
+  - {name: drive_width_m, value: 20 in, units: m, category: criterion, assumption: "a wall-mounted one, about 40 hp", source: "TBD: drive maker"}
+  - {name: drive_depth_m, value: 14 in, units: m, category: criterion, source: "TBD: drive maker"}
+  - {name: drive_height_m, value: 4 ft, units: m, category: criterion, source: "TBD: drive maker"}
+  - {name: drive_gap_m, value: 2 in, units: m, category: criterion, assumption: "between drives side by side, for air", source: "TBD: drive maker"}
+  - {name: drive_up_m, value: 2 ft, units: m, category: criterion, assumption: "from the floor to its underside", source: "TBD: electrical engineer"}
+  - {name: drive_front_m, value: 42 in, units: m, category: criterion, assumption: "clear floor in front, to work on it", source: "TBD: electrical engineer, per NEC 110.26"}
 
 calculations:
   - {name: chilled_load_kw, formula: air_load_kw + electrical_heat_kw, units: kW}

@@ -203,6 +203,10 @@ def test_a_design_names_a_route_and_gets_its_path(tmp_path):
     deep = design("mechanical", runs=[water("S", "chilled water supply"), water("R", "chilled water return", top="6 ft below ground")])
     assert found(g, deep) == {} and -Joined([deep], g).points["R"][0][2] == pytest.approx(6.5 * FT)
     assert "too shallow" in found(g, design("mechanical", runs=[water("S", "chilled water supply", top="3 ft below ground")]))
+    stays = design("mechanical", runs=[water("S", "chilled water supply", comes_up=False)])                  # another run goes on from it, under the floor
+    assert found(g, stays) == {} and max(p[2] for p in Joined([stays], g).points["S"]) < 0
+    with pytest.raises(ValueError, match="comes_up is for a run on a route"):
+        design("mechanical", runs=[{k: v for k, v in water("S", "chilled water supply", comes_up=False).items() if k != "route"}])
     with pytest.raises(ValueError, match="leave out path and bottom"):
         design("mechanical", runs=[water("S", "chilled water supply", bottom="6 ft below ground")])
     with pytest.raises(ValueError, match="there is no route 'water'"):

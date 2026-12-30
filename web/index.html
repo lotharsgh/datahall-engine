@@ -60,16 +60,53 @@
 <div id="zoombox"></div>
 <div id="help">Drag to orbit (3D) · Shift-drag (3D) or drag (plan) a box to zoom to it, right-click to undo · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
 
-<!-- An import map tells the browser where "three" lives, so the code below can
-     import it by name, the same way Python imports a package. -->
-<script type="importmap">
-{ "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-} }
+<!-- An import map tells the browser where "three" lives, so the viewer's code can import it by
+     name, the same way Python imports a package. This finds the copy in static/three first, and
+     goes to jsdelivr when it can't be read, as when the page is opened straight from a file.
+     The copy is fetched as text because Streamlit doesn't serve it as JavaScript. The viewer's
+     code waits below as plain text: a browser wants the import map before any module starts. -->
+<script id="loader">
+const ADDONS = ["controls/OrbitControls", "postprocessing/EffectComposer", "postprocessing/ShaderPass", "postprocessing/Pass",
+                "postprocessing/MaskPass", "postprocessing/RenderPass", "postprocessing/UnrealBloomPass", "postprocessing/OutputPass",
+                "shaders/CopyShader", "shaders/LuminosityHighPassShader", "shaders/OutputShader"];
+
+function byName(text, folder) {
+  // An add-on's imports of the ones beside it, by name: "./Pass.js" in postprocessing/ is "three/addons/postprocessing/Pass.js".
+  return text.replace(/(from\s*['"])(\.\.?\/[^'"]+)(['"])/g, (_, before, path, after) =>
+    before + "three/addons/" + new URL(path, `http://x/${folder}/`).pathname.slice(1) + after);
+}
+
+async function ownCopy(base) {
+  // {name: address} of the repo's own copy, or an error.
+  const read = async (path) => {
+    const reply = await fetch(new URL(base + path, document.baseURI));
+    const text = await reply.text();
+    if (!reply.ok || text.trimStart().startsWith("<")) throw new Error(`no ${path}`);      // Streamlit answers a wrong address with a page
+    return text;
+  };
+  const address = (text) => URL.createObjectURL(new Blob([text], { type: "text/javascript" }));
+  const [three, ...addons] = await Promise.all(["build/three.module.min.js", ...ADDONS.map((n) => `examples/jsm/${n}.js`)].map(read));
+  return Object.fromEntries([["three", address(three)],
+    ...ADDONS.map((n, i) => [`three/addons/${n}.js`, address(byName(addons[i], n.split("/")[0]))])]);
+}
+
+(async () => {
+  const cdn = "https://cdn.jsdelivr.net/npm/three@0.170.0/";
+  let imports;
+  try {
+    imports = await ownCopy(window.THREE_FILES ?? "../static/three/");
+  } catch (e) {
+    imports = { "three": cdn + "build/three.module.js", "three/addons/": cdn + "examples/jsm/" };
+  }
+  for (const [type, text] of [["importmap", JSON.stringify({ imports })], ["module", document.getElementById("viewer").textContent]]) {
+    const s = document.createElement("script");
+    Object.assign(s, { type, textContent: text });
+    document.body.append(s);
+  }
+})();
 </script>
 
-<script type="module">
+<script id="viewer" type="text/plain">
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 

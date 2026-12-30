@@ -635,7 +635,10 @@ def scene(g, model=None):
 
 
 VIEWER_PAGE = Path(__file__).parent / "web" / "index.html"
-_SCENE_SLOT = '<script type="importmap">'          # the scene goes in just before this tag
+_SCENE_SLOT = '<script id="loader">'          # the scene goes in just before this tag
+
+
+THREE_FILES = "app/static/three/"                    # where Streamlit serves static/three, from the studio's own address
 
 
 def viewer_html(scene_data, page=VIEWER_PAGE):
@@ -649,7 +652,7 @@ def viewer_html(scene_data, page=VIEWER_PAGE):
     if html.count(_SCENE_SLOT) != 1:
         raise ValueError(f"{Path(page).name}: expected one {_SCENE_SLOT} to put the scene before")
     data = json.dumps(scene_data).replace("</", "<\\/")
-    return html.replace(_SCENE_SLOT, f"<script>window.SCENE = {data};</script>\n{_SCENE_SLOT}")
+    return html.replace(_SCENE_SLOT, f'<script>window.THREE_FILES = "{THREE_FILES}"; window.SCENE = {data};</script>\n{_SCENE_SLOT}')
 
 
 def write_scene(g, path="web/scene.json"):

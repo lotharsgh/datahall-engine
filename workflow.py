@@ -315,7 +315,7 @@ def _long(points):
 
 def _run_row(run, model):
     """What a schedule can say about a run. Depths are below the ground outside."""
-    points = model.points[run.id][:-1] if run.route else model.points[run.id]      # the trench, without the riser
+    points = model.points[run.id][:-1] if run.rises else model.points[run.id]      # the trench, without the riser
     levels = [p[2] for p in points]
     return _about(run, model) | {
         "start": run.start, "end": run.end, "width": run.wide, "height": run.high,

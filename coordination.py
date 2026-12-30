@@ -151,6 +151,7 @@ class Run(Entry):
     width: Length | None = Field(default=None, gt=0)             # for a rectangular one, with its height
     height: Length | None = Field(default=None, gt=0)
     route: str | None = None                         # a route in the site layout, which gives the path and the depth; top puts it deeper
+    comes_up: bool = True                            # one on a route comes up through the floor; False leaves it there, for another run to go on
     top: Height | None = None                        # of the whole run, except where a point gives its own
     bottom: Height | None = None
     path: list[PathPoint] = Field(default=[], max_length=200)
@@ -166,6 +167,8 @@ class Run(Entry):
             if self.path or self.bottom is not None:
                 raise ValueError("route gives the path and the least depth, so leave out path and bottom; give top to go deeper")
             return self
+        if not self.comes_up:
+            raise ValueError("comes_up is for a run on a route of the site layout")
         if len(self.path) < 2:
             raise ValueError("give a route from the site layout, or a path of two points or more")
         if self.top is not None and self.bottom is not None:
@@ -179,6 +182,11 @@ class Run(Entry):
         if any(sum((a - b) ** 2 for a, b in zip(p, q)) < 1e-6 for p, q in zip(points, points[1:])):
             raise ValueError("the path has the same point twice in a row")
         return self
+
+    @property
+    def rises(self):
+        """True when its last leg is a route's, up through the floor."""
+        return self.route is not None and self.comes_up
 
     @property
     def high(self):
@@ -389,6 +397,7 @@ class Joined:
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
         self.plan = SitePlan(g, self.project) if g is not None and g.site else None
         senders = {d.discipline for d in self.designs}
+        self._serving = {}                           # {unit: the runs that serve it}, as _piping() finds them
         self.settled = {kind for output, kinds in self.project.template.made_of.items() for kind in kinds      # what isn't here now isn't coming, so
                         if self.project.template.sender(output) in senders}                                    # its place in a route isn't kept
         self.points = {r.id: self._points(r) for r in self.runs}
@@ -424,7 +433,7 @@ class Joined:
                 lie.append(kind)
         which = next(n for n, r in enumerate([r for r in lie if isinstance(r, Run) and r.type == run.type]) if r is run)
         return self.plan.path(run.route, run.type, run.high, [(r.type, r.wide) if isinstance(r, Run) else (r, routes[run.route].assumed_width) for r in lie], which,
-                              run.top.z(self.ground) if run.top else None)
+                              run.top.z(self.ground) if run.top else None, run.comes_up)
 
     def shown(self, metres):
         """A length as the settings show it, or in metres without a building."""
@@ -479,17 +488,37 @@ class Joined:
             return 0.0, ""                           # working space is above ground: a pipe may pass below it
         return clear[0], f"{clear[1]} needs"
 
+    def _piping(self, item):
+        """The runs that serve a unit: its own, the ones they join, and the ones those join."""
+        if item not in self._serving:
+            found = {r.id for r in self.runs if item in (r.start, r.end)}
+            for _ in range(2):
+                found |= {n for key in found for n in self._joins[key]}
+            self._serving[item] = found
+        return self._serving[item]
+
+    @cached_property
+    def _joins(self):
+        """{run: the runs that start or end at it, and the ones it starts or ends at}."""
+        found = {r.id: set() for r in self.runs}
+        for r in self.runs:
+            for end in (r.start, r.end):
+                if end in found:
+                    found[end].add(r.id)
+                    found[r.id].add(end)
+        return found
+
     def _nearest(self, a, b, want):
         """The least space between two entries and where it is. Working space a run may be in counts as clear.
 
         A run may be in a unit's working space where it passes overhead, though not over the unit, and when a
-        branch joins the two of them: it is there to serve it.
+        it is part of the unit's own piping.
         """
         item, run = (a, b) if isinstance(self.entries[a], Item) else (b, a)
         if not want or not isinstance(self.entries[item], Item) or not isinstance(self.entries[run], Run):
             return _closest(self.solids[a], self.solids[b], want)
         unit, over = self.solids[item], self.ground + self.project.value("pipe_headroom")
-        served = any({r.start, r.end} == {item, run} for r in self.runs)
+        served = run in self._piping(item)
         (x0, y0, _), (x1, y1, _) = unit[0].bounds()
         found = []
         for leg in self.solids[run]:
@@ -556,7 +585,7 @@ class Joined:
                 cover = trucks
             if cover is None:
                 continue
-            legs = self.solids[r.id][:-1] if r.route else self.solids[r.id]       # a route's last leg comes up through the floor
+            legs = self.solids[r.id][:-1] if r.rises else self.solids[r.id]       # a route's last leg comes up through the floor
             if not r.route and not self.buried(r.id):                             # one that comes up: its level legs in the ground
                 points = self.points[r.id]
                 legs = [s for s, p, q in zip(legs, points, points[1:]) if abs(p[2] - q[2]) < TOUCH and s.bounds()[1][2] <= self.ground + TOUCH]
@@ -673,7 +702,7 @@ class Joined:
         """The cover a buried run needs because trucks may drive over it, in m; None without a site layout."""
         if self.plan is None:
             return None
-        flat = [s.bounds() for s in (self.solids[run.id][:-1] if run.route else self.solids[run.id])]
+        flat = [s.bounds() for s in (self.solids[run.id][:-1] if run.rises else self.solids[run.id])]
         return self.plan.cover_outside([Rect(low[0], low[1], high[0] - low[0], high[1] - low[1]) for low, high in flat])
 
     def _site(self):

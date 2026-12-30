@@ -161,7 +161,8 @@ def test_a_riser_goes_through_the_floor_and_the_ceiling(hall):
 def test_the_holes_are_a_schedule(both):  # noqa: F811
     model = both[-1]
     rows = schedule_rows(load_schedules()["openings"], model)
-    assert {r["id"] for r in rows} == {r.id for r in model.runs if r.route} and {r["through"] for r in rows} == {"floor"}
+    assert {r["id"] for r in rows} == {r.id for r in model.runs if r.rises} | {f"{r.id}-F" for r in model.runs if r.route and not r.comes_up}      # the returns, from their pumps
+    assert {r["through"] for r in rows} == {"floor"}
 
 
 # ---------------------------------------------------------------- whether it arrives

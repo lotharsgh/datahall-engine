@@ -52,8 +52,8 @@ rooms:
   - {name: data_hall, label: Data hall, ceiling: hall_ceiling_m, x: {after: outside}, y: {after: [electrical, mechanical]}, length: hall_length_m, width: hall_width_m,
      source: racks and clearances, assumption: as big as the rack layout needs; enter a size here and the racks must fit in it}
   - {name: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: 20 ft, width: 28 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
-  - {name: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: data_hall_x_end_m - mechanical_x_m, width: 28 ft, source: "TBD: architect",
-     assumption: "placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser"}
+  - {name: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: hall_entry_x_end_m - mechanical_x_m, width: 28 ft, source: "TBD: architect",
+     assumption: "placeholder; runs from electrical to the far side of the hall entry, so all the pumps fit on its inner wall, as deep as the high bay; includes the fire riser"}
   - {name: hall_entry, label: Hall entry, ceiling: passage_ceiling_m, x: {after: data_hall}, y: {after: high_bay}, length: 20 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
   - {name: ups_battery, label: UPS / battery, x: {align: hall_entry}, y: {after: hall_entry}, length: 20 ft, width: 72 ft, floor_load: 240 psf, source: "TBD: architect", assumption: placeholder size}
   - {name: telecom, label: Telecom, ceiling: finished_ceiling_m, x: {align: hall_entry}, y: {after: ups_battery}, length: 20 ft, width: 30 ft, source: "TBD: architect", assumption: placeholder size}

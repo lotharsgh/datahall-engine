@@ -84,7 +84,7 @@ from_the_building_model:        # sent by the rule files and schedules we alread
   - footings
 
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
-  mechanical_equipment: [chiller, dry cooler, pump, cooling unit]
+  mechanical_equipment: [chiller, dry cooler, pump, pump drive, cooling unit]
   piping: [chilled water supply, chilled water return, warm water supply, warm water return]
   electrical_equipment: [transformer, generator, switchgear, ups, battery, panel]
   duct_banks: [duct bank, conduit]

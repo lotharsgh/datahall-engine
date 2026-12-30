@@ -133,6 +133,7 @@ equipment:                      # each kind of item or run in the disciplines' d
   dry cooler: {label: Dry coolers, color: "#C98A4B", symbol: fans}
   cooling unit: {label: Cooling units, color: "#5B8DB8", symbol: fans}
   pump: {label: Pumps, color: "#6FA8A0", symbol: pump}
+  pump drive: {label: Pump drives (VFDs), color: "#C2B280"}
   chilled water supply: {label: Chilled water supply, color: "#1F5FA8"}
   chilled water return: {label: Chilled water return, color: "#7FB0DE"}
   warm water supply: {label: Warm water supply, color: "#D9822B"}

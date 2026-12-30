@@ -49,9 +49,24 @@ def test_viewer_html_carries_the_scene_into_the_page():
     from view import viewer_html
     s = scene(build_graph())
     html = viewer_html(s)
-    m = re.search(r"<script>window\.SCENE = (.*?);</script>", html)
+    m = re.search(r"window\.SCENE = (.*?);</script>", html)
     assert json.loads(m.group(1)) == json.loads(json.dumps(s))   # the same data, read back
-    assert html.index("window.SCENE") < html.index('<script type="importmap">')   # set before the viewer runs
+    assert html.index("window.SCENE") < html.index('<script id="loader">')   # set before the viewer runs
+
+
+def test_the_repo_holds_every_three_js_file_the_viewer_reads():
+    """The loader's list, and what those files import from one another, are all in static/three, with the license."""
+    import re
+    from view import THREE_FILES, VIEWER_PAGE
+    page, home = VIEWER_PAGE.read_text(encoding="utf-8"), VIEWER_PAGE.parent.parent / "static" / "three"
+    listed = set(re.findall(r'"([A-Za-z]+/[A-Za-z]+)"', page.split("const ADDONS = [")[1].split("]")[0]))
+    assert THREE_FILES == "app/static/three/" and (home / "LICENSE").exists() and (home / "build" / "three.module.min.js").exists()
+    assert listed == {p.relative_to(home / "examples" / "jsm").with_suffix("").as_posix() for p in (home / "examples" / "jsm").rglob("*.js")}
+    for name in listed:
+        for path in re.findall(r"from\s*'(\.[^']+)'", (home / "examples" / "jsm" / f"{name}.js").read_text(encoding="utf-8")):
+            assert (home / "examples" / "jsm" / f"{name}.js").parent.joinpath(path).resolve().relative_to(home / "examples" / "jsm").with_suffix("").as_posix() in listed
+    used = set(re.findall(r'"three/addons/(controls/\w+)\.js"', page)) | {f"postprocessing/{n}" for n in re.findall(r'"(\w+)"', page.split("await Promise.all(\n      [")[1].split("]")[0])}
+    assert used and used <= listed
 
 
 def test_text_in_the_scene_cannot_close_the_script_tag():

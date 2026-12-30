@@ -1,0 +1,2 @@
+[server]
+enableStaticServing = true          # the studio serves its own copy of three.js from static/
