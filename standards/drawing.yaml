@@ -19,6 +19,11 @@ layers:
     color: "#B4B2A9"
     opacity: 0.6
     check: slab_ok              # drawn in the fail style when this check fails
+  pads:                         # raised concrete under equipment inside, from the disciplines' designs
+    label: Equipment pads
+    group: Structural
+    color: "#A3A095"
+    outline: {color: "#6E6B62", width: 1}
   slab_rebar:
     kind: lines
     label: Slab rebar
@@ -67,6 +72,13 @@ layers:
     opacity: 0.12
     outline: {color: "#4A6076", width: 2}
     check: rooms_apart_ok
+  ceilings:                     # false ceilings; a room without one is open to the trusses
+    label: False ceilings
+    group: Architectural
+    color: "#EDEBE3"
+    opacity: 0.2
+    outline: {color: "#A9A69B", width: 1}
+    check: ceilings_fit_ok
   doors:                        # the clear openings, filling their walls; a double door is two leaves
     label: Doors
     group: Architectural

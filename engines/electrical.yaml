@@ -43,7 +43,7 @@ inputs:
   - {name: ups_weight_kg, value: 8157 lb, units: kg, category: criterion, source: ABB MegaFlex UL technical data}
   - {name: battery_width_m, value: 24 in, units: m, category: criterion, assumption: "lithium cabinets behind their UPS and as long as it", source: "TBD: battery maker"}
   - {name: ups_gap_m, value: 1 ft, units: m, category: criterion, assumption: between units end to end, source: "TBD: UPS maker"}
-  - {name: ups_aisle_m, value: 8 ft, units: m, category: criterion, assumption: "between two rows that face each other: to work, and to bring a unit in", source: "TBD: electrical engineer, per NEC 110.26"}
+  - {name: ups_aisle_m, value: 105 in, units: m, category: criterion, assumption: "between two rows that face each other: to work, and to bring a unit in past their pads", source: "TBD: electrical engineer, per NEC 110.26"}
   # distribution boards
   - {name: board_length_m, value: 30 in, units: m, category: criterion, assumption: front to back, source: "TBD: switchboard maker"}
   - {name: board_width_m, value: 40 in, units: m, category: criterion, source: "TBD: switchboard maker"}

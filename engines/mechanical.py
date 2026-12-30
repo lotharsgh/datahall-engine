@@ -116,9 +116,11 @@ def design(data):
     along, away = ("y", "x") if entry[0] == "x" else ("x", "y")
     up = {along: whole, away: deep}
     pipes = {"x": route["comes_up"]["x"] - up["x"] / 2, "y": route["comes_up"]["y"] - up["y"] / 2, "length": up["x"], "width": up["y"]}
+    project = inputs["project_inputs"]
+    fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
     pumps = along_walls(room, [(entry[0], 1 - entry[1]), entry, (along, 0), (along, 1)], "P", "pump", sum(l.pumps for l in loops), size(v, "pump"), v("pump_gap_m"),
-                        v("pump_wall_gap_m"), v("pump_front_m"), [*door_fronts(inputs, route["to"]), grown(pipes, v("pump_gap_m"))],
-                        room=route["to"])
+                        v("pump_wall_gap_m"), v("pump_front_m"), [*fronts, grown(pipes, v("pump_gap_m"))],
+                        room=route["to"], bottom=f"{project['pad_height']:.6f} m above floor", note="on vibration isolators")
     whose = [(l, n) for l in loops for n in range(l.pumps)]
     count = {}
     for p, (loop, n) in zip(pumps, whose):

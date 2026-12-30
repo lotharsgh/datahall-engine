@@ -31,7 +31,9 @@ sections:
 
   - title: Architectural
     controls:
-      - {node: clear_height_m, label: Clear height, si: [3.0, 6.0, 0.1, m], us: [9.0, 20.0, 0.5, ft]}
+      - {node: clear_height_m, label: Floor to trusses, si: [3.0, 9.0, 0.1, m], us: [10.0, 30.0, 0.5, ft]}
+      - {node: hall_ceiling_m, label: Data hall false ceiling, si: [2.4, 7.0, 0.1, m], us: [8.0, 24.0, 0.5, ft]}
+      - {node: finished_ceiling_m, label: Finished rooms' false ceiling, si: [2.4, 5.0, 0.1, m], us: [8.0, 16.0, 0.5, ft]}
       - {node: exterior_wall_m, label: Exterior walls, si: [0.05, 0.4, 0.01, m], us: [2, 16, 1, in]}
       - {node: partition_wall_m, label: Walls between rooms, si: [0.05, 0.4, 0.01, m], us: [2, 16, 1, in]}
       - {node: double_door_over_m, label: Doors wider than this are double, si: [0.8, 2.0, 0.05, m], us: [30, 78, 1, in]}

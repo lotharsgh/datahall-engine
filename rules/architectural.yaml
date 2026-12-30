@@ -1,7 +1,10 @@
 discipline: architectural
 
 inputs:
-  - {name: clear_height_m, value: 4.2, units: m, category: criterion, assumption: finished floor to ceiling, source: "TBD: architect"}
+  - {name: clear_height_m, value: 16 ft, units: m, category: criterion, assumption: "finished floor to the underside of the trusses, unless a room has its own height", source: "TBD: architect"}
+  - {name: hall_ceiling_m, value: 12 ft, units: m, category: criterion, assumption: "finished floor to the data hall's false ceiling; pipes and conduits run above it", source: "TBD: architect"}
+  - {name: passage_ceiling_m, value: 10 ft, units: m, category: criterion, assumption: "false ceiling where equipment comes through; above the 9 ft doors", source: "TBD: architect"}
+  - {name: finished_ceiling_m, value: 9 ft, units: m, category: criterion, assumption: "false ceiling in the offices and the other finished rooms", source: "TBD: architect"}
   - {name: exterior_wall_m, value: 4 in, units: m, category: criterion, assumption: "default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab", source: "TBD: architect"}
   - {name: partition_wall_m, value: 6 in, units: m, category: criterion, assumption: "default wall between rooms, finished face to finished face", source: "TBD: architect"}
   - {name: layout_tolerance_m, value: 1 mm, units: m, category: constant, assumption: rounding allowed when rooms and walls are compared, source: project choice}
@@ -46,26 +49,26 @@ checks:
 # x and y take one of: after (a room, a list of rooms, or outside = the exterior wall),
 # align (the same start as a room), or at (a distance from the corner).
 rooms:
-  - {name: data_hall, label: Data hall, x: {after: outside}, y: {after: [electrical, mechanical]}, length: hall_length_m, width: hall_width_m,
+  - {name: data_hall, label: Data hall, ceiling: hall_ceiling_m, x: {after: outside}, y: {after: [electrical, mechanical]}, length: hall_length_m, width: hall_width_m,
      source: racks and clearances, assumption: as big as the rack layout needs; enter a size here and the racks must fit in it}
   - {name: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: 20 ft, width: 28 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
   - {name: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: data_hall_x_end_m - mechanical_x_m, width: 28 ft, source: "TBD: architect",
      assumption: "placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser"}
-  - {name: hall_entry, label: Hall entry, x: {after: data_hall}, y: {after: high_bay}, length: 20 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: hall_entry, label: Hall entry, ceiling: passage_ceiling_m, x: {after: data_hall}, y: {after: high_bay}, length: 20 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
   - {name: ups_battery, label: UPS / battery, x: {align: hall_entry}, y: {after: hall_entry}, length: 20 ft, width: 72 ft, floor_load: 240 psf, source: "TBD: architect", assumption: placeholder size}
-  - {name: telecom, label: Telecom, x: {align: hall_entry}, y: {after: ups_battery}, length: 20 ft, width: 30 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: telecom, label: Telecom, ceiling: finished_ceiling_m, x: {align: hall_entry}, y: {after: ups_battery}, length: 20 ft, width: 30 ft, source: "TBD: architect", assumption: placeholder size}
   - {name: high_bay, label: High bay, x: {after: mechanical}, y: {after: outside}, length: storage_x_end_m - high_bay_x_m, width: 28 ft, height: 20 ft,
      floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check"}
-  - {name: corridor, label: Corridor, x: {after: [ups_battery, hall_entry, telecom]}, y: {after: high_bay}, length: 12 ft,
+  - {name: corridor, label: Corridor, ceiling: passage_ceiling_m, x: {after: [ups_battery, hall_entry, telecom]}, y: {after: high_bay}, length: 12 ft,
      width: "max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: placeholder; runs to the far end of the building}
-  - {name: storage, label: Storage, x: {after: corridor}, y: {after: high_bay}, length: 20 ft, width: 8 ft, floor_load: 125 psf, source: "TBD: architect", assumption: placeholder size}
-  - {name: janitor, label: Janitor, x: {align: storage}, y: {after: storage}, length: 20 ft, width: 4 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: restrooms, label: Restrooms, x: {align: storage}, y: {after: janitor}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: kitchen, label: Kitchen, x: {align: storage}, y: {after: restrooms}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: office_1, label: Office 1, x: {align: storage}, y: {after: kitchen}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: office_2, label: Office 2, x: {align: storage}, y: {after: office_1}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: control, label: Control room, x: {align: storage}, y: {after: office_2}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: lobby, label: Lobby, x: {align: storage}, y: {after: control}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: storage, label: Storage, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: high_bay}, length: 20 ft, width: 8 ft, floor_load: 125 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: janitor, label: Janitor, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: storage}, length: 20 ft, width: 4 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: restrooms, label: Restrooms, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: janitor}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: kitchen, label: Kitchen, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: restrooms}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_1, label: Office 1, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: kitchen}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_2, label: Office 2, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: office_1}, length: 20 ft, width: 8 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: control, label: Control room, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: office_2}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: lobby, label: Lobby, ceiling: finished_ceiling_m, x: {align: storage}, y: {after: control}, length: 20 ft, width: 9 ft, source: "TBD: architect", assumption: placeholder size}
 
 entrance: lobby                 # inside doors open away from here, into the rooms, unless a door says otherwise;
                                 # outside doors open to the outside

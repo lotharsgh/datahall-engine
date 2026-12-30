@@ -12,8 +12,10 @@ such as "36 in below ground" or "10 ft above floor".
 
 Run with:  python workflow.py [folder of designs]
 """
+import math
 import re
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import combinations
 from pathlib import Path
 from typing import Annotated, Literal
@@ -23,6 +25,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationEr
 
 import solids
 from doorways import fronts, way_through
+from pads import pads
 from project import first_problem, load_project, load_schedules, load_template
 from rooms import SIDES
 from run_space import openings, pieces
@@ -62,6 +65,7 @@ class Entry(Strict):
     type: str
     source: str | None = Field(default=None, min_length=1)     # none: the file's
     assumption: str = ""
+    note: Annotated[str, Field(max_length=200)] = ""   # for the schedules, such as "on vibration isolators"
 
 
 @dataclass(frozen=True)
@@ -340,7 +344,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -387,6 +391,10 @@ class Joined:
         self.points = {r.id: self._points(r) for r in self.runs}
         if sum(len(p) for p in self.points.values()) > 2 * MOST:
             raise ValueError(f"the runs have more than {2 * MOST} points between them")
+        self.room_of = {room: Rect(*(g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width"))) for room in self.rooms}
+        foot = lambda i: Rect(i.position.x, i.position.y, i.size.length, i.size.width)
+        self.pads = pads([(i.id, i.room, foot(i), i.bottom.z(self.ground)) for i in self.items], self.room_of,
+                         self.project.value("pad_edge"), self.project.value("pad_join"))
         self.pieces = {r.id: pieces(self.points[r.id], r.wide, r.high) for r in self.runs}
         self.solids = {k: e.solids(self.points[k]) if isinstance(e, Run) else e.solids(self.ground) for k, e in self.entries.items()}
 
@@ -427,8 +435,12 @@ class Joined:
         return Finding(check, tuple(ids), tuple(owners), message, at)
 
     def findings(self):
-        """Everything wrong, clashes first: [Finding, ...]."""
-        return [*self._space(), *self._racks(), *self._cover(), *self._rooms(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+        """Everything wrong, clashes first: [Finding, ...]. Worked out once, for the building as it is the first time."""
+        return list(self._findings)
+
+    @cached_property
+    def _findings(self):
+        return [*self._space(), *self._racks(), *self._cover(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -562,16 +574,48 @@ class Joined:
                                                                                     f"outside {self.label(item.room)}", item.corner(self.ground)))
         return found
 
+    def _overhead(self):
+        """What goes up into the trusses, through a false ceiling, or hangs in sight below one."""
+        found = []
+        if self.g is None:
+            return found
+        tops = {room: (self.g.get(f"{room}_height_m"), None if r.ceiling is None else self.g.get(f"{room}_ceiling_m")) for room, r in self.rooms.items()}
+        for i in self.items:
+            ceiling = tops.get(i.room, (0, None))[1]
+            low = i.bottom.z(self.ground)
+            if ceiling is not None and low < ceiling - TOUCH < ceiling + TOUCH < low + i.size.height:
+                found.append(self.finding("through a ceiling", (i.id, i.room), f"{self.label(i.id)} reaches {self.shown(low + i.size.height - ceiling)} "
+                                                                               f"above the false ceiling in {self.label(i.room)}", i.corner(self.ground)))
+        for r in self.runs:
+            for room, area in self.room_of.items():
+                top, ceiling = tops[room]
+                serves = any(end in self.entries and getattr(self.entries[end], "room", None) == room for end in (r.start, r.end))
+                worst = {}                           # {check: (how far, where)}
+                for p, q in zip(self.points[r.id], self.points[r.id][1:]):
+                    if math.dist(p[:2], q[:2]) < TOUCH:
+                        continue                     # straight up or down: it goes through on purpose, and the openings list has it
+                    for rect, low, high in pieces([p, q], r.wide, r.high):
+                        if high <= TOUCH or rect.overlap(area) <= TOUCH:
+                            continue
+                        if high > top + TOUCH:
+                            worst["too high"] = max(worst.get("too high", (0,)), (high - top, (rect.x, rect.y, high)))
+                        elif ceiling is not None and low < ceiling - TOUCH and not serves:
+                            worst["below the ceiling"] = max(worst.get("below the ceiling", (0,)), (ceiling - low, (rect.x, rect.y, low)))
+                for check, (far, where) in worst.items():
+                    says = "goes {} into the trusses over {}" if check == "too high" else "hangs {} below the false ceiling in {}"
+                    found.append(self.finding(check, (r.id, room), f"{self.label(r.id)} " + says.format(self.shown(far), self.label(room)), where))
+        return found
+
     def _doors(self):
         """Things standing in front of a door, and rooms a delivery can no longer get through."""
         if self.g is None or not self.g.access:
             return []
         found, named = [], set()
-        room_of = {room: Rect(*(self.g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width"))) for room in self.rooms}
+        room_of, pad_of = self.room_of, {key: p.area for p in self.pads for key in p.under}
 
         def standing(room, below):
             """What takes up the floor of a room for something so high: [(id, Rect), ...]."""
-            items = [(i.id, Rect(i.position.x, i.position.y, i.size.length, i.size.width)) for i in self.items
+            items = [(i.id, pad_of.get(i.id) or Rect(i.position.x, i.position.y, i.size.length, i.size.width)) for i in self.items
                      if i.room == room and i.bottom.z(self.ground) < below - TOUCH]
             return items + [(r.id, rect) for r in self.runs for rect in self._above_floor(r, below) if rect.overlap(room_of[room]) > TOUCH]
 

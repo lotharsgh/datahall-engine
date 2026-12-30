@@ -212,7 +212,7 @@ def access_nodes(access):
                      "detail": detail, "schedule": SECTION})
 
     for key, d in access.doors.items():
-        ceilings = [f"{p}_height_m" for p in d.between if p not in SIDES]
+        ceilings = [layout.top(p) for p in d.between if p not in SIDES]
         node(f"{key}_width_m", d.width if d.width is not None else f"{key}_wall_m", "m", d)
         node(f"{key}_height_m", d.height if d.height is not None else least(ceilings), "m", d)
         place_nodes(layout, key, d, node)
@@ -258,7 +258,7 @@ def access_nodes(access):
         steps = access.steps(name)
         doors = [f"{d}_{size}_m - {key}_{size}_m" for d in steps for size in ("width", "height")]
         rooms = [p for p in r.through if p not in SIDES]
-        node(f"{key}_spare_m", least([*doors, *(f"{p}_height_m - {key}_height_m" for p in rooms)]), "m")
+        node(f"{key}_spare_m", least([*doors, *(f"{layout.top(p)} - {key}_height_m" for p in rooms)]), "m")
         check(f"{key}_fits_ok", f"{key}_spare_m >= -{TOLERANCE}", f"Route '{r.label}': the load doesn't fit", _tight(name))
         turns = [_turn(key, p, into, out) for p, into, out in zip(r.through[1:], steps, steps[1:])]
         if turns:
@@ -413,7 +413,7 @@ def _tight(name):
         w, h = g.get(f"route_{name}_width_m"), g.get(f"route_{name}_height_m")
         found = [f"door {g.access.door_label(k)}" for k in g.access.steps(name)
                  if min(g.get(f"{k}_width_m") - w, g.get(f"{k}_height_m") - h) < -tol]
-        found += [f"{g.access.label(p)} (height)" for p in r.through if p not in SIDES and g.get(f"{p}_height_m") - h < -tol]
+        found += [f"{g.access.label(p)} (height)" for p in r.through if p not in SIDES and g.get(g.layout.top(p)) - h < -tol]
         return "; ".join(found)
     return detail
 

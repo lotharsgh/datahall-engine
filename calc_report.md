@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-29 by graph_engine.py.
+Generated 2026-12-30 by graph_engine.py.
 
 ## Inputs
 
@@ -11,7 +11,7 @@ Generated 2026-12-29 by graph_engine.py.
 | `newtons_per_kilonewton` | 1,000 N/kN | 1,000 N/kN | named, so no bare 1000 hides a unit conversion inside a formula | constant | SI definition |
 | `pi` | 3.142 | 3.142 | for bend arcs | constant | mathematics |
 | `bend_diameters` | 6 bar diameters | 6 bar diameters | inside diameter of a bend, as a multiple of the bar diameter (corners of footing bars) | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8) |
-| `clear_height_m` | 13'-9 3/8" | 4.2 m | finished floor to ceiling | criterion | TBD: architect |
+| `clear_height_m` | 16'-0" | 4.877 m | finished floor to the underside of the trusses, unless a room has its own height | criterion | TBD: architect |
 | `cold_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `corner_detail` | 1 | 1 | how footing bars meet at the corners: 1 = L clamp (outer bars stop at cover, one L bar laps both, inner bars turn and lap the outer bars); 2 = overlap clamp (the x-side outer bar turns and laps the y-side outer bar, which stops at cover; inner bars turn and lap the outer bars); 3 = U clamp (all bars run to cover, two U bars lap each side's bars) | criterion | TBD: structural engineer |
 | `corner_lap_diameters` | 50 bar diameters | 50 bar diameters | lap of corner bars and turned bar ends onto the outer bars, as a multiple of the bar diameter | criterion | TBD: structural engineer |
@@ -34,6 +34,7 @@ Generated 2026-12-29 by graph_engine.py.
 | `double_door_over_m` | 4'-0" | 1.219 m | a door with a wider clear opening is a double door | criterion | TBD: architect |
 | `end_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `exterior_wall_m` | 4" | 0.102 m | default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab | criterion | TBD: architect |
+| `finished_ceiling_m` | 9'-0" | 2.743 m | false ceiling in the offices and the other finished rooms | criterion | TBD: architect |
 | `footing_bar_layer_min_clear_m` | 1" | 0.025 m | least clear space between the footing's bottom and top layers of steel, so concrete flows between them | criterion | TBD: structural engineer, per the governing concrete code (1 in is the usual least clear spacing between layers) |
 | `footing_bars_bottom` | 2 bars | 2 bars | continuous bars near the bottom, spread across the footing width | criterion | TBD: structural engineer |
 | `footing_bars_top` | 1 bars | 1 bars | continuous bar near the top; also what wall anchor bolts hook under | criterion | TBD: structural engineer |
@@ -48,12 +49,14 @@ Generated 2026-12-29 by graph_engine.py.
 | `footing_top_bar_weight_kg_per_m` | 1.043 lb/ft | 1.552 kg/m | #5 bar | criterion | TBD: structural engineer; #5 per catalog/rebar_us.yaml (ASTM A615 nominal) |
 | `footing_width_m` | 2'-0" | 0.61 m | width of the thickened edge, measured in from the slab edge | criterion | TBD: structural engineer |
 | `frost_depth_m` | 2'-0" | 0.61 m | typical for the area | criterion | TBD: local building department |
+| `hall_ceiling_m` | 12'-0" | 3.658 m | finished floor to the data hall's false ceiling; pipes and conduits run above it | criterion | TBD: architect |
 | `hot_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `lap_diameters` | 40 bar diameters | 40 bar diameters | lap splice length as a multiple of the bar diameter (default 40) | criterion | TBD: structural engineer, per the governing concrete code |
 | `liquid_cooled_share` | 0.7 | 0.7 | stand-in; part of the rack's heat that liquid carries away, 0 to 1; the rest goes to the air | criterion | TBD: rack vendor, when the hardware is chosen |
 | `max_bar_spacing_m` | 1'-6" | 0.457 m | largest spacing allowed | criterion | TBD: structural engineer, per the governing concrete code |
 | `max_racks_per_row` | 20 racks | 20 racks |  | criterion | TBD: OCP Open Data Center Spec |
 | `partition_wall_m` | 6" | 0.152 m | default wall between rooms, finished face to finished face | criterion | TBD: architect |
+| `passage_ceiling_m` | 10'-0" | 3.048 m | false ceiling where equipment comes through; above the 9 ft doors | criterion | TBD: architect |
 | `pue` | 1.3 | 1.3 | design PUE | criterion | TBD: OCP Open Data Center Spec |
 | `rack_depth_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `rack_gap_m` | 0" | 0 m | bayed racks bolt side to side, so no gap | criterion | TBD: rack vendor |
@@ -577,6 +580,7 @@ Generated 2026-12-29 by graph_engine.py.
 | `high_bay_floor_load_ok` | `high_bay_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `storage_floor_load_ok` | `storage_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
 | `rooms_size_ok` | `min(data_hall_length_m, data_hall_width_m, data_hall_height_m, electrical_length_m, electrical_width_m, electrical_height_m, mechanical_length_m, mechanical_width_m, mechanical_height_m, hall_entry_length_m, hall_entry_width_m, hall_entry_height_m, ups_battery_length_m, ups_battery_width_m, ups_battery_height_m, telecom_length_m, telecom_width_m, telecom_height_m, high_bay_length_m, high_bay_width_m, high_bay_height_m, corridor_length_m, corridor_width_m, corridor_height_m, storage_length_m, storage_width_m, storage_height_m, janitor_length_m, janitor_width_m, janitor_height_m, restrooms_length_m, restrooms_width_m, restrooms_height_m, kitchen_length_m, kitchen_width_m, kitchen_height_m, office_1_length_m, office_1_width_m, office_1_height_m, office_2_length_m, office_2_width_m, office_2_height_m, control_length_m, control_width_m, control_height_m, lobby_length_m, lobby_width_m, lobby_height_m) > layout_tolerance_m` | PASS |  |
+| `ceilings_fit_ok` | `min(data_hall_height_m - data_hall_ceiling_m, hall_entry_height_m - hall_entry_ceiling_m, telecom_height_m - telecom_ceiling_m, corridor_height_m - corridor_ceiling_m, storage_height_m - storage_ceiling_m, janitor_height_m - janitor_ceiling_m, restrooms_height_m - restrooms_ceiling_m, kitchen_height_m - kitchen_ceiling_m, office_1_height_m - office_1_ceiling_m, office_2_height_m - office_2_ceiling_m, control_height_m - control_ceiling_m, lobby_height_m - lobby_ceiling_m) >= -layout_tolerance_m` | PASS |  |
 | `rooms_apart_ok` | `min(data_hall_spare_m, electrical_spare_m, mechanical_spare_m, hall_entry_spare_m, ups_battery_spare_m, telecom_spare_m, high_bay_spare_m, corridor_spare_m, storage_spare_m, janitor_spare_m, restrooms_spare_m, kitchen_spare_m, office_1_spare_m, office_2_spare_m, control_spare_m) >= -layout_tolerance_m` | PASS |  |
 | `rooms_start_ok` | `min(data_hall_x_m - exterior_wall_m, data_hall_y_m - exterior_wall_m, electrical_x_m - exterior_wall_m, electrical_y_m - exterior_wall_m, mechanical_x_m - exterior_wall_m, mechanical_y_m - exterior_wall_m, hall_entry_x_m - exterior_wall_m, hall_entry_y_m - exterior_wall_m, ups_battery_x_m - exterior_wall_m, ups_battery_y_m - exterior_wall_m, telecom_x_m - exterior_wall_m, telecom_y_m - exterior_wall_m, high_bay_x_m - exterior_wall_m, high_bay_y_m - exterior_wall_m, corridor_x_m - exterior_wall_m, corridor_y_m - exterior_wall_m, storage_x_m - exterior_wall_m, storage_y_m - exterior_wall_m, janitor_x_m - exterior_wall_m, janitor_y_m - exterior_wall_m, restrooms_x_m - exterior_wall_m, restrooms_y_m - exterior_wall_m, kitchen_x_m - exterior_wall_m, kitchen_y_m - exterior_wall_m, office_1_x_m - exterior_wall_m, office_1_y_m - exterior_wall_m, office_2_x_m - exterior_wall_m, office_2_y_m - exterior_wall_m, control_x_m - exterior_wall_m, control_y_m - exterior_wall_m, lobby_x_m - exterior_wall_m, lobby_y_m - exterior_wall_m) >= -layout_tolerance_m` | PASS |  |
 | `electrical_near_data_hall_ok` | `electrical_to_data_hall_m <= electrical_to_data_hall_max_m` | PASS |  |
@@ -640,24 +644,24 @@ Pieces to order and bend, by mark. Straight bars are ordered in stock lengths an
 
 Clear inside sizes, between finished wall faces. x runs along the rack rows and y across them, from the slab's corner to the room's near inside face. A formula shows after a value the engine worked out.
 
-| Room | x | y | Length (x) | Width (y) | Height | Area | Floor load | Assumption | Source |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 29'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 13'-9 3/8" = `clear_height_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
-| Electrical (`electrical`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 13'-9 3/8" = `clear_height_m` | 560 ft² | 200 psf | placeholder size | TBD: architect |
-| Mechanical (`mechanical`) | 20'-10" = `electrical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 28'-8 1/2" = `data_hall_x_end_m - mechanical_x_m` | 28'-0" | 13'-9 3/8" = `clear_height_m` | 803.953 ft² |  | placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser | TBD: architect |
-| Hall entry (`hall_entry`) | 50'-0 1/2" = `data_hall_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 13'-9 3/8" = `clear_height_m` | 240 ft² |  | placeholder size | TBD: architect |
-| UPS / battery (`ups_battery`) | 50'-0 1/2" = `hall_entry_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 72'-0" | 13'-9 3/8" = `clear_height_m` | 1,440 ft² | 240 psf | placeholder size | TBD: architect |
-| Telecom (`telecom`) | 50'-0 1/2" = `hall_entry_x_m` | 113'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 13'-9 3/8" = `clear_height_m` | 600 ft² |  | placeholder size | TBD: architect |
-| High bay (`high_bay`) | 50'-0 1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 53'-0" = `storage_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | 1,484 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
-| Corridor (`corridor`) | 70'-6 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 116'-3 3/4" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 13'-9 3/8" = `clear_height_m` | 1,395.701 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
-| Storage (`storage`) | 83'-0 1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
-| Janitor (`janitor`) | 83'-0 1/2" = `storage_x_m` | 37'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 13'-9 3/8" = `clear_height_m` | 80 ft² |  | placeholder size | TBD: architect |
-| Restrooms (`restrooms`) | 83'-0 1/2" = `storage_x_m` | 41'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Kitchen (`kitchen`) | 83'-0 1/2" = `storage_x_m` | 50'-4" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 1 (`office_1`) | 83'-0 1/2" = `storage_x_m` | 58'-10" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Office 2 (`office_2`) | 83'-0 1/2" = `storage_x_m` | 67'-4" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 13'-9 3/8" = `clear_height_m` | 160 ft² |  | placeholder size | TBD: architect |
-| Control room (`control`) | 83'-0 1/2" = `storage_x_m` | 75'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
-| Lobby (`lobby`) | 83'-0 1/2" = `storage_x_m` | 85'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 13'-9 3/8" = `clear_height_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Room | x | y | Length (x) | Width (y) | To the trusses | False ceiling | Area | Floor load | Assumption | Source |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 29'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 49'-2 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 16'-0" = `clear_height_m` | 12'-0" = `hall_ceiling_m` | 5,715.636 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
+| Electrical (`electrical`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 28'-0" | 16'-0" = `clear_height_m` | open | 560 ft² | 200 psf | placeholder size | TBD: architect |
+| Mechanical (`mechanical`) | 20'-10" = `electrical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 28'-8 1/2" = `data_hall_x_end_m - mechanical_x_m` | 28'-0" | 16'-0" = `clear_height_m` | open | 803.953 ft² |  | placeholder; runs from electrical to the end of the data hall, as deep as the high bay; includes the fire riser | TBD: architect |
+| Hall entry (`hall_entry`) | 50'-0 1/2" = `data_hall_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 12'-0" | 16'-0" = `clear_height_m` | 10'-0" = `passage_ceiling_m` | 240 ft² |  | placeholder size | TBD: architect |
+| UPS / battery (`ups_battery`) | 50'-0 1/2" = `hall_entry_x_m` | 41'-4" = `hall_entry_y_end_m + partition_wall_m` | 20'-0" | 72'-0" | 16'-0" = `clear_height_m` | open | 1,440 ft² | 240 psf | placeholder size | TBD: architect |
+| Telecom (`telecom`) | 50'-0 1/2" = `hall_entry_x_m` | 113'-10" = `ups_battery_y_end_m + partition_wall_m` | 20'-0" | 30'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 600 ft² |  | placeholder size | TBD: architect |
+| High bay (`high_bay`) | 50'-0 1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 53'-0" = `storage_x_end_m - high_bay_x_m` | 28'-0" | 20'-0" | open | 1,484 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
+| Corridor (`corridor`) | 70'-6 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 116'-3 3/4" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 16'-0" = `clear_height_m` | 10'-0" = `passage_ceiling_m` | 1,395.701 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
+| Storage (`storage`) | 83'-0 1/2" = `corridor_x_end_m + partition_wall_m` | 28'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
+| Janitor (`janitor`) | 83'-0 1/2" = `storage_x_m` | 37'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 80 ft² |  | placeholder size | TBD: architect |
+| Restrooms (`restrooms`) | 83'-0 1/2" = `storage_x_m` | 41'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Kitchen (`kitchen`) | 83'-0 1/2" = `storage_x_m` | 50'-4" = `restrooms_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 1 (`office_1`) | 83'-0 1/2" = `storage_x_m` | 58'-10" = `kitchen_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Office 2 (`office_2`) | 83'-0 1/2" = `storage_x_m` | 67'-4" = `office_1_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² |  | placeholder size | TBD: architect |
+| Control room (`control`) | 83'-0 1/2" = `storage_x_m` | 75'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 180 ft² |  | placeholder size | TBD: architect |
+| Lobby (`lobby`) | 83'-0 1/2" = `storage_x_m` | 85'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 180 ft² |  | placeholder size | TBD: architect |
 
 **Slab the rooms need, with their exterior walls:** 103'-4 1/2" x 145'-5 3/4".
 

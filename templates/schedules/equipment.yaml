@@ -15,4 +15,5 @@ columns:
   - {name: gives_cooling, label: Gives cooling, is: cooling}
   - {name: needs_cooling, label: Needs cooling, is: cooling}
   - {name: spare, label: Spare}
+  - {name: note, label: Notes}
   - {name: status, label: Status}

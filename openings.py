@@ -84,7 +84,7 @@ def place_nodes(layout, key, item, node, sill=False):
     ends = [f"{key}_offset_m", f"{key}_wall_m - {key}_offset_m - {key}_width_m"]
     node(f"{key}_side_m", least(ends), "m")
     top = f"{key}_height_m" if not sill else f"{key}_sill_m - {key}_height_m"
-    heights = [f"{p}_height_m - {top}" for p in (a, b) if p not in SIDES] + [f"{key}_sill_m"] * sill
+    heights = [f"{layout.top(p)} - {top}" for p in (a, b) if p not in SIDES] + [f"{key}_sill_m"] * sill
     node(f"{key}_spare_m", least([*ends, *heights]), "m")
 
 

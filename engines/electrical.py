@@ -11,7 +11,7 @@ Run with:  python -m engines electrical inputs.yaml [design.yaml]
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, door_fronts, ranks, row, size, sizing, slots, span
+from engines.common import along_walls, door_fronts, grown, ranks, row, size, sizing, slots, span
 from rooms import SIDES
 from units import read_yaml
 
@@ -102,7 +102,9 @@ def design(data):
     thick = battery + ups[1]
     first = low + (deep - 2 * thick - v("ups_aisle_m")) / 2
     starts, (begin, long) = (first, first + thick + v("ups_aisle_m")), span(room, along)
-    doors = door_fronts(inputs, UPS_ROOM)
+    on_pad = f"{project['pad_height']:.6f} m above floor"
+    fronts = lambda place: [grown(f, project["pad_edge"]) for f in door_fronts(inputs, place)]      # their pads stay clear too
+    doors = fronts(UPS_ROOM)
     blocked = [[(a, a + d) for f in doors for a, d in [span(f, along)] if span(f, axis)[0] < s + thick and s < sum(span(f, axis))] for s in starts]
     lines = [[at for at in slots(begin, begin + long, ups[0], v("ups_gap_m"), shut, total) if at + ups[0] <= begin + long + 1e-6] for shut in blocked]
     half = min(max((total + 1) // 2, total - len(lines[1])), max(len(lines[0]), (total + 1) // 2))
@@ -111,7 +113,7 @@ def design(data):
     def stand(mark, kind, number, across, at, thickness, **more):
         """One unit in the UPS room, `at` down it and `across` it."""
         x, y, dx, dy = (across, at, thickness, ups[0]) if axis == "x" else (at, across, ups[0], thickness)
-        return {"id": f"{mark}-{number}", "type": kind, "room": UPS_ROOM, "position": {"x": x, "y": y},
+        return {"id": f"{mark}-{number}", "type": kind, "room": UPS_ROOM, "bottom": on_pad, "position": {"x": x, "y": y},
                 "size": {"length": dx, "width": dy, "height": ups[2]}} | more
 
     for line, count in enumerate((half, total - half)):
@@ -129,7 +131,7 @@ def design(data):
         banks = {"x": route["comes_up"]["x"] - whole / 2, "y": route["comes_up"]["y"] - v("bank_width_m") / 2, "length": whole, "width": v("bank_width_m")}
     beside = "y" if entry[0] == "x" else "x"
     boards = along_walls(home, [(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
-                         v("board_wall_gap_m"), v("board_front_m"), [*door_fronts(inputs, route["to"]), banks], room=route["to"])
+                         v("board_wall_gap_m"), v("board_front_m"), [*fronts(route["to"]), banks], room=route["to"], bottom=on_pad)
 
     # What feeds what. The last block is spare. Spare cooling units go on its board first, then wherever there is least.
     on = {b["id"]: [] for b in boards}

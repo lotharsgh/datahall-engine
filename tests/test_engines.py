@@ -51,7 +51,7 @@ def big_site(change=lambda site: None):
     return data
 
 
-WIDER = {"mechanical_length_m": 11.0}                # makes the high bay longer too: the frozen one is short of wall for the pumps
+WIDER = {"mechanical_length_m": 12.0}                # makes the high bay longer too: the frozen one is short of wall for the pumps
 
 
 def building(tmp_path, change=lambda site: None, **inputs):
@@ -305,7 +305,7 @@ def test_the_command_lines_pass_files_to_each_other(tmp_path):
 
 @pytest.mark.parametrize("data, why", [
     (b"x" * (BIGGEST + 1), "over 512 kB"), (b"a: &x [1]\nb: *x\n", "YAML anchors"), (b"a: [", "not a YAML file"), (b"\xff\xfe\x00", "not a YAML file"),
-    (b"[" * 5000, "not a YAML file"), (b"- 1\n", "not a design"), (b"!!python/object/apply:os.system ['x']", "not a YAML file"),
+    pytest.param(b"[" * 5000, "not a YAML file", id="nested far too deeply"), (b"- 1\n", "not a design"), (b"!!python/object/apply:os.system ['x']", "not a YAML file"),
     (b"discipline: mechanical\nsource: t\nitems: [{id: P, type: pump, position: {x: 1.0e+300, y: 0}, size: {length: 1, width: 1, height: 1}}]", "can't read")])
 def test_a_file_from_someone_else_cannot_do_harm(data, why):
     with pytest.raises(ValueError, match=why):

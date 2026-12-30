@@ -58,7 +58,7 @@ def test_only_the_types_in_use_are_counted_and_reported(tmp_path):
 
 @pytest.mark.parametrize("w, check, words", [
     (window(type="Big"), "windows_fit_ok", "Kitchen to outside (x1 side)"),             # wider than the wall
-    (window(sill="11 ft"), "windows_fit_ok", "Kitchen"),                                # 11 + 4 ft, over the ceiling
+    (window(sill="13 ft"), "windows_fit_ok", "Kitchen"),                                # 13 + 4 ft, over the ceiling
     (window(sill=-0.1), "windows_fit_ok", "Kitchen"),                                   # below the floor
     (window(offset="6 ft"), "windows_fit_ok", "Kitchen"),                               # past the wall's end
     (window(side="outside_x0"), "windows_join_ok", "Kitchen to outside (x0 side)")])

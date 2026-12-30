@@ -1,0 +1,13 @@
+# One row for each raised pad under equipment inside, for the structural engineer. The platform works them out.
+title: Equipment pads
+made_from: pads
+columns:
+  - {name: id, label: Mark}
+  - {name: room, label: Room}
+  - {name: under, label: Under}
+  - {name: length, label: Length (x), is: length}
+  - {name: width, label: Width (y), is: length}
+  - {name: height, label: Height, is: length}
+  - {name: x, label: Corner x, is: length}
+  - {name: y, label: Corner y, is: length}
+  - {name: weight, label: Weight on it, is: weight}

@@ -132,7 +132,7 @@ def test_a_riser_goes_through_the_floor_and_the_ceiling(hall):
     x, y, _, _ = room(hall, "electrical")
     top = hall.get("electrical_height_m")
     assert holes(hall, (x - 3, y + 1, -1.0), (x + 1, y + 1, -1.0), (x + 1, y + 1, top + 1)) == [
-        ("floor", "below the floor", "electrical"), ("ceiling", "electrical", "above the ceiling")]
+        ("floor", "below the floor", "electrical"), ("roof", "electrical", "above the trusses")]
     assert holes(hall, (x + 1, y + 1, 1.0), (x + 1, y + 1, -1.0)) == [("floor", "electrical", "below the floor")]
     assert holes(hall, (x + 1, y + 1, -1.0), (x + 1, y + 1, 1.0), (x + 2, y + 1, 1.0)) == [("floor", "below the floor", "electrical")]
 

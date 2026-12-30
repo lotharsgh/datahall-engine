@@ -94,7 +94,7 @@ def _from_the_building(g, project):
     values = design_values(g)
     boxes = layout_boxes(values)
     sent = {"rack_layout": _racks(g, boxes["racks"]), "cooling_loads": {"liquid": g.get("liquid_load_kw"), "air": g.get("air_load_kw")},
-            "rooms": {name: {"label": r.label, **_box(b)} for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
+            "rooms": {name: {"label": r.label, **_box(b)} | ({} if r.ceiling is None else {"ceiling": g.get(f"{name}_ceiling_m")}) for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
             "doors": {key: {"between": list(g.access.doors[key].between), "kind": g.access.doors[key].kind, "opens_into": g.access.into[key],
                             "keep_clear": {room: _flat(r) for room, r in clear.items()}}
                       for key, clear in fronts(g, project.value("door_clear")).items()},
@@ -267,7 +267,7 @@ def schedule_rows(template, model, sent=()):
 
     Args:
         template: The ScheduleTemplate.
-        model: The Joined designs, for a schedule made from their items, their buried runs or the holes their runs need.
+        model: The Joined designs, for a schedule made from their items, their pads, their buried runs or the holes their runs need.
         sent: The rows a design sent, for one made from rows.
 
     Raises:
@@ -280,6 +280,8 @@ def schedule_rows(template, model, sent=()):
         return rows
     if template.made_from == "items":
         rows = [_item_row(e, model) for e in model.items]
+    elif template.made_from == "pads":
+        rows = [_pad_row(p, model) for p in model.pads]
     elif template.made_from == "openings":
         rows = [_opening_row(o, model) for o in model.openings()]
     else:
@@ -294,7 +296,7 @@ def _about(entry, model):
     """The columns items and runs share."""
     design = next(d for d in model.designs if d.discipline == model.owner[entry.id])
     return {"id": entry.id, "type": entry.type, "discipline": design.discipline, "status": design.status,
-            "source": entry.source or design.source, "assumption": entry.assumption, "spare": "yes" if getattr(entry, "spare", False) else ""}
+            "source": entry.source or design.source, "assumption": entry.assumption, "note": entry.note, "spare": "yes" if getattr(entry, "spare", False) else ""}
 
 
 def _item_row(item, model):
@@ -319,6 +321,13 @@ def _run_row(run, model):
         "start": run.start, "end": run.end, "width": run.wide, "height": run.high,
         "long": _long(points),
         "top_depth": model.ground - max(levels) - run.high / 2, "bottom_depth": model.ground - min(levels) + run.high / 2}
+
+
+def _pad_row(pad, model):
+    """What a schedule can say about a pad. Its weight is left out when some equipment on it doesn't give one."""
+    weights = [model.entries[key].weight for key in pad.under]
+    return {"id": pad.id, "room": model.label(pad.room), "under": ", ".join(pad.under), "length": pad.area.dx, "width": pad.area.dy, "height": pad.high,
+            "x": pad.area.x, "y": pad.area.y, "weight": None if None in weights else sum(weights)}
 
 
 def _opening_row(hole, model):

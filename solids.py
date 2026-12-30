@@ -6,6 +6,7 @@ is minus the shortest move that would separate them.
 """
 import math
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import product
 
 TINY = 1e-9
@@ -51,7 +52,11 @@ class Solid:
         return [(points[i], points[i | (1 << b)]) for b in range(n) for i in range(len(points)) if not i & (1 << b)]
 
     def bounds(self):
-        """The upright box round it: ((low x, y, z), (high x, y, z))."""
+        """The upright box round it: ((low x, y, z), (high x, y, z)). Worked out once: the checks ask for it thousands of times."""
+        return self._bounds
+
+    @cached_property
+    def _bounds(self):
         points = self.corners()
         return (tuple(min(p[i] for p in points) - self.radius for i in range(3)),
                 tuple(max(p[i] for p in points) + self.radius for i in range(3)))

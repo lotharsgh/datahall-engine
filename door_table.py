@@ -62,7 +62,7 @@ def neighbours(g):
             pair = (*rects[a], *rects[b])
             wall = shared_wall(*pair)
             if room_gap(*pair) - g.get(g.layout.wall(a, b)) <= tol and wall > tol:
-                tall = min(g.get(f"{r}_height_m") for r in (a, b) if r not in SIDES)
+                tall = min(g.get(g.layout.top(r)) for r in (a, b) if r not in SIDES)
                 end = "left" if wall_axis(*pair) == 0 else "top"        # in plan, y runs right and x runs down
                 found[text[a]][text[b]] = found[text[b]][text[a]] = (wall, tall, end)
     return {place: near for place, near in found.items() if near}

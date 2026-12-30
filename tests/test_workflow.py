@@ -117,7 +117,7 @@ def test_every_column_of_every_schedule_can_be_filled():
     model = Joined(samples().values(), sample_graph(), this())
     for template in load_schedules().values():
         rows = schedule_rows(template, model)
-        assert template.made_from in ("rows", "openings") or len(rows) == 2
+        assert template.made_from in ("rows", "openings", "pads") or len(rows) == 2
 
 
 def test_the_buried_runs_give_a_trenchs_depth():

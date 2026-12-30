@@ -120,6 +120,9 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **Yards keep room to drive between them.** `apart` is the least space from a yard to any other. One beside a room slides along its side to keep it from a yard round the corner, however long that one grows; `SitePlan.problems()` names any that are closer.
 - **Pipes overhead may cross working space** once they are `pipe_headroom` up, but not pass over equipment. The stand-in's yard pipes are routed in `engines/piping.py`: one level along the building and one away from it, so crossings never meet.
 
+- **A room has two heights.** `height` is the floor to the trusses (`clear_height_m` unless the room has its own), and `ceiling` is the false ceiling, left out when the room is open to the trusses. Doors, windows and deliveries go by `layout.top(room)`, the lower of the two. Pipes run between them: the checks name one that hangs in sight below a ceiling, unless it serves something in that room, or goes up into the trusses.
+- **Equipment inside stands on a raised pad** when its design lifts it off the floor by `pad_height`. `pads.py` works the pads out, and the door and delivery checks measure from the pad's edge.
+
 ## A discipline's design
 
 An engine for one discipline writes one file, in the form every discipline shares (schema in `coordination.py`):

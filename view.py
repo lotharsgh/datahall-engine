@@ -18,6 +18,7 @@ from symbols import name_box, symbol
 DRAWING = load_drawing()            # colours, opacity, outlines: standards/drawing.yaml
 
 # Values the view reads from the graph.
+CEILING = 0.02                                       # m: how thick a false ceiling is drawn
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
@@ -96,6 +97,8 @@ def layout_boxes(v):
             "hot_aisles": hot_aisles,
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "rooms": v["rooms"],
+            "ceilings": v.get("ceilings", []),
+            "pads": [],
             "doors": v["doors"],
             "open_sides": v["open_sides"],
             "windows": v["windows"],
@@ -107,6 +110,12 @@ def room_boxes(g):
     """Every room's clear inside space as a box (x0, y0, z0, dx, dy, dz), in the rule file's order."""
     return [(*(g.get(f"{n}_{p}_m") for p in ("x", "y")), 0.0,
              *(g.get(f"{n}_{p}_m") for p in ("length", "width", "height"))) for n in g.layout.rooms]
+
+
+def ceiling_boxes(g):
+    """Every false ceiling as a thin sheet (x0, y0, z0, dx, dy, dz)."""
+    return [(*(g.get(f"{n}_{p}_m") for p in ("x", "y", "ceiling")), *(g.get(f"{n}_{p}_m") for p in ("length", "width")), CEILING)
+            for n, r in g.layout.rooms.items() if r.ceiling is not None]
 
 
 def _pieces(run, lap, reach, staggered):
@@ -494,7 +503,7 @@ def tidy_extensions(dims, min_len):
 def design_values(g):
     """The computed values the drawing is made from: {name: value}, with the rooms and openings as boxes and lines."""
     return {name: g.get(name) for name in VIEW_NODES} | {
-        "rooms": room_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
+        "rooms": room_boxes(g), "ceilings": ceiling_boxes(g), "doors": door_boxes(g), "windows": window_boxes(g),
         "door_swings": swing_lines(g), "open_sides": open_boxes(g),
         "site": SitePlan(g).boxes() if g.site else {}}
 
@@ -554,6 +563,8 @@ def scene(g, model=None):
     shapes = {**layout_boxes(v), **layout_lines(v)}
     if model is not None and model.plan is not None:
         shapes["routes"] = model.plan.boxes(sent={r.type for r in model.runs if r.route})["routes"]
+    if model is not None:
+        shapes["pads"] = [p.area.box(0.0, p.high) for p in model.pads]
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
     layers = []

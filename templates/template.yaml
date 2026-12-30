@@ -102,6 +102,9 @@ defaults:                       # the usual values; a project changes one by nam
   ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
   utility_voltage: {value: 14.4 kV, is: voltage, assumption: "between phases, from the utility", source: "TBD: utility company"}
   door_clear: {value: 3 ft, is: length, assumption: "floor kept clear in front of a door, or its swing when that is more", source: "TBD: architect"}
+  pad_height: {value: 4 in, is: length, assumption: "raised concrete under equipment inside; equipment that stands on one starts this high", source: "TBD: structural engineer"}
+  pad_edge: {value: 6 in, is: length, assumption: "how far a pad reaches past its equipment", source: "TBD: structural engineer"}
+  pad_join: {value: 12 in, is: length, assumption: "pads with less than this between them are one", source: "TBD: structural engineer"}
   truck_headroom: {value: 14 ft, is: length, assumption: "nothing lower may cross an area kept clear for trucks", source: "TBD: civil engineer"}
   pipe_headroom: {value: 10 ft, is: length, assumption: "under pipes overhead in a yard; ones this high may cross working space, but not over equipment", source: "TBD: mechanical engineer"}
   duct_bank_cover: {value: 36 in, is: length, assumption: "ground to the top of the bank; an owner's standard, not code",

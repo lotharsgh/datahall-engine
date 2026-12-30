@@ -16,8 +16,8 @@ MOST_PIECES = 500                                    # that one leg is cut into
 class Opening:
     """A hole a run needs."""
     run: str
-    through: str                                     # "wall", "floor" or "ceiling"
-    start: str                                       # the room it leaves, or "outside", "space in no room", "below the floor" or "above the ceiling"
+    through: str                                     # "wall", "floor" or "roof"
+    start: str                                       # the room it leaves, or "outside", "space in no room", "below the floor" or "above the trusses"
     end: str                                         # the room it goes into, or the same
     at: tuple                                        # the middle of the hole, in m
 
@@ -78,7 +78,7 @@ def openings(g, key, points):
                 continue
             first, last, enter, leave = part
             up = q[2] > p[2]
-            how = lambda axis, comes_in: None if axis is None else "wall" if axis < 2 else "floor" if up == comes_in else "ceiling"
+            how = lambda axis, comes_in: None if axis is None else "wall" if axis < 2 else "floor" if up == comes_in else "roof"
             stays.append([so_far + first * long, so_far + last * long, room, how(enter, True), how(leave, False)])
     stays.sort()
     rooms = []                                       # one entry for each time it is in a room, legs joined
@@ -95,9 +95,9 @@ def openings(g, key, points):
         return tuple(a + (b - a) * share for a, b in zip(points[n], points[n + 1]))
 
     def beyond(through, far):
-        """What is on the other side of a room's wall, floor or ceiling when it isn't a room; `far` is a point there."""
+        """What is on the other side of a room's wall, floor or trusses when it isn't a room; `far` is a point there."""
         if through != "wall":
-            return {"floor": "below the floor", "ceiling": "above the ceiling"}[through]
+            return {"floor": "below the floor", "roof": "above the trusses"}[through]
         x, y, _ = spot(min(max(far, 0.0), ends[-1]))
         return "space in no room" if 0 < x < g.get("slab_length_m") and 0 < y < g.get("slab_width_m") else "outside"
 

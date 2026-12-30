@@ -53,7 +53,8 @@ class Room(Strict):
     y: Place
     length: Value                                    # along x, inside face to inside face
     width: Value                                     # along y
-    height: Value | None = None                      # none: clear_height_m
+    height: Value | None = None                      # floor to the underside of the trusses; none: clear_height_m
+    ceiling: Value | None = None                     # floor to the false ceiling; none: open to the trusses
     floor_load: Value | None = None                  # kPa, checked against the slab's rating
     slab_rating: Value | None = None                 # kPa; none: slab_capacity_kpa
     source: str = Field(min_length=1)
@@ -133,6 +134,10 @@ class Layout:
         if name not in self.rooms:
             raise ValueError(f"{where}: '{name}' is not a room{also}")
 
+    def top(self, name):
+        """The node holding how high a room's finished space goes: its false ceiling, or the trusses."""
+        return f"{name}_{'height' if self.rooms[name].ceiling is None else 'ceiling'}_m"
+
     def wall(self, a, b):
         """The node holding the thickness of the wall between a room and another room or outside edge."""
         default = EXTERIOR if b in SIDES else PARTITION
@@ -189,8 +194,8 @@ def layout_nodes(layout):
 
     Returns:
         A list of dicts. For each room R: R_x_m, R_y_m, R_length_m, R_width_m,
-        R_height_m, R_x_end_m, R_y_end_m and R_area_m2 (plus R_floor_load_kpa and its
-        check). For the layout: rooms_length_m and rooms_width_m, the slab the rooms
+        R_height_m, R_x_end_m, R_y_end_m and R_area_m2 (plus R_ceiling_m for a false ceiling,
+        and R_floor_load_kpa and its check). For the layout: rooms_length_m and rooms_width_m, the slab the rooms
         need, and the checks. Numbers become inputs and formulas calculations.
     """
     made = []
@@ -226,6 +231,8 @@ def layout_nodes(layout):
         node(f"{n}_length_m", r.length, "m", **about)
         node(f"{n}_width_m", r.width, "m", **about)
         node(f"{n}_height_m", r.height if r.height is not None else "clear_height_m", "m", **about)
+        if r.ceiling is not None:
+            node(f"{n}_ceiling_m", r.ceiling, "m", **about)
         node(f"{n}_x_end_m", f"{n}_x_m + {n}_length_m", "m")
         node(f"{n}_y_end_m", f"{n}_y_m + {n}_width_m", "m")
         node(f"{n}_area_m2", f"{n}_length_m * {n}_width_m", "m²")
@@ -246,6 +253,9 @@ def layout_nodes(layout):
 
     sizes = [f"{n}_{side}_m" for n in names for side in ("length", "width", "height")]
     check("rooms_size_ok", f"{least(sizes)} > {TOLERANCE}", "A room has no length, width or height left", _no_size)
+    under = [f"{n}_height_m - {n}_ceiling_m" for n, r in layout.rooms.items() if r.ceiling is not None]
+    if under:
+        check("ceilings_fit_ok", f"{least(under)} >= -{TOLERANCE}", "A false ceiling is higher than the trusses", _ceiling_too_high)
     if len(names) > 1:
         check("rooms_apart_ok", f"{least([f'{n}_spare_m' for n in names[:-1]])} >= -{TOLERANCE}",
               "Rooms overlap, or leave less than the wall between them", _too_close)
@@ -304,6 +314,12 @@ def _no_size(g):
     """Which rooms fail rooms_size_ok."""
     return ", ".join(r.label for n, r in g.layout.rooms.items()
                      if min(g.get(f"{n}_{s}_m") for s in ("length", "width", "height")) <= g.get(TOLERANCE))
+
+
+def _ceiling_too_high(g):
+    """Which rooms fail ceilings_fit_ok."""
+    return ", ".join(r.label for n, r in g.layout.rooms.items()
+                     if r.ceiling is not None and g.get(f"{n}_ceiling_m") - g.get(f"{n}_height_m") > g.get(TOLERANCE))
 
 
 def _outside(g):
@@ -366,12 +382,13 @@ def rooms_section(g):
 
     lines = ["Clear inside sizes, between finished wall faces. x runs along the rack rows and y across them, "
              "from the slab's corner to the room's near inside face. A formula shows after a value the engine worked out.", "",
-             "| Room | x | y | Length (x) | Width (y) | Height | Area | Floor load | Assumption | Source |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| Room | x | y | Length (x) | Width (y) | To the trusses | False ceiling | Area | Floor load | Assumption | Source |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for n, r in g.layout.rooms.items():
+        ceiling = "open" if r.ceiling is None else cell(f"{n}_ceiling_m")
         load = "" if r.floor_load is None else cell(f"{n}_floor_load_kpa")
         lines.append(f"| {r.label} (`{n}`) | " + " | ".join(cell(f"{n}_{p}_m") for p in ("x", "y", "length", "width", "height"))
-                     + f" | {g.shown(g.get(f'{n}_area_m2'), 'm²')} | {load} | {r.assumption} | {r.source} |")
+                     + f" | {ceiling} | {g.shown(g.get(f'{n}_area_m2'), 'm²')} | {load} | {r.assumption} | {r.source} |")
     need = " x ".join(g.shown(g.get(f"rooms_{s}_m"), "m") for s in ("length", "width"))
     lines += ["", f"**Slab the rooms need, with their exterior walls:** {need}.", "",
               f"**Unassigned floor area** (in no room and no wall): {g.shown(unassigned_m2(g), 'm²')}.", "",

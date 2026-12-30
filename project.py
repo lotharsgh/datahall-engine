@@ -250,7 +250,7 @@ class Column(Strict):
 class ScheduleTemplate(Strict):
     """What one kind of schedule says: templates/schedules/<name>.yaml."""
     title: str = Field(min_length=1)
-    made_from: Literal["items", "buried_runs", "openings", "rows"]     # rows: the discipline sends them in its design
+    made_from: Literal["items", "buried_runs", "openings", "pads", "rows"]     # rows: the discipline sends them in its design
     columns: list[Column] = Field(min_length=1)
 
     @model_validator(mode="after")
