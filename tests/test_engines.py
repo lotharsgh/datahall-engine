@@ -15,6 +15,7 @@ import solids
 from coordination import BIGGEST, Joined, parse_design, read_design
 from engines import design_text, electrical, mechanical, run
 from engines.common import sizing
+from engines.pump_room import jog
 from engines.piping import Stand, _steps, aisle_for, buried, moved, two_rows
 from graph_engine import evaluate
 from project import Project, load_schedules, load_template
@@ -25,7 +26,7 @@ from test_site import SITE
 from standards import load_drawing
 from symbols import SYMBOLS, name_box, symbol
 from units import check_formula_units, read_yaml
-from view import scene
+from view import in_words, scene
 from workflow import Workflow, inputs_text, report, schedule_rows
 
 ROOT = Path(__file__).parent.parent
@@ -347,6 +348,40 @@ def test_a_loops_pumps_share_a_pipe_and_each_has_a_drive(both):
     assert set(crossing) == {"CHWS-1-R", "CHWS-2-R", "WWS-1-R"}                                              # only the supplies cross the room overhead
 
 
+@pytest.mark.parametrize("to, end, expected", [
+    (5.0, 9, []),                                    # in line already
+    (7.0, 9, [(5.0, 1), (7.0, 3.0)]),                # two 45s, either way
+    (3.0, 9, [(5.0, 1), (3.0, 3.0)]),
+    (7.0, 2.5, [(5.0, 1.4), (7.0, 1.4)]),            # no room for them: two 90s
+])
+def test_a_jog_is_two_45s_where_there_is_room(to, end, expected):
+    assert jog(5.0, 1, to, end, 0.4) == expected
+
+
+def test_the_rooms_pipes_move_sideways_no_more_than_they_have_to(both):
+    _, m, _, model = both
+    for r in (r for r in m.runs if r.id.endswith(("-R", "-F")) and r.type.split()[-1] in ("supply", "return")):
+        legs = [tuple(q - p for p, q in zip(a, b)) for a, b in zip(model.points[r.id], model.points[r.id][1:])]
+        flat = [leg for leg in legs if abs(leg[2]) < 1e-6]
+        aside = [leg for leg in flat if abs(leg[0]) > 1e-3]
+        assert len(aside) <= 1 and all(abs(leg[0]) == pytest.approx(abs(leg[1])) for leg in aside)           # one move at most, at 45 degrees
+
+
+def test_the_row_of_pumps_moves_so_the_returns_come_in_straight(tmp_path, monkeypatch):
+    g = building(tmp_path)
+    data = Workflow(this(), [], g).inputs("mechanical")
+    room = data["inputs"]["rooms"]["high_bay"]
+    middle = lambda d: sum(i.position.x + i.size.length / 2 for i in d.items if i.type == "pump") / 7
+    before = read_design(mechanical.design(data), "m")
+    data["inputs"]["rooms"]["data_hall"] = {"x": room["x"] - 5, "y": room["y"] + room["width"] + 0.2, "length": 5 + 0.5 * room["length"], "width": 20, "height": room["height"]}
+    assert middle(read_design(mechanical.design(data), "m")) == middle(before)                              # not in front of the door there
+    monkeypatch.setattr(mechanical, "door_fronts", lambda *_: [])
+    after = read_design(mechanical.design(data), "m")
+    assert middle(after) < middle(before) - 0.04                                                             # toward the part of the wall the hall is behind
+    returns = [r.points() for r in after.runs if r.id.endswith("-R") and r.type.endswith("return")]
+    assert len(returns) == 3 and all(len({round(p[0], 6) for p in points}) == 1 for points in returns)
+
+
 def test_with_no_spares_a_loop_has_one_pump_and_nothing_to_share(tmp_path):
     project = this(changes=[{"name": "spares", "value": 0, "reason": "a test"}])
     g = building(tmp_path, liquid_cooled_share=0.5)
@@ -505,14 +540,32 @@ def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
     assert len(layers["routes"]["boxes"]) == 2                                                               # only the duct bank still waits
     assert not any(l["failed"] for l in s["layers"]) and len(layers["pump_drive"]["boxes"]) == 7
     back, runs = layers["chilled_water_return"], [r for r in m.runs if r.type == "chilled water return"]     # round: a cylinder for each leg
-    assert back["boxes"] == [] and set(back["marks"]) == {r.id for r in runs} and {t[6] for t in back["tubes"]} == {round(r.diameter, 4) for r in runs}
+    assert back["boxes"] == [] and {t[0].split()[0] for t in back["tube_tips"]} == {r.id for r in runs} and {t[6] for t in back["tubes"]} == {round(r.diameter, 4) for r in runs}
     model = Joined([m], g, this())
-    assert len(back["tubes"]) == len(back["marks"]) == sum(len(model.points[r.id]) - 1 for r in runs)
+    assert len(back["tubes"]) == len(back["tube_tips"]) == sum(len(model.points[r.id]) - 1 for r in runs)
     bends = [tuple(round(c, 4) for c in p) for r in runs for p in model.points[r.id][1:-1]]
     corner = {tuple(round(c, 4) for c in model.points[r.id][-1 if r.type.endswith("supply") else 0]) for r in runs if r.id.endswith("-H")}
     balls = {tuple(j[:3]) for j in back["joints"]}
     assert set(bends) <= balls and corner <= balls                                                           # and where one pipe meets the end of another
     assert "chiller" not in {l["name"] for l in scene(g)["layers"]}
+
+
+def test_hovering_says_what_a_unit_is_and_what_is_wrong_with_it(tmp_path):
+    g, project = building(tmp_path, it_load_kw=20000), this(it_load="20 MW")
+    model = Joined(alone(project, g), g, project)
+    layers = {l["name"]: l for l in scene(g, model)["layers"]}
+    assert all(len(l["tips"]) == len(l["boxes"]) for l in layers.values() if "tips" in l)
+    tips = {t[0].split()[0]: t for l in layers.values() for t in [*l.get("tips", []), *l.get("tube_tips", [])]}
+    assert tips["CH-1"][0] == "CH-1 (chiller): gives 1,000 kW (284 tons) of cooling, needs 250 kW of power"
+    assert tips["VFD-CHWP-1"][0] == "VFD-CHWP-1 (pump drive): drive for CHWP-1" and tips["CHWS-1"][0] == "CHWS-1 (chilled water supply)"
+    spare = next(i.id for i in model.items if i.type == "chiller" and i.spare)
+    assert tips[spare][0].startswith(f"{spare} (chiller, spare)")
+    wrong = {i for f in model.findings() for i in f.ids}
+    assert {key for key, t in tips.items() if t[1]} == wrong & set(tips) and any("outside" in tips[key][1] for key in wrong if key in tips)
+
+
+def test_labels_in_a_sentence_keep_their_initials():
+    assert [in_words(x) for x in ("Pump drives (VFDs)", "UPS", "Chilled water supply")] == ["pump drives (VFDs)", "UPS", "chilled water supply"]
 
 
 def test_what_does_not_fit_is_drawn_as_failing(tmp_path):

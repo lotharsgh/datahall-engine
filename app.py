@@ -30,7 +30,7 @@ from site_plan import SITE_FILE
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
 from units import load_settings
-from view import DRAWING, scene, viewer_html
+from view import DRAWING, in_words, scene, viewer_html
 from windows import SILL, Window, WindowSize
 from workflow import Workflow, inputs_text, report, standing_table
 
@@ -93,7 +93,7 @@ def control(c):
         return st.radio(c.label, keys, index=keys.index(n.value),
                         format_func=lambda k: f"{k} · {c.choices[k]}", key=c.node)
     lo, hi, step, unit, start = slider_range(c, n.units, baseline[c.node], SYSTEM)
-    picked = st.slider(f"{c.label} ({unit})" if unit else c.label, lo, hi, start, step=step, key=c.node)
+    picked = st.slider(f"{c.label} ({unit})" if unit not in ("", "%") else c.label, lo, hi, start, step=step, key=c.node, help=c.help)
     return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
@@ -948,7 +948,7 @@ def results(g, model, work, stopped):
         kinds = {}
         for i in d.items:
             kinds[i.type] = kinds.get(i.type, 0) + 1
-        names = {kind: style.label if style.label.isupper() else style.label.lower() for kind, style in DRAWING.equipment.items()}
+        names = {kind: in_words(style.label) for kind, style in DRAWING.equipment.items()}
         st.caption(f"{d.source}. {', '.join(f'{n} {names[kind]}' for kind, n in kinds.items())}{'. ' * bool(d.assumption)}{d.assumption}")
     for who, kind, n, kw in model.waiting() if model else []:
         st.caption(f"Waiting for {who}: {n} items, spares included, need {kw:,.0f} kW of {kind}")

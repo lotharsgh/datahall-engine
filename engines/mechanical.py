@@ -17,7 +17,7 @@ from pathlib import Path
 
 from engines.common import door_fronts, grown, size, sizing, span
 from engines.piping import aisle_for, buried, moved, strip_for, two_rows
-from engines.pump_room import Room, hang_drives, room_pipes, stand_pumps
+from engines.pump_room import Room, Wall, hang_drives, move_row, room_pipes, stand_pumps
 from rooms import SIDES
 from units import read_yaml, to_internal
 
@@ -130,10 +130,13 @@ def design(data):
     project = inputs["project_inputs"]
     room, pumps, drives, theirs = Room(inputs["rooms"][route["to"]], route["enters"]), [], [], {}
     lanes, comes_up = room.lanes(route, mains)
+    size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + 2 * v(f"{l.kind}_insulation_m")
     if loops:
         fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
         theirs, pumps = stand_pumps(v, room, loops, lanes, size(v, "pump"), fronts, spares, LOOPS,
                                     {"room": route["to"], "bottom": f"{project['pad_height']:.6f} m above floor", "note": "on vibration isolators"})
+        wall = Wall(v, room, inputs["rooms"].get("data_hall"), max(size_of(l, l.flow) for l in loops))
+        move_row(v, room, wall, loops, lanes, theirs, fronts, size_of)
         risers = [{"x": x - w / 2, "y": y - w / 2, "length": w, "width": w} for (x, y), w in ((room.point(lanes[k], comes_up), w) for k, w in mains.items())]
         drives = hang_drives(v, room, pumps, inputs, [*fronts, *risers], route["to"])
 
@@ -155,7 +158,6 @@ def design(data):
                  {"route": name, "comes_up": way == "supply", "top": f"{levels(v, route, mains)[way]:.6f} m below ground"})
     if loops:
         yard_pipes(v, ground, route, stands, middle, aisle, loops, begins, levels(v, route, mains), pipe)
-        size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + 2 * v(f"{l.kind}_insulation_m")
         room_pipes(v, room, route["to"], inputs["rooms"].get("data_hall"), loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],

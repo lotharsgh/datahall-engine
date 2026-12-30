@@ -6,6 +6,7 @@ from collections import Counter
 from pathlib import Path
 import json
 import math
+import re
 import webbrowser
 
 import graph_engine
@@ -509,6 +510,26 @@ def design_values(g):
         "site": SitePlan(g).boxes() if g.site else {}}
 
 
+def in_words(label):
+    """A layer's label inside a sentence: "pump drives (VFDs)", with initials such as UPS as they are."""
+    return re.sub(r"\b[A-Z](?=[a-z]+\b)", lambda m: m[0].lower(), label)
+
+
+def _tip(model, key, reasons):
+    """What hovering a unit or run says: (before its size, after it)."""
+    entry, us = model.entries[key], load_settings().display.system == "us"
+    kind = entry.type.upper() if DRAWING.equipment[entry.type].label.isupper() else entry.type
+    head = f"{key} ({kind}{', spare' if getattr(entry, 'spare', False) else ''})"
+    does = []
+    for says in ("gives", "needs"):
+        for what, kw in (getattr(entry, says).amounts() if hasattr(entry, says) else {}).items():
+            tons = f" ({kw / KW_PER_TON:,.0f} tons)" if us and what == "cooling" and says == "gives" else ""
+            does.append(f"{says} {kw:,.0f} kW{tons} of {what}")
+    if hasattr(entry, "gives") and not entry.gives.amounts() and entry.assumption:
+        does.insert(0, entry.assumption)
+    return head + (f": {', '.join(does)}" if does else ""), "".join(f"\n{r}" for r in reasons[:3]) + (f"\nand {len(reasons) - 3} more" if len(reasons) > 3 else "")
+
+
 def equipment_layers(model):
     """The disciplines' designs as layers, one for each kind of item or run, with the units' names on them.
 
@@ -519,7 +540,10 @@ def equipment_layers(model):
         (layers, groups): the layers as scene() gives them, and their sections of the layer panel. The units
         with something wrong are in a layer of their own, in the fail style.
     """
-    g, wrong = model.g, {i for f in model.findings() for i in f.ids}
+    g, wrong = model.g, {}                           # {id: what is wrong with it, ...}
+    for f in model.findings():
+        for i in f.ids:
+            wrong.setdefault(i, []).append(f.message)
     layers, marks = {}, {}
     ends = Counter(tuple(round(c, 3) for c in p) for r in model.runs if r.diameter for p in (model.points[r.id][0], model.points[r.id][-1]))
     for key, entry in model.entries.items():
@@ -528,19 +552,23 @@ def equipment_layers(model):
         layer = layers.setdefault((entry.type, failed), {
             "name": entry.type.replace(" ", "_") + "_failing" * failed, "label": style.label + DRAWING.fail.label_suffix * failed,
             "color": DRAWING.fail.color if failed else style.color, "group": group, "opacity": 1.0, "failed": failed,
-            "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": []})
+            "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": [], "tips": []})
+        tip = _tip(model, key, wrong.get(key, []))
         if key in model.points and entry.diameter:   # a round one: a cylinder for each leg, and a ball at each bend and where two meet
             path = model.points[key]
             layer.setdefault("tubes", []).extend((*p, *q, entry.wide) for p, q in zip(path, path[1:]))
             met = [p for p in (path[0], path[-1]) if ends[tuple(round(c, 3) for c in p)] > 1]      # where it meets the end of another
             layer.setdefault("joints", []).extend((*p, entry.wide) for p in [*path[1:-1], *met])
-            layer.setdefault("marks", []).extend(key for _ in path[1:])
+            layer.setdefault("tube_tips", []).extend(tip for _ in path[1:])
             continue
         if key in model.points:
-            layer["boxes"] += path_boxes(model.points[key], entry.wide, entry.high)
+            legs = path_boxes(model.points[key], entry.wide, entry.high)
+            layer["boxes"] += legs
+            layer["tips"] += [tip] * len(legs)
             continue
         box = (*entry.corner(model.ground), *entry.sides())
         layer["boxes"].append(box)
+        layer["tips"].append(tip)
         gives = [f"{v:,.0f} kW" for v in entry.gives.amounts().values()]
         layer["names"].append({"label": key, "size": gives[0] if gives else entry.assumption or " ", "box": name_box(box)})
         if style.symbol:
@@ -634,6 +662,7 @@ def scene(g, model=None):
             "dimensions": dimensions}
 
 
+KW_PER_TON = 3.516853                                # of cooling: 12,000 BTU/h
 VIEWER_PAGE = Path(__file__).parent / "web" / "index.html"
 _SCENE_SLOT = '<script id="loader">'          # the scene goes in just before this tag
 

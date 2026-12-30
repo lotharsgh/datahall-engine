@@ -167,7 +167,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1034 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1043 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -192,7 +192,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1034 tests, run on every push)
+- [x] Test suite (1043 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -207,7 +207,11 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 - [x] A shared form for every discipline's design, with checks across them: clashes, clearances, cover, reach, what feeds what
 - [x] Site layout: yards, buried routes and areas to keep clear
 - [x] Stand-in mechanical and electrical engines that feed each other, and an exchange for outside ones
-- [ ] Cooling inside the data hall: coolant distribution units and air units
+- [ ] Room layout: finish it first; the pipe work below follows from it
+- [x] Mechanical room piping: fewer 90° turns: pumps lined up with their returns, and two 45° bends where a pipe has to move sideways
+- [ ] Mechanical room piping: simpler return pipes around the pumps
+- [ ] Mechanical engine, chilled water for the other rooms: one main supply and one main return down the middle of the corridor, easy to inspect, with branches to each room, so a room that moves (such as the high bay to the other side of the building) changes only its own branch. Fan coils may hang above the corridor too, where they are easy to service; wherever they are, both mains need room to pass them. The data hall gets its own return, and the warm water return stays separate
+- [ ] Cooling inside the building: coolant distribution units and air units in the data hall, air units for the UPS room and the other rooms
 - [ ] A new demo video
 - [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, corner details (L, overlap or U clamp) with 50-diameter corner laps, and ties at each corner (start, spacing and count per side, mirrored by default, with a minimum clearance from the corner square, and no tie inside the corner square allowed to run through any of the other side's bars), tie cut lengths with 135° and 90° hook allowances, three tie types, clear spacing between the footing's bar layers, and the slab mat's cover measured to its upper layer; all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights

@@ -31,7 +31,7 @@
              background: rgba(44, 44, 42, 0.06); }
   body.wire #zoombox { border-color: var(--text); background: transparent; }
   #tip { position: fixed; display: none; pointer-events: none; background: #2c2c2a; color: #fff;
-         padding: 4px 8px; border-radius: 4px; font-size: 12px; }
+         padding: 4px 8px; border-radius: 4px; font-size: 12px; white-space: pre-line; max-width: 420px; }
   #help { position: fixed; bottom: 10px; left: 16px; font-size: 12px; color: #666; }
   /* Wireframe theme: colours come from the drawing standard, set as CSS variables below. */
   body.wire { color: var(--text); font-family: ui-monospace, Consolas, monospace; }
@@ -58,7 +58,7 @@
 <div id="dimlabels"></div>
 <div id="tip"></div>
 <div id="zoombox"></div>
-<div id="help">Drag to orbit (3D) · Shift-drag (3D) or drag (plan) a box to zoom to it, right-click to undo · right-drag to pan · scroll to zoom toward the pointer · hover a rack</div>
+<div id="help">Drag to rotate (in 3D view) · Shift-drag (in 3D view) or drag (in Plan view) a box to zoom to it, right-click to undo · right-drag to pan · scroll to zoom toward the pointer · hover over anything to see what it is</div>
 
 <!-- An import map tells the browser where "three" lives, so the viewer's code can import it by
      name, the same way Python imports a package. This finds the copy in static/three first, and
@@ -836,13 +836,17 @@ renderer.domElement.addEventListener("pointermove", (ev) => {
   const layer = hit.object.userData.layer;
   if (hit.object.geometry !== unitBox) {             // a leg of a round pipe
     const [x0, y0, z0, x1, y1, z1, d] = layer.tubes[hit.instanceId];
-    tip.textContent = `${layer.marks[hit.instanceId]} (${layer.label}): ${length(d)} across, ` +
-                      `${length(Math.hypot(x1 - x0, y1 - y0, z1 - z0))} long`;
+    const [what, why] = layer.tube_tips[hit.instanceId];
+    tip.textContent = `${what}\n${length(d)} across, ${length(Math.hypot(x1 - x0, y1 - y0, z1 - z0))} long${why}`;
   } else {
     const [x, y, z, dx, dy, dz] = layer.boxes[hit.instanceId];
-    tip.textContent = `${layer.label} #${hit.instanceId + 1}: ` +
-                      `${length(dx)} x ${length(dy)} x ${length(dz)} ` +
-                      `at x ${length(x)}, y ${length(y)}`;
+    const size = `${length(dx)} x ${length(dy)} x ${length(dz)}`;
+    if (layer.tips) {                                // a discipline's unit or run: its own mark, what it does, and what is wrong
+      const [what, why] = layer.tips[hit.instanceId];
+      tip.textContent = `${what}\n${size}${why}`;
+    } else {
+      tip.textContent = `${layer.label} #${hit.instanceId + 1}: ${size} at x ${length(x)}, y ${length(y)}`;
+    }
   }
   tip.style.left = ev.clientX + 14 + "px";
   tip.style.top = ev.clientY + 14 + "px";

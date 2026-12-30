@@ -2,7 +2,8 @@
 # discipline. Each section is a collapsible expander, in this order. A slider gives its
 # range as [min, max, step, unit] in the units shown for each display system (settings.yaml);
 # a pick-one control lists its choices instead. A bar control picks a size for a bar in a
-# rule file's bars: list, from the sizes in catalog/rebar_us.yaml. Only inputs worth quick
+# rule file's bars: list, from the sizes in catalog/rebar_us.yaml. A share from 0 to 1 can be
+# shown in %. help: is a tip beside the label. Only inputs worth quick
 # what-ifs belong here; everything else stays in the rule files and the design agent.
 studio: controls
 source: house standard for the design studio
@@ -16,7 +17,11 @@ sections:
   - title: White space
     controls:
       - {node: density_kw, label: Rack density, si: [10, 150, 5, kW/rack], us: [10, 150, 5, kW/rack]}
-      - {node: liquid_cooled_share, label: Liquid-cooled share, si: [0.0, 1.0, 0.05, ""], us: [0.0, 1.0, 0.05, ""]}
+      - node: liquid_cooled_share
+        label: "% Liquid Cooled"
+        help: "Rack heat taken by liquid: warm water, to the dry coolers. The rest goes to the air, and is taken by chilled water from the chillers."
+        si: [0, 100, 5, "%"]
+        us: [0, 100, 5, "%"]
       - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
       - {node: rack_depth_m, label: Rack depth, si: [0.9, 1.5, 0.05, m], us: [36, 60, 1, in]}
       - {node: rack_gap_m, label: Gap between racks, si: [0.0, 0.15, 0.005, m], us: [0.0, 6.0, 0.25, in]}

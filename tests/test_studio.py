@@ -85,6 +85,15 @@ def test_slider_starts_at_the_baseline_in_the_units_shown():
     assert slider_range(c, "kPa", 100.0, "si")[4] == 30.0                          # outside the range: its end
 
 
+def test_a_share_is_shown_in_percent(g, tmp_path):
+    c = next(c for s in load_studio().sections for c in s.controls if c.node == "liquid_cooled_share")
+    assert c.label == "% Liquid Cooled" and "dry coolers" in c.help
+    assert slider_range(c, "", 0.7, "us") == slider_range(c, "", 0.7, "si") == (0, 100, 5, "%", 70)
+    assert picked_value(70, 70, 0.7, "%", "") == 0.7 and picked_value(100, 70, 0.7, "%", "") == 1.0 and picked_value(35, 70, 0.7, "%", "") == 0.35
+    text = GOOD.replace("si: [500, 6000, 100, kg]", 'si: [0, 100, 5, "%"]')
+    assert problems(load_studio(write(tmp_path, text)), g) == ["rack_weight_kg: si unit '%' is for a share from 0 to 1, not 'kg'"]
+
+
 def test_an_untouched_slider_keeps_the_exact_baseline():
     assert picked_value(250, 250, 12.0, "psf", "kPa") == 12.0                     # not 11.97 from rounding
     assert picked_value(300, 250, 12.0, "psf", "kPa") == pytest.approx(14.364, rel=1e-3)

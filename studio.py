@@ -43,6 +43,7 @@ class Control(Strict):
     node: str | None = None
     bar: str | None = None
     label: str = Field(min_length=1)
+    help: str | None = None                                # a tip beside the label
     si: tuple[float, float, float, str] | None = None     # min, max, step, unit shown
     us: tuple[float, float, float, str] | None = None
     choices: dict[int, str] | None = None                  # value -> what it means
@@ -139,7 +140,10 @@ def problems(studio, g):
                 found.append(f"{name}: baseline value {n.value} isn't one of the choices")
             continue
         for system, (_, _, _, unit) in (("si", control.si), ("us", control.us)):
-            if _plain(n.units) or _plain(unit):
+            if unit == "%":
+                if n.units != "":
+                    found.append(f"{name}: {system} unit '%' is for a share from 0 to 1, not '{n.units}'")
+            elif _plain(n.units) or _plain(unit):
                 if unit != n.units:
                     found.append(f"{name}: {system} unit '{unit}' must be '{n.units}' (not converted)")
             elif pint_units(unit).dimensionality != pint_units(n.units).dimensionality:
@@ -148,7 +152,9 @@ def problems(studio, g):
 
 
 def _convert(value, frm, to):
-    """A value from one unit to another; counts and ratios pass through."""
+    """A value from one unit to another; counts and ratios pass through. A share, such as 0.7, is 70 in %."""
+    if "%" in (frm, to) and frm != to:
+        return value * 100 if to == "%" else value / 100
     if frm == to or _plain(frm):
         return value
     return UREG.Quantity(value, pint_units(frm)).to(pint_units(to)).magnitude

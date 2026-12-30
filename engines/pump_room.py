@@ -5,6 +5,9 @@ A supply comes up at the outer wall, with a straight length at a height people c
 trusses to the data hall. A return comes through the inner wall and drops to its loop's pumps. From them it goes
 under the floor, at the depth it has in the yard, so only the supplies cross the room overhead.
 
+Pipes are lined up where they can be. Where one still has to move sideways it takes two 45 degree bends, or two
+90s when there is no room for that.
+
 Everything here is in the room's own directions: u along the outer wall, n in from it, both in m.
 """
 import math
@@ -15,6 +18,7 @@ from rooms import SIDES
 
 RISES = 0.3                                          # m: how far a route's pipe stands out of the floor; see site_plan.RISER
 INTO = 0.3                                           # m: how far a pipe goes into the data hall, for that room's own piping to join
+TINY = 1e-6
 NUDGE = 0.05                                         # m: how far a pipe's place is moved at a time to miss another
 
 
@@ -100,6 +104,119 @@ def _foot(item):
     return item["position"] | {k: item["size"][k] for k in ("length", "width")}
 
 
+class Wall:
+    """The wall between the room and the data hall, which may not be behind the whole room."""
+
+    def __init__(self, v, room, hall, wide):
+        """Take the Room, the data hall as the inputs give it or None, and the widest pipe, in m."""
+        self.pitch = wide + v("cross_gap_m")
+        self.low, long = span(hall, room.along) if hall else (0.0, 0.0)
+        ns = [room.place(x, y)[1] for x, y in ((hall["x"], hall["y"]), (hall["x"] + hall["length"], hall["y"] + hall["width"]))] if hall else [math.inf]
+        self.near, self.beside = min(ns), abs(min(ns) - room.deep) < 1.0
+        self.first, self.last = self.low + self.pitch - wide / 2, self.low + long - self.pitch + wide / 2
+
+    def through(self, wants, places=None):
+        """Where pipes side by side go through it: {key: u}, as near as they can be to where they are wanted.
+
+        Args:
+            wants: {key: u}.
+            places: {key: [u, ...]}, where each would need no jog; None for anywhere.
+        """
+        if not self.beside:
+            return {k: min((places or {}).get(k) or [u], key=lambda p: abs(p - u)) for k, u in wants.items()}
+        order, found, last, first = sorted(wants, key=wants.get), {}, self.last, self.first
+        for key in reversed(order):
+            fits = [u for u in (places or {}).get(key, []) if u <= last + 1e-9]
+            found[key] = min(fits, key=lambda u: abs(u - wants[key])) if fits else min(wants[key], last)
+            last = found[key] - self.pitch
+        for key in order:
+            found[key] = max(found[key], first)
+            first = found[key] + self.pitch
+        return found
+
+
+def clear_places(loop, at, size_of, want, past=0.0):
+    """Where along a loop's pumps a pipe can come down behind them, clear of the ones into each: [u, ...].
+
+    Args:
+        want: Where it is wanted, one of the places when it is clear.
+        past: How far past the first and last pump it may be, in m.
+    """
+    big, small = size_of(loop, loop.flow), size_of(loop, loop.flow / loop.running_pumps)
+    first, last = at[0][0] - past, at[-1][0] + past
+    tries = [first + n * NUDGE for n in range(int((last - first) / NUDGE) + 1)] + ([want] if first <= want <= last else [])
+    return [u for u in tries if all(abs(u - s) >= (big + small) / 2 + NUDGE for s, _ in at)]
+
+
+def line_up(loops, lanes, middles, wall, size_of):
+    """Where each loop's return comes in, meets its pumps, and goes down from them: ({key: u}, {key: u}, {key: u}).
+
+    Args:
+        middles: {loop's key: [(u, n) of each pump's middle, ...]}.
+    """
+    comes, downs, places = {}, {}, {}
+    for l in loops:
+        key, at = l.keys[1], middles[l.keys[1]]
+        if l.pumps == 1:                             # one pump: a pipe to either side of its middle
+            aside = size_of(l, l.flow) / 2 + NUDGE / 2
+            downs[key], comes[key] = at[0][0] - aside, at[0][0] + aside
+            places[key] = [comes[key]]
+            continue
+        middle = sum(u for u, _ in at[:2]) / 2
+        below = clear_places(l, at, size_of, lanes[key]) or [middle]
+        downs[key] = min(below, key=lambda u: abs(u - lanes[key]))
+        half = (at[1][0] - at[0][0] - wall.pitch) / 2                         # overhead it may go halfway to the next loop's pump
+        places[key] = clear_places(l, at, size_of, wall.last, half) or [middle]
+        comes[key] = sum(u for u, _ in at) / len(at)
+    into = wall.through(comes, places)
+    return into, {k: min(places[k], key=lambda u: abs(u - into[k])) for k in into}, downs
+
+
+def move_row(v, room, wall, loops, lanes, pumps, avoid, size_of):
+    """Move the row of pumps along the wall, no further than it takes for the returns to come in straight to them."""
+    every = [p for units in pumps.values() for p in units]
+    low, long = span(room.area, room.along)
+    ends = [span(_foot(p), room.along) for p in every]
+    margin = v("pump_gap_m") / 2
+    left, right = min(a for a, _ in ends) - low - margin, low + long - max(a + w for a, w in ends) - margin
+    middles = middles_of(room, pumps)
+
+    def jogs(by):
+        """How many returns would need a jog."""
+        into, comes, _ = line_up(loops, lanes, {k: [(u + by, n) for u, n in at] for k, at in middles.items()}, wall, size_of)
+        return sum(abs(into[k] - comes[k]) > TINY for k in into)
+
+    tries = [0.0, *(side * n * NUDGE for n in range(1, int(max(left, right, 0) / NUDGE) + 1) for side in (1, -1) if (right if side > 0 else left) >= n * NUDGE)]
+    stands = lambda by: not any(_overlap(_shifted(p, room.along, by), a) for p in every for a in avoid)
+    by = min((t for t in tries if t == 0 or stands(t)), key=lambda t: (jogs(t), abs(t)))
+    for p in every:
+        p["position"] = {k: p["position"][k] + (by if k == room.along else 0.0) for k in ("x", "y")}
+
+
+def middles_of(room, pumps):
+    """{loop's key: [(u, n) of each pump's middle, ...]}."""
+    return {k: [room.place(p["position"]["x"] + p["size"]["length"] / 2, p["position"]["y"] + p["size"]["width"] / 2) for p in units] for k, units in pumps.items()}
+
+
+def _shifted(pump, along, by):
+    """Where a pump would stand, moved along the wall."""
+    foot = _foot(pump)
+    return foot | {along: foot[along] + by}
+
+
+def _overlap(a, b):
+    """True when two areas share some floor."""
+    return all(a[k] < b[k] + b[s] and b[k] < a[k] + a[s] for k, s in (("x", "length"), ("y", "width")))
+
+
+def jog(u, start, to, end, turn):
+    """The two bends that move a pipe sideways, as points (u, n): 45s when there is room before `end`, or 90s at `turn`; [] when it needs none."""
+    aside = abs(to - u)
+    if aside < TINY:
+        return []
+    return [(u, start), (to, start + aside)] if start + aside <= end else [(u, start + turn), (to, start + turn)]
+
+
 def room_pipes(v, room, name, hall, loops, lanes, comes_up, pumps, tops, size_of, pipe):
     """Add the room's pipes. The data hall may not be behind the whole wall, so they step sideways overhead to reach it.
 
@@ -117,25 +234,8 @@ def room_pipes(v, room, name, hall, loops, lanes, comes_up, pumps, tops, size_of
     high = room.area["height"] - v("truss_gap_m") - wide / 2                  # the supplies
     back, suction, given = (high - k * (wide + gap) for k in (1, 2, 3))       # the returns as they come in, then to the pumps, then from them
     behind = room.deep - v("pump_wall_gap_m") / 2                             # between the pumps and the wall
-    low, long = span(hall, room.along) if hall else (0.0, 0.0)
-    near = min(room.place(hall["x"], hall["y"])[1], room.place(hall["x"] + hall["length"], hall["y"] + hall["width"])[1]) if hall else 0.0
-
-    beside = bool(hall) and abs(near - room.deep) < 1.0 and long > 0
-    to, far, more = ("data_hall", near + INTO, "") if beside else (name, room.deep - wide / 2, "to be carried on to the data hall")
-
-    def through(wants):
-        """Where pipes side by side go through the wall to the data hall: {key: u}, as near as they can be to where they are wanted."""
-        order = sorted(wants, key=wants.get)
-        if not beside:
-            return wants
-        found, last, first = {}, low + long - wide / 2 - gap, low + wide / 2 + gap
-        for key in reversed(order):
-            found[key] = last = min(wants[key], last)
-            last -= wide + gap
-        for key in order:
-            found[key] = first = max(found[key], first)
-            first += wide + gap
-        return found
+    wall = Wall(v, room, hall, wide)
+    to, far, more = ("data_hall", wall.near + INTO, "") if wall.beside else (name, room.deep - wide / 2, "to be carried on to the data hall")
 
     def steps(starts, ends):
         """How far on each pipe steps sideways from one line to another: {key: m, or None}."""
@@ -146,33 +246,28 @@ def room_pipes(v, room, name, hall, loops, lanes, comes_up, pumps, tops, size_of
         return {"path": [dict(zip("xy", room.point(u, n))) | {"bottom": f"{abs(z - across / 2):.6f} m {'below ground' if z < 0 else 'above floor'}"}
                          for u, n, z in points]}
 
-    middles, downs = {}, {}
-    for l in loops:
-        units = pumps[l.keys[1]]
-        at = middles[l.number, l.kind] = [room.place(p["position"]["x"] + p["size"]["length"] / 2, p["position"]["y"] + p["size"]["width"] / 2) for p in units]
-        downs[l.keys[1]] = (at[0][0] + at[1][0]) / 2 if len(at) > 1 else at[0][0] - (size_of(l, l.flow) / 2 + NUDGE / 2)
-    keys = list(downs)
-    turns = steps({k: lanes[k] for k in keys}, downs)
+    middles = middles_of(room, pumps)
+    into, comes, downs = line_up(loops, lanes, middles, wall, size_of)
     supplies = {l.keys[0]: lanes[l.keys[0]] for l in loops}
-    comes = {l.keys[1]: downs[l.keys[1]] if l.pumps > 1 else 2 * middles[l.number, l.kind][0][0] - downs[l.keys[1]] for l in loops}
-    out, into = through(supplies), through(comes)
-    over, round_ = steps(supplies, out), steps(into, comes)
-
+    out = wall.through(supplies)
+    over, round_, turns = steps(supplies, out), steps(into, comes), steps({k: lanes[k] for k in downs}, downs)
     for l in loops:
         big, small = size_of(l, l.flow), size_of(l, l.flow / l.running_pumps)
         u, note = lanes[l.keys[0]], "isolation valve, flow meter, and temperature and pressure ports in the straight length above the floor"
-        aside = [] if over[l.keys[0]] is None else [(u, comes_up + over[l.keys[0]], high), (out[l.keys[0]], comes_up + over[l.keys[0]], high)]
+        aside = [(*p, high) for p in jog(u, comes_up, out[l.keys[0]], room.deep, over[l.keys[0]]) if p != (u, comes_up)]     # the riser's own elbow faces the way it goes
         pipe(f"{l.main('S')}-R", l, "supply", l.main("S"), to, l.flow, None, line([(u, comes_up, RISES), (u, comes_up, high), *aside, (out[l.keys[0]], far, high)], big), "; ".join(filter(None, (note, more))))
 
-        main, units, at = l.main("R"), pumps[l.keys[1]], middles[l.number, l.kind]
+        main, units, at = l.main("R"), pumps[l.keys[1]], middles[l.keys[1]]
         ends, down, several = (at[0][0], at[-1][0]), downs[l.keys[1]], len(at) > 1
-        come, wall, step = comes[l.keys[1]], into[l.keys[1]], round_[l.keys[1]]      # between two pumps, over the pipe that goes down there
+        come, at_wall, step = comes[l.keys[1]], into[l.keys[1]], round_[l.keys[1]]
         n = behind if step is None else room.deep - v("pump_wall_gap_m") / 2 - (step - START)
         pipe(f"{main}-R", l, "return", to, f"{main}-P" if several else units[0]["id"], l.flow, None,
-             line([(wall, far, back), (wall, n, back), *([] if step is None else [(come, n, back)]), (come, n, suction),
+             line([(at_wall, far, back), (at_wall, n, back), *([] if step is None else [(come, n, back)]), (come, n, suction),
                    *([] if n == behind else [(come, behind, suction)]), *([] if several else _into(units[0], room, come, behind))], big), more)
         if several:
-            pipe(f"{main}-P", l, "return", f"{units[0]['id']}-S", f"{units[-1]['id']}-S", l.flow, None, line([(ends[0], behind, suction), (ends[1], behind, suction)], big),
+            start, end = min(ends[0], come), max(ends[1], come)
+            pipe(f"{main}-P", l, "return", f"{main}-R" if start < ends[0] else f"{units[0]['id']}-S", f"{main}-R" if end > ends[1] else f"{units[-1]['id']}-S",
+                 l.flow, None, line([(start, behind, suction), (end, behind, suction)], big),
                  "feeds every pump on the loop, so the spare can stand in for any")
             pipe(f"{main}-D", l, "return", f"{units[0]['id']}-D", f"{units[-1]['id']}-D", l.flow, None, line([(ends[0], at[0][1], given), (ends[1], at[0][1], given)], big))
             for p, (u, n) in zip(units, at):
@@ -182,7 +277,7 @@ def room_pipes(v, room, name, hall, loops, lanes, comes_up, pumps, tops, size_of
         under, lane, turn = -(tops["return"] + big / 2), lanes[l.keys[1]], turns[l.keys[1]]
         n = at[0][1]
         start = [(down, n, given)] if several else [(down, n, _top(units[0])), (down, n, given)]
-        path = [*start, (down, behind, given), (down, behind, under), *([] if turn is None else [(down, comes_up + turn, under), (lane, comes_up + turn, under)]), (lane, comes_up, under)]
+        path = [*start, (down, behind, given), (down, behind, under), *((*p, under) for p in reversed(jog(lane, comes_up, down, behind - wide, turn)) if p != (lane, comes_up)), (lane, comes_up, under)]
         pipe(f"{main}-F", l, "return", f"{main}-D" if several else units[0]["id"], main, l.flow, None, line(path, big), "under the floor to the yard")
 
 
