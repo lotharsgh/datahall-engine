@@ -150,7 +150,7 @@ class Run(Entry):
     diameter: Length | None = Field(default=None, gt=0)          # outside, for a round one
     width: Length | None = Field(default=None, gt=0)             # for a rectangular one, with its height
     height: Length | None = Field(default=None, gt=0)
-    route: str | None = None                         # a route in the site layout, which gives the path; then no top, bottom or path
+    route: str | None = None                         # a route in the site layout, which gives the path and the depth; top puts it deeper
     top: Height | None = None                        # of the whole run, except where a point gives its own
     bottom: Height | None = None
     path: list[PathPoint] = Field(default=[], max_length=200)
@@ -163,8 +163,8 @@ class Run(Entry):
         if given not in (["diameter"], ["width", "height"]):
             raise ValueError("give diameter for a round one, or width and height")
         if self.route:
-            if self.path or self.top is not None or self.bottom is not None:
-                raise ValueError("route gives the path and the depth, so leave out path, top and bottom")
+            if self.path or self.bottom is not None:
+                raise ValueError("route gives the path and the least depth, so leave out path and bottom; give top to go deeper")
             return self
         if len(self.path) < 2:
             raise ValueError("give a route from the site layout, or a path of two points or more")
@@ -344,7 +344,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -388,6 +388,9 @@ class Joined:
         self.feeds = [f for d in self.designs for f in d.feeds]
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
         self.plan = SitePlan(g, self.project) if g is not None and g.site else None
+        senders = {d.discipline for d in self.designs}
+        self.settled = {kind for output, kinds in self.project.template.made_of.items() for kind in kinds      # what isn't here now isn't coming, so
+                        if self.project.template.sender(output) in senders}                                    # its place in a route isn't kept
         self.points = {r.id: self._points(r) for r in self.runs}
         if sum(len(p) for p in self.points.values()) > 2 * MOST:
             raise ValueError(f"the runs have more than {2 * MOST} points between them")
@@ -411,12 +414,17 @@ class Joined:
             raise ValueError(f"{run.id}: there is no route '{run.route[:40]}' in the site layout ({', '.join(routes) or 'it has none'})")
         if run.type not in routes[run.route].side_by_side:
             raise ValueError(f"{run.id}: the {run.route} route has no place for a {run.type} ({', '.join(routes[run.route].side_by_side)})")
-        shared = {}                                  # {kind: the runs of it on this route}, side by side in the order they were sent
-        for r in self.runs:
-            if r.route == run.route:
-                shared.setdefault(r.type, []).append(r)
-        which = next(n for n, r in enumerate(shared[run.type]) if r is run)
-        return self.plan.path(run.route, run.type, run.high, {k: [r.wide for r in runs] for k, runs in shared.items()}, which)
+        # Each discipline's runs lie together in the order it sent them; a kind still to come keeps the assumed width.
+        kinds, lie = routes[run.route].side_by_side, []
+        sent = [r for r in self.runs if r.route == run.route and r.type in kinds]
+        for kind in kinds:
+            whose = {self.owner[r.id] for r in sent if r.type == kind} - {self.owner[r.id] for r in lie if isinstance(r, Run)}
+            lie += [r for r in sent if self.owner[r.id] in whose]
+            if kind not in self.settled and not any(r.type == kind for r in sent):
+                lie.append(kind)
+        which = next(n for n, r in enumerate([r for r in lie if isinstance(r, Run) and r.type == run.type]) if r is run)
+        return self.plan.path(run.route, run.type, run.high, [(r.type, r.wide) if isinstance(r, Run) else (r, routes[run.route].assumed_width) for r in lie], which,
+                              run.top.z(self.ground) if run.top else None)
 
     def shown(self, metres):
         """A length as the settings show it, or in metres without a building."""
@@ -440,7 +448,7 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._space(), *self._racks(), *self._cover(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+        return [*self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -487,7 +495,8 @@ class Joined:
         for leg in self.solids[run]:
             low, high = leg.bounds()
             above = min(x1, high[0]) - max(x0, low[0]) > TOUCH and min(y1, high[1]) - max(y0, low[1]) > TOUCH
-            keeps = want if above or (low[2] < over - TOUCH and not served) else 0.0
+            below = high[2] <= self.ground + TOUCH          # a pipe may pass under working space; see _under() for under the unit
+            keeps = 0.0 if below else want if above or (low[2] < over - TOUCH and not served) else 0.0
             gap, where = _closest(unit, [leg], keeps)
             found.append((gap if keeps or gap < 0 else float("inf"), where))
         return min(found, key=lambda f: f[0])
@@ -545,14 +554,35 @@ class Joined:
             trucks = self._truck_cover(r)
             if trucks is not None and (cover is None or trucks > cover):
                 cover = trucks
-            if cover is None or not (self.buried(r.id) or r.route):
+            if cover is None:
                 continue
             legs = self.solids[r.id][:-1] if r.route else self.solids[r.id]       # a route's last leg comes up through the floor
+            if not r.route and not self.buried(r.id):                             # one that comes up: its level legs in the ground
+                points = self.points[r.id]
+                legs = [s for s, p, q in zip(legs, points, points[1:]) if abs(p[2] - q[2]) < TOUCH and s.bounds()[1][2] <= self.ground + TOUCH]
+            if not legs:
+                continue
             tops = [(self.ground - s.bounds()[1][2], s.centre) for s in legs]
             least, where = min(tops)
             if least < cover - TOUCH:
                 found.append(self.finding("too shallow", (r.id,), f"{self.label(r.id)} has {self.shown(least)} of cover; it needs "
                                                                   f"{self.shown(cover)}", where))
+        return found
+
+    def _under(self):
+        """Buried runs that pass under equipment in a yard, where nobody can dig down to them."""
+        if self.plan is None:
+            return []
+        found, yard = [], [i for i in self.items if i.room in self.plan.yards]
+        for r in self.runs:
+            for i in yard:
+                if i.id in (r.start, r.end):
+                    continue                         # it comes up under what it serves
+                foot = Rect(i.position.x, i.position.y, i.size.length, i.size.width)
+                deep = max((rect.overlap(foot) for rect, _, high in self.pieces[r.id] if high <= self.ground + TOUCH), default=0.0)
+                if deep > TOUCH:
+                    found.append(self.finding("under equipment", (r.id, i.id), f"{self.label(r.id)} passes {self.shown(deep)} under {self.label(i.id)}",
+                                              i.corner(self.ground)))
         return found
 
     def _rooms(self):

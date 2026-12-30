@@ -1,7 +1,4 @@
 """What the stand-in engines share: running their rules, and setting equipment out in rows."""
-from functools import lru_cache
-from itertools import product
-
 from graph_engine import Graph
 from rules import RuleFile
 from units import load_settings, read_yaml, shower
@@ -64,96 +61,6 @@ def row(area, axis, near, mark, kind, count, unit, gap, pitch=None, start=1, **m
         x, y, dx, dy = (near, at, length, width) if axis == "x" else (at, near, width, length)
         items.append({"id": f"{mark}-{n + start}", "type": kind, "position": {"x": x, "y": y},
                       "size": {"length": dx, "width": dy, "height": height}} | ({"clearance": gap} if gap else {}) | more)
-    return items
-
-
-def _filled(units, long, gap):
-    """Units put in rows in the order given, each row as full as it goes: [[(kind, across, deep), ...], ...]."""
-    rows, used = [], 0.0
-    for unit in units:
-        if rows and used + gap + unit[1] <= long:
-            rows[-1].append(unit)
-            used += gap + unit[1]
-        else:
-            rows.append([unit])
-            used = unit[1]
-    return rows
-
-
-def _evened(kind, count, across, deep, long, gap):
-    """One kind in as few rows as it needs, with about as many in each."""
-    lines = -(-count // max(1, int((long + gap) // (across + gap))))
-    return [[(kind, across, deep)] * (count // lines + (n < count % lines)) for n in range(lines)] if count else []
-
-
-@lru_cache(maxsize=64)
-def rows_that_fit(long, deep, kinds, gap, between=None):
-    """Set units out in rows so that as many as possible stand inside a space.
-
-    It tries each kind in rows of its own, then rows that more than one kind share, and then turning some units
-    sideways. It takes the first way that holds them all, turning as few as it can. When no way does, it takes the
-    one that holds the most, and the rest reach out of the far side, where the platform's checks find them.
-
-    Args:
-        long, deep: The space along a row, and across the rows, in m.
-        kinds: ((how many, length, width), ...), nearest the building first. A unit's length runs across the
-            rows, unless it is turned.
-        gap: Between units.
-        between: Between rows; None for the same.
-
-    Returns:
-        [(turned, [kind's number, ...]), ...]: each row and the kind of each unit in it, nearest the building first.
-    """
-    long, deep, best, found, between = long + 1e-6, deep + 1e-6, None, [], gap if between is None else between
-    for turned in sorted(product(*(range(count + 1) for count, _, _ in kinds)), key=sum):
-        stand = [(k, count - t, width, length) for k, ((count, length, width), t) in enumerate(zip(kinds, turned))]
-        lie = [(k, t, length, width) for k, ((_, length, width), t) in enumerate(zip(kinds, turned))]
-        for shared in (False, True):
-            rows = []
-            for way, group in ((False, stand), (True, lie)):
-                made = (_filled([(k, across, d) for k, n, across, d in group for _ in range(n)], long, gap) if shared
-                        else [r for k, n, across, d in group for r in _evened(k, n, across, d, long, gap)])
-                rows += [(way, r) for r in made]
-            rows.sort(key=lambda r: (r[1][0][0], r[0]))
-            at, inside = 0.0, 0
-            for _, r in rows:
-                at += max(d for _, _, d in r)
-                inside += len(r) if at <= deep and sum(a + gap for _, a, _ in r) - gap <= long else 0
-                at += between
-            if best is None or inside > best:
-                best, found = inside, [(way, [k for k, _, _ in r]) for way, r in rows]
-            if inside == sum(count for count, _, _ in kinds):
-                return found
-    return found
-
-
-def in_yard(yard, side, kinds, gap, between, **more):
-    """Units standing in rows in a yard, as many of them inside it as can be: items as a design writes them.
-
-    Args:
-        yard: The yard, with its clear_around.
-        side: (axis, end) of the building's side it is on, as rooms.SIDES gives it.
-        kinds: [(mark, type, how many, unit size, other fields), ...], nearest the building first.
-        gap: Between units, and the clearance each one needs.
-        between: Between rows.
-        **more: Other fields every one of them has.
-    """
-    away, along = side[0], "y" if side[0] == "x" else "x"
-    long, deep = (span(yard, a)[1] - 2 * yard["clear_around"] for a in (along, away))
-    rows = rows_that_fit(long, deep, tuple((count, unit[0], unit[1]) for _, _, count, unit, _ in kinds), gap, between)
-    sizes = [[(kinds[k][3][1], kinds[k][3][0]) if not way else kinds[k][3][:2] for k in row] for way, row in rows]      # (along the row, across it)
-    near, made, items = ranks(yard, side, [max(d for _, d in row) for row in sizes], between), [0] * len(kinds), []
-    for (_, row), room, low in zip(rows, sizes, near):
-        start, length = span(yard, along)
-        at = start + (length - sum(a + gap for a, _ in room) + gap) / 2
-        for k, (across, thick) in zip(row, room):
-            mark, kind, _, unit, fields = kinds[k]
-            made[k] += 1
-            near_side = low if side[1] else low + max(d for _, d in room) - thick      # a row lines up on the side facing the building
-            spot, lies = {away: near_side, along: at}, {away: thick, along: across}
-            items.append({"id": f"{mark}-{made[k]}", "type": kind, "position": {"x": spot["x"], "y": spot["y"]},
-                          "size": {"length": lies["x"], "width": lies["y"], "height": unit[2]}, "clearance": gap} | more | fields)
-            at += across + gap
     return items
 
 

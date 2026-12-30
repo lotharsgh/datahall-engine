@@ -177,8 +177,10 @@ const parts = {};                                  // box layer name -> its laye
 
 const rebar = {};                                  // rebar layer name -> its line and solid versions
 
+const PIPE_SIDES = 20;                             // enough for a pipe to look round close up
+
 function makeTubes(layer, sides) {
-  // Every bar piece as one copy of a unit cylinder (diameter 1, length 1, along y),
+  // Every bar or pipe piece as one copy of a unit cylinder (diameter 1, length 1, along y),
   // stretched to its length and diameter and turned to point along the bar: one draw
   // call for the whole layer, as for the racks. Balls round off the joints of bends.
   const unitBar = new THREE.CylinderGeometry(0.5, 0.5, 1, sides, 1);
@@ -208,7 +210,29 @@ function makeTubes(layer, sides) {
     });
     group.add(balls);
   }
-  return { group, minD };
+  return { group, minD, bars, material };
+}
+
+function tubeEdges(tubes, sides) {
+  // Lines that show a round pipe in the wireframe theme: a ring at each end of every leg
+  // and four lines along it, as points one after the other: [x0, y0, z0, x1, y1, z1, ...].
+  const pts = [];
+  for (const [x0, y0, z0, x1, y1, z1, d] of tubes) {
+    const p = [x0, y0, z0], q = [x1, y1, z1], along = [x1 - x0, y1 - y0, z1 - z0];
+    const len = Math.hypot(...along), n = along.map((c) => c / len);
+    const flat = Math.hypot(n[0], n[1]);                             // 0 for one that goes straight up
+    const u = flat > 1e-6 ? [-n[1] / flat, n[0] / flat, 0] : [1, 0, 0];
+    const v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]];
+    const at = (c, k) => {                                           // point k of the ring round c
+      const t = 2 * Math.PI * k / sides, a = d / 2 * Math.cos(t), b = d / 2 * Math.sin(t);
+      return c.map((o, i) => o + a * u[i] + b * v[i]);
+    };
+    for (let k = 0; k < sides; k++) {
+      pts.push(...at(p, k), ...at(p, k + 1), ...at(q, k), ...at(q, k + 1));
+      if (k % (sides / 4) === 0) pts.push(...at(p, k), ...at(q, k));
+    }
+  }
+  return pts;
 }
 
 function rebarDetail() {
@@ -246,6 +270,18 @@ function makeLayer(layer) {
     }
     return group;
   }
+  if (layer.tubes) {                                 // round pipes, each leg a cylinder
+    const { group: pipes, bars, material } = makeTubes(layer, PIPE_SIDES);
+    bars.userData.layer = layer;
+    pickable.push(bars);
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(tubeEdges(layer.tubes, PIPE_SIDES), 3));
+    const edges = new THREE.LineSegments(geom, new THREE.LineBasicMaterial({ color: layer.color }));
+    edges.visible = false;
+    group.add(pipes, edges);
+    parts[`${layer.name} pipes`] = { layer: { ...layer, outline: null }, material, edges };
+  }
+  if (!layer.boxes.length) return group;
   const transparent = layer.opacity < 1;
   const material = new THREE.MeshStandardMaterial({
     color: layer.color, opacity: layer.opacity, transparent,
@@ -758,13 +794,19 @@ const mouse = new THREE.Vector2();
 renderer.domElement.addEventListener("pointermove", (ev) => {
   mouse.set((ev.clientX / innerWidth) * 2 - 1, -(ev.clientY / innerHeight) * 2 + 1);  // to -1..1
   ray.setFromCamera(mouse, camera);
-  const hit = ray.intersectObjects(pickable.filter((p) => p.parent.visible))[0];
+  const hit = ray.intersectObjects(pickable.filter(shown))[0];
   if (!hit) { tip.style.display = "none"; return; }
   const layer = hit.object.userData.layer;
-  const [x, y, z, dx, dy, dz] = layer.boxes[hit.instanceId];
-  tip.textContent = `${layer.label} #${hit.instanceId + 1}: ` +
-                    `${length(dx)} x ${length(dy)} x ${length(dz)} ` +
-                    `at x ${length(x)}, y ${length(y)}`;
+  if (hit.object.geometry !== unitBox) {             // a leg of a round pipe
+    const [x0, y0, z0, x1, y1, z1, d] = layer.tubes[hit.instanceId];
+    tip.textContent = `${layer.marks[hit.instanceId]} (${layer.label}): ${length(d)} across, ` +
+                      `${length(Math.hypot(x1 - x0, y1 - y0, z1 - z0))} long`;
+  } else {
+    const [x, y, z, dx, dy, dz] = layer.boxes[hit.instanceId];
+    tip.textContent = `${layer.label} #${hit.instanceId + 1}: ` +
+                      `${length(dx)} x ${length(dy)} x ${length(dz)} ` +
+                      `at x ${length(x)}, y ${length(y)}`;
+  }
   tip.style.left = ev.clientX + 14 + "px";
   tip.style.top = ev.clientY + 14 + "px";
   tip.style.display = "block";

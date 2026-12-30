@@ -2,6 +2,7 @@
 
 The view only displays values the engine computed; it holds no engineering rules.
 """
+from collections import Counter
 from pathlib import Path
 import json
 import math
@@ -520,6 +521,7 @@ def equipment_layers(model):
     """
     g, wrong = model.g, {i for f in model.findings() for i in f.ids}
     layers, marks = {}, {}
+    ends = Counter(tuple(round(c, 3) for c in p) for r in model.runs if r.diameter for p in (model.points[r.id][0], model.points[r.id][-1]))
     for key, entry in model.entries.items():
         style, group = DRAWING.equipment[entry.type], model.owner[key].replace("_", " ").capitalize()
         failed = key in wrong
@@ -527,6 +529,13 @@ def equipment_layers(model):
             "name": entry.type.replace(" ", "_") + "_failing" * failed, "label": style.label + DRAWING.fail.label_suffix * failed,
             "color": DRAWING.fail.color if failed else style.color, "group": group, "opacity": 1.0, "failed": failed,
             "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": []})
+        if key in model.points and entry.diameter:   # a round one: a cylinder for each leg, and a ball at each bend and where two meet
+            path = model.points[key]
+            layer.setdefault("tubes", []).extend((*p, *q, entry.wide) for p, q in zip(path, path[1:]))
+            met = [p for p in (path[0], path[-1]) if ends[tuple(round(c, 3) for c in p)] > 1]      # where it meets the end of another
+            layer.setdefault("joints", []).extend((*p, entry.wide) for p in [*path[1:-1], *met])
+            layer.setdefault("marks", []).extend(key for _ in path[1:])
+            continue
         if key in model.points:
             layer["boxes"] += path_boxes(model.points[key], entry.wide, entry.high)
             continue
@@ -541,7 +550,7 @@ def equipment_layers(model):
         found.append({"name": f"{group.lower().replace(' ', '_')}_symbols", "label": "Symbols", "color": "#2C2C2A", "group": group,
                       "opacity": 1.0, "failed": False, "outline": None, "lines": lines})
     for layer in found:
-        for kind in ("boxes", "lines"):
+        for kind in ("boxes", "lines", "tubes", "joints"):
             if kind in layer:
                 layer[kind] = [[round(c, 4) for c in item] for item in layer[kind]]
         for name in layer.get("names", []):
@@ -562,7 +571,7 @@ def scene(g, model=None):
     v = design_values(g)
     shapes = {**layout_boxes(v), **layout_lines(v)}
     if model is not None and model.plan is not None:
-        shapes["routes"] = model.plan.boxes(sent={r.type for r in model.runs if r.route})["routes"]
+        shapes["routes"] = model.plan.boxes(sent=model.settled)["routes"]
     if model is not None:
         shapes["pads"] = [p.area.box(0.0, p.high) for p in model.pads]
     rb = DRAWING.rebar

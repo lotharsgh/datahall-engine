@@ -73,6 +73,27 @@ def test_a_pipe_overhead_may_cross_working_space_but_not_the_unit(tmp_path):
     assert "too close" in past(1, 10 * FT) and past(1, 4.1) == {}                                          # over it, until it is 2 m above
 
 
+def test_a_buried_pipe_under_equipment_in_a_yard_is_named(tmp_path):
+    g = building(tmp_path)
+    yard = SitePlan(g).yards["chillers"]
+    x, y = yard.x + 10, yard.y + 10
+    unit = {"id": "CH-1", "type": "chiller", "room": "chillers", "position": {"x": x, "y": y}, "size": {"length": 4, "width": 2, "height": 2}, "clearance": 2}
+    past = lambda off, **more: found(g, pipe((x - 3, y + off), (x + 7, y + off), **{"start": "chillers", "end": "chillers", "bottom": -1.8} | more), items=[unit])
+    assert past(1)["under equipment"] == ["X-1 (chilled water supply) passes 11 3/4\" under CH-1 (chiller)"]
+    assert past(-0.2) == {}                                                                                # beside it, under its working space
+    into = pipe((x - 3, y + 1), (x + 1, y + 1), start="chillers", end="CH-1", bottom=-1.8)
+    assert "under equipment" not in found(g, into, items=[unit])                                           # it comes up under what it serves
+
+
+def test_the_part_of_a_pipe_that_is_in_the_ground_needs_its_cover(tmp_path):
+    g = building(tmp_path)
+    yard = SitePlan(g).yards["chillers"]
+    def riser(depth):
+        at = lambda dx, z: {"x": yard.x + dx, "y": yard.y + 5, "bottom": f"{abs(z)} m {'below' if z < 0 else 'above'} ground"}
+        return {"id": "X-1", "type": "chilled water supply", "from": "chillers", "to": "chillers", "diameter": 0.3, "path": [at(5, 1), at(5, -depth), at(9, -depth)]}
+    assert "too shallow" in found(g, riser(1.0)) and "too shallow" not in found(g, riser(1.6))
+
+
 def test_equipment_hung_over_a_door_is_not_in_front_of_it(hall):
     x, y, long, wide = room(hall, "electrical")
     unit = lambda bottom: {"id": "CU-1", "type": "cooling unit", "room": "electrical", "position": {"x": x + long - 1, "y": y + wide / 2},

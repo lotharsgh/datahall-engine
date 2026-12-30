@@ -272,16 +272,16 @@ class SitePlan:
         axis = "x" if abs(u - x) > 0.5 else "y"
         return points[0], f"outside_{axis}{int((u - x if axis == 'x' else v - y) > 0)}"
 
-    def lanes(self, name, widths=None):
+    def lanes(self, name, sent=None):
         """Each service in a route and its path: [Lane, ...].
 
         Args:
             name: The route's name.
-            widths: {kind: [width in m, ...]} for the ones that have been sent: several of a kind lie side by side
-                in its place. The rest get one lane of the assumed width.
+            sent: [(kind, width in m), ...] as they lie, from the left going from the yard to the room. None for
+                one of each kind the route may hold, at the assumed width.
         """
         route = next(r for r in self.site.routes if r.name == name)
-        wide = [(k, w) for k in route.side_by_side for w in (widths or {}).get(k, [route.assumed_width])]
+        wide = [(k, route.assumed_width) for k in route.side_by_side] if sent is None else sent
         spaces = [max(route.working_space, self._apart(a), self._apart(b)) for (a, _), (b, _) in zip(wide, wide[1:])] + [0.0]
         whole = sum(w for _, w in wide) + sum(spaces)
         middle, lanes, edge = self._middle(route, whole / 2), [], whole / 2
@@ -307,17 +307,18 @@ class SitePlan:
         legs = [Rect(min(a[0], b[0]), min(a[1], b[1]), abs(a[0] - b[0]), abs(a[1] - b[1])) for a, b in zip(points, points[1:])]
         return max(own, self.g.get("footing_depth_m") + self.ground, self.cover_outside(legs))
 
-    def path(self, name, kind, high, widths=None, which=0):
+    def path(self, name, kind, high, sent=None, which=0, top=None):
         """A service's centerline: along the trench, then up through the room's floor: [(x, y, z), ...].
 
         Args:
-            name, widths: As for lanes().
+            name, sent: As for lanes().
             kind: The service.
             high: Its height in m.
             which: Which one, when there are several of the kind: 0 for the first.
+            top: The height of its top, when its engineer gives it; None for as deep as it has to be.
         """
-        lane = [l for l in self.lanes(name, widths) if l.kind == kind][which]
-        z = self.ground - self.depth(kind, lane.points) - high / 2
+        lane = [l for l in self.lanes(name, sent) if l.kind == kind][which]
+        z = (self.ground - self.depth(kind, lane.points) if top is None else top) - high / 2
         return [*((x, y, z) for x, y in lane.points), (*lane.points[-1], RISER)]
 
     def boxes(self, sent=()):

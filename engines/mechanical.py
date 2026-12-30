@@ -2,7 +2,7 @@
 
 It reads the racks' heat, the site layout and the mechanical room, sizes the cooling loops by the rules
 in mechanical.yaml, and lays the equipment out: dry coolers and chillers in the yard, pumps in the room,
-a supply and return main for each loop in the route the architect gave them, and overhead pipes in the
+a supply and return main for each loop in the route the architect gave them, and buried pipes in the
 yard from the mains to every unit (see piping.py). It writes no coordinates for the mains: the platform
 works those out from the route. Everything it knows about the
 project comes from its inputs, as it would for an engine outside this repo.
@@ -14,8 +14,8 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, door_fronts, grown, in_yard, size, sizing, span
-from engines.piping import yard_pipes
+from engines.common import along_walls, door_fronts, grown, size, sizing, span
+from engines.piping import aisle_for, buried, moved, strip_for, two_rows
 from rooms import SIDES
 from units import read_yaml, to_internal
 
@@ -60,6 +60,11 @@ class Loop:
         """The mark of its supply ("S") or return ("R") main."""
         return f"{LOOPS[self.kind]}{way}-{self.number}"
 
+    @property
+    def keys(self):
+        """Its supply and return mains, as main_sizes() names them."""
+        return [(f"{self.kind} water {way}", self.number) for way in ("supply", "return")]
+
 
 def reads(inputs):
     """What sizing() takes from the inputs."""
@@ -92,27 +97,36 @@ def design(data):
     v, yard = sizing(RULES, "mechanical", reads(inputs)).get, site["yards"][route["from"]]
     spares = inputs["project_inputs"]["spares"]
 
-    # The yard: dry coolers nearest the building and chillers behind them, in as many rows as it takes to fit.
-    side, gap = SIDES[yard["side"]], v("unit_gap_m")
-    cooler, chiller = size(v, "dry_cooler"), size(v, "chiller")
-    kinds = [("DC", "dry cooler", v("dry_coolers"), cooler, {"gives": {"cooling": v("dry_cooler_kw")}, "needs": {"power": v("dry_cooler_power_kw")}}),
-             ("CH", "chiller", v("chillers"), chiller, {"weight": v("chiller_weight_kg"), "gives": {"cooling": v("chiller_kw")},
-                                                        "needs": {"power": v("chiller_power_kw")}})]
-    items = in_yard(yard, side, kinds, gap, v("row_gap_m"), room=route["from"])
-    for i in items:
-        mark, number = i["id"].split("-")
-        if int(number) > {"DC": v("dry_coolers"), "CH": v("chillers")}[mark] - spares:
-            i["spare"] = True                        # the last ones of each kind
-    loops = make_loops(v, items, inputs)
+    # The yard: dry coolers on one side of an aisle and chillers on the other, with the aisle pointing at the building.
+    stands, items = {}, []
+    kinds = [("DC", "dry_cooler", {"gives": {"cooling": v("dry_cooler_kw")}, "needs": {"power": v("dry_cooler_power_kw")}}),
+             ("CH", "chiller", {"weight": v("chiller_weight_kg"), "gives": {"cooling": v("chiller_kw")}, "needs": {"power": v("chiller_power_kw")}})]
+    ground = Ground(yard, SIDES[yard["side"]])
+    mains = main_sizes(v, route)
+    center, whole = lies(ground, route, mains)
+    wide, reach = max(mains.values(), default=0.0), (whole - min(mains.values(), default=0.0)) / 2         # to the outermost, in whatever order they lie
+    ours = [center - reach, center + reach] if mains else []
+    aisle = max(v("aisle_m"), aisle_for(2 * reach + wide, wide, v("riser_off_m"), v("cross_gap_m")))
+    put = lambda first: two_rows(ground.start, ground.long, ground.deep, yard["clear_around"], first, center, aisle,
+                                 v("unit_gap_m"), [(v(f"{kind}s"), *size(v, kind)[:2]) for _, kind, _ in kinds])
+    units, middle = put(yard["clear_around"])
+    if ours and abs(moved(middle, aisle, ours, wide, v("riser_off_m"), v("cross_gap_m"))) > 1e-6:      # the pipes have to step sideways: leave them room
+        units, middle = put(max(yard["clear_around"], strip_for(len(mains), wide, v("cross_gap_m"))))
+    for u in sorted(units, key=lambda u: (u.kind, u.number)):
+        mark, kind, fields = kinds[u.kind]
+        stands[f"{mark}-{u.number}"] = u
+        x, y, dx, dy = ground.box(u.u, u.w, u.long, u.wide)
+        items.append({"id": f"{mark}-{u.number}", "type": kind.replace("_", " "), "position": {"x": x, "y": y},
+                      "size": {"length": dx, "width": dy, "height": size(v, kind)[2]}, "clearance": v("unit_gap_m"), "room": route["from"]} | fields
+                     | ({"spare": True} if u.number > v(f"{kind}s") - spares else {}))      # the last ones of each kind
+    loops = side_by_side(make_loops(v, items, inputs), stands, route)
+    mains = {key: mains[key] for l in loops for key in l.keys}
+    begins = lie(ground, route, mains)
 
     # The room: pumps along the wall across from where the pipes come up, then beside the pipes and
     # along the other two, clear of the doors.
     room, entry = inputs["rooms"][route["to"]], SIDES[route["enters"]]
-    around = lambda flow: pipe_for(bore(v, flow))[1] + 2 * v("insulation_m")
-    mains = []                                       # as the route puts them side by side; it keeps a place for a kind that isn't sent
-    for kind in route["side_by_side"]:
-        mains += [(kind, around(l.flow)) for l in loops if kind.startswith(l.kind)] or [(kind, route["assumed_width"])]
-    whole, deep = sum(w for _, w in mains) + (len(mains) - 1) * route["working_space"], max([w for _, w in mains], default=0.0)
+    deep = wide
     along, away = ("y", "x") if entry[0] == "x" else ("x", "y")
     up = {along: whole, away: deep}
     pipes = {"x": route["comes_up"]["x"] - up["x"] / 2, "y": route["comes_up"]["y"] - up["y"] / 2, "length": up["x"], "width": up["y"]}
@@ -132,19 +146,22 @@ def design(data):
 
     runs, rows = [], []
 
-    def pipe(key, kind, start, end, flow, cooling, where):
+    def pipe(key, loop, way, start, end, flow, cooling, where, note=""):
         """Add one pipe and its row in the schedule, sized for its flow."""
         nominal, outside, inside = pipe_for(bore(v, flow))
-        runs.append({"id": key, "type": kind, "from": start, "to": end, "diameter": outside + 2 * v("insulation_m"),
-                     "assumption": f"{nominal} in steel pipe, with its insulation"} | where | ({"carries": {"cooling": cooling}} if cooling else {}))
+        wrap, kind = v(f"{loop.kind}_insulation_m"), f"{loop.kind} water {way}"
+        runs.append({"id": key, "type": kind, "from": start, "to": end, "diameter": outside + 2 * wrap,
+                     "assumption": f"{nominal} in steel pipe, " + ("with its insulation" if wrap else "not insulated")} | where
+                    | ({"carries": {"cooling": cooling}} if cooling else {}) | ({"note": note} if note else {}))
         rows.append({"id": key, "service": kind, "start": start, "end": end, "size": f"{nominal} in", "material": "steel, standard weight",
-                     "insulation": v("insulation_m"), "flow": flow, "speed": flow / (math.pi * inside ** 2 / 4)})
+                     "insulation": wrap, "flow": flow, "speed": flow / (math.pi * inside ** 2 / 4)} | ({"note": note} if note else {}))
 
     for l in loops:
         for way, letter in (("supply", "S"), ("return", "R")):
-            pipe(l.main(letter), f"{l.kind} water {way}", route["from"], route["to"], l.flow, l.load if way == "supply" else None, {"route": name})
+            pipe(l.main(letter), l, way, route["from"], route["to"], l.flow, l.load if way == "supply" else None,
+                 {"route": name, "top": f"{levels(v, route, mains)[way]:.6f} m below ground"})
     if loops:
-        overhead(v, inputs, yard, side, route, items, loops, mains, whole, pipe)
+        yard_pipes(v, ground, route, stands, middle, aisle, loops, begins, levels(v, route, mains), pipe)
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
             "items": [*items, *pumps], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}}
@@ -159,7 +176,7 @@ def make_loops(v, items, inputs):
     """The loops, each with its units and what it cools: chillers a few to a loop, and every dry cooler on one."""
     found, heat = [], lambda load, kind: load / (v("water_heat_kj_per_m3_k") * v(f"{kind}_rise_k"))
     chillers, coolers = ([i for i in items if i["type"] == kind] for kind in ("chiller", "dry cooler"))
-    each, running, count = int(v("chillers_per_loop")), [i["id"] for i in chillers if not i.get("spare")], int(v("chilled_loops"))
+    each, running, count = int(v("chillers_in_loop")), [i["id"] for i in chillers if not i.get("spare")], int(v("chilled_loops"))
     for n in range(count):
         mine = running[n * each:(n + 1) * each]
         load = v("chilled_load_kw") * len(mine) / len(running)
@@ -190,84 +207,126 @@ def make_loops(v, items, inputs):
     return found
 
 
-def overhead(v, inputs, yard, side, route, items, loops, mains, whole, pipe):
+class Ground:
+    """A yard in its own directions: u along the building, w away from the yard's near edge."""
+
+    def __init__(self, yard, side):
+        """Take a yard, as the inputs give it, and (axis, end) of the building's side it is on."""
+        self.axis, far = side
+        self.along = "y" if self.axis == "x" else "x"
+        low, self.deep = span(yard, self.axis)
+        self.edge, self.out = (low, 1) if far else (low + self.deep, -1)
+        self.start, self.long = span(yard, self.along)
+
+    def point(self, u, w):
+        """(x, y) of a point."""
+        a, b = u, self.edge + self.out * w
+        return (b, a) if self.axis == "x" else (a, b)
+
+    def box(self, u, w, du, dw):
+        """(x, y, length, width) of a rectangle from its low corner and size."""
+        (x0, y0), (x1, y1) = self.point(u, w), self.point(u + du, w + dw)
+        return min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0)
+
+
+def main_sizes(v, route):
+    """Every main and its outside diameter: {(kind, loop's number): m}."""
+    found = {}
+    for kind in route["side_by_side"]:
+        loop = kind.split()[0]
+        if loop not in LOOPS or v(f"{loop}_load_kw") <= 0:
+            continue
+        shares = [1.0]                               # each loop's flow against a full one's: the last may have fewer chillers
+        if loop == "chilled":
+            running, full = v("chillers_running"), min(v("chillers_in_loop"), v("chillers_running"))
+            shares = [min(full, running - n * full) / full for n in range(int(v("chilled_loops")))]
+        found |= {(kind, n): pipe_for(bore(v, v(f"{loop}_flow_m3_per_s") * share))[1] + 2 * v(f"{loop}_insulation_m") for n, share in enumerate(shares, 1)}
+    return found
+
+
+def side_by_side(loops, stands, route):
+    """The loops in the order their mains lie, a supply and return together, so that no loop has to pass under another.
+
+    A loop lies on the side of the aisle its units are on, and one with units on both sides lies between. The one
+    whose units are nearest the building is closest to them: it ends before the others' branches come across.
+    """
+    def place(loop):
+        """How far toward the second row a loop belongs."""
+        units = [stands[key] for key in loop.units]
+        second = sum(u.row for u in units) / len(units)
+        last = max(u.w for u in units)
+        return second, last if second < 0.5 else -last
+    return sorted(loops, key=place, reverse=route["leaves"]["first_toward"].endswith("1"))
+
+
+def lies(ground, route, mains):
+    """The middle of the mains along the yard's edge, and how much of it they take, with the route's working space between them."""
+    whole = sum(mains.values()) + max(0, len(mains) - 1) * route["working_space"]
+    return min(max(route["leaves"][ground.along], ground.start + whole / 2), ground.start + ground.long - whole / 2), whole
+
+
+def lie(ground, route, mains):
+    """Where each main starts along the yard's edge, in the order given: {(kind, number): u}."""
+    center, whole = lies(ground, route, mains)
+    toward = 1 if route["leaves"]["first_toward"].endswith("1") else -1
+    at, found = center + toward * whole / 2, {}
+    for key, w in mains.items():
+        found[key] = at - toward * w / 2
+        at -= toward * (w + route["working_space"])
+    return found
+
+
+def levels(v, route, mains):
+    """How far below the ground the tops of the supplies and of the returns are, in m: {way: m}.
+
+    The returns lie under the supplies, so every branch runs level with the long run it joins and passes over or under the other one.
+    """
+    cover = max(route["leaves"]["top_below_ground"][kind] for kind, _ in mains)
+    return {"supply": cover, "return": cover + max(w for (kind, _), w in mains.items() if kind.endswith("supply")) + v("cross_gap_m")}
+
+
+def yard_pipes(v, ground, route, stands, middle, aisle, loops, begins, tops, pipe):
     """Add the yard's pipes, from every unit to its loop's mains.
 
     Args:
         v: The rules' values.
-        side: (axis, end) of the building's side the yard is on.
-        mains: [(kind, outside diameter), ...] as the route puts them side by side, and `whole`, how much room they take.
+        ground: The yard as a Ground.
+        stands, middle: Where the units stand, {id: piping.Stand}, and the aisle's middle; then its width.
+        begins: Where each main starts along the yard's edge, as lie() gives it.
+        tops: How deep each way lies, as levels() gives it.
         pipe: Adds a pipe: see design().
     """
-    axis, far = side
-    along = "y" if axis == "x" else "x"
-    low, deep = span(yard, axis)
-    edge, out = (low, 1) if far else (low + deep, -1)
-    start, long = span(yard, along)
-
-    # Where each main starts, along the yard's edge: side by side from the first one's end.
-    leaves = route["leaves"]
-    middle = min(max(leaves[along], start + whole / 2), start + long - whole / 2)
-    toward = 1 if leaves["first_toward"].endswith("1") else -1
-    at, begins, seen = middle + toward * whole / 2, {}, {}
-    for kind, wide in mains:
-        seen[kind] = seen.get(kind, 0) + 1
-        begins[kind, seen[kind]] = at - toward * wide / 2
-        at -= toward * (wide + route["working_space"])
-
-    def place(i):
-        """A unit in the yard's own directions: (id, along from, along to, away from, away to)."""
-        x, y, s = i["position"]["x"], i["position"]["y"], i["size"]
-        (a, da), (b, db) = ((y, s["width"]), (x, s["length"])) if along == "y" else ((x, s["length"]), (y, s["width"]))
-        nearer = (b - edge) if out > 0 else edge - b - db
-        return i["id"], round(a, 6), round(a + da, 6), round(nearer, 6), round(nearer + db, 6)
-
-    wide = max(pipe_for(bore(v, l.flow))[1] for l in loops) + 2 * v("insulation_m")
-    lanes = yard_pipes(tuple(place(i) for i in items), (start, start + long),
-                       tuple((tuple(begins[f"{l.kind} water {way}", l.number] for way in ("supply", "return")), tuple(l.units)) for l in loops),
-                       wide, wide + v("pipe_lane_gap_m"))
-    clear = inputs["project_inputs"]["pipe_headroom"]
-    level = lambda n: clear + wide / 2 + n * (wide + v("pipe_lane_gap_m"))
+    ours = [key for l in loops for key in l.keys]
+    size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + 2 * v(f"{l.kind}_insulation_m")
+    wide = max(size_of(l, l.flow) for l in loops)
+    laid = buried(stands, middle, aisle, [begins[key] for key in ours], [((2 * n, 2 * n + 1), l.units) for n, l in enumerate(loops)],
+                  wide, v("riser_off_m"), v("cross_gap_m"))
     height = lambda z: f"{abs(z):.6f} m {'below' if z < 0 else 'above'} ground"
-    faces = {key: near for key, _, _, near, _ in map(place, items)}
 
     def line(points, wide):
-        """A run's path from points (along, away from the yard's edge, height above the ground of its center)."""
+        """A run's path from points (u, w, height of its center above the ground)."""
         kept = []
         for p in points:
-            if kept and math.dist(p, kept[-1]) < 1e-6:
-                continue
-            if len(kept) > 1 and sum(abs(a - b) > 1e-6 for a, b in zip(p, kept[-2])) == 1:
-                kept[-1] = p                         # straight on
-            else:
+            if not kept or math.dist(p, kept[-1]) > 1e-6:
                 kept.append(p)
-        spot = lambda u, w: {axis: edge + out * w, along: u}
-        return {"path": [{"x": spot(u, w)["x"], "y": spot(u, w)["y"], "bottom": height(z - wide / 2)} for u, w, z in kept]}
+        return {"path": [dict(zip("xy", ground.point(u, w))) | {"bottom": height(z - wide / 2)} for u, w, z in kept]}
 
-    for loop, pair in zip(loops, lanes):
-        for way, letter, (headers, branches) in zip(("supply", "return"), "SR", pair):
-            kind, main = f"{loop.kind} water {way}", loop.main(letter)
-            parents, share = [p for p, _ in headers], loop.flow / len(loop.running)
-            on = [{key for key, (h, _) in branches.items() if h == n} for n in range(len(headers))]
-            for n in reversed(range(1, len(headers))):
-                on[parents[n]] |= on[n]              # a header carries what the ones that join it do
-            names = [f"{main}-H{n + 1}" for n in range(len(headers))]
-            size_of = lambda flow: pipe_for(bore(v, flow))[1] + 2 * v("insulation_m")
-            for n, (parent, points) in enumerate(headers):
-                flow = share * min(len(on[n]), len(loop.running))
-                kw = loop.load * sum(key in loop.running for key in on[n]) / len(loop.running)
-                points = [(u, w, level(z)) for u, w, z in points]
-                if parent is None:                   # down to the main, which starts at the yard's edge below the ground
-                    begin = begins[kind, loop.number]
-                    main_z = -(route["leaves"]["top_below_ground"][kind] + size_of(loop.flow) / 2)
-                    u, w, _ = points[0]
-                    points = [(begin, 0.0, main_z), (begin, w, main_z), (u, w, main_z), *points]
-                end = main if parent is None else names[parent]
-                go = (route["from"], end, points[::-1]) if way == "supply" else (end, route["from"], points)
-                pipe(names[n], kind, go[0], go[1], flow, kw if way == "supply" else None, line(go[2], size_of(flow)))
-            for key, (h, points) in branches.items():
-                u, w, _ = points[-1]
-                points = [*((a, b, level(z)) for a, b, z in points), (u, w, v("pipe_nozzle_m")), (u, faces[key], v("pipe_nozzle_m"))]
-                go = (key, names[h], points[::-1]) if way == "supply" else (names[h], key, points)
-                pipe(f"{main}-{key}", kind, go[0], go[1], share, loop.load / len(loop.running) if way == "supply" and key in loop.running else None,
-                     line(go[2], size_of(share)))
+    for loop, pair in zip(loops, laid):
+        for way, letter, (lane, step, last, branches) in zip(("supply", "return"), "SR", pair):
+            main, header = loop.main(letter), f"{loop.main(letter)}-H"
+            key = f"{loop.kind} water {way}", loop.number
+            share, big = loop.flow / len(loop.running), size_of(loop, loop.flow)
+            level = -(tops[way] + big / 2)                                                   # one level all the way, branches and all
+            turn = [] if step is None else [(begins[key], step, level), (lane, step, level)]
+            points = [(begins[key], 0.0, level), *turn, (lane, last, level)]
+            ends = (route["from"], main, points[::-1]) if way == "supply" else (main, route["from"], points)
+            pipe(header, loop, way, *ends[:2], loop.flow, loop.load if way == "supply" else None, line(ends[2], big))
+            for unit, w in branches.items():
+                u = stands[unit]
+                face, small = u.face(), size_of(loop, share)
+                down = face + (v("riser_off_m") if u.row == 0 else -v("riser_off_m"))
+                points = [(face, w, v("pipe_nozzle_m")), (down, w, v("pipe_nozzle_m")), (down, w, level), (lane, w, level)]
+                ends = (unit, header, points) if way == "supply" else (header, unit, points[::-1])
+                note = f"{'90' if w == last else 'tee'} at the long run; isolation valve and temperature and pressure ports at the riser"
+                pipe(f"{main}-{unit}", loop, way, *ends[:2], share, loop.load / len(loop.running) if way == "supply" and unit in loop.running else None,
+                     line(ends[2], small), note)

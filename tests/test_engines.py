@@ -13,13 +13,13 @@ import engines
 import solids
 from coordination import BIGGEST, Joined, parse_design, read_design
 from engines import design_text, electrical, mechanical, run
-from engines.common import rows_that_fit, sizing
-from engines.piping import _laid, yard_pipes
+from engines.common import sizing
+from engines.piping import Stand, _steps, aisle_for, buried, moved, two_rows
 from graph_engine import evaluate
 from project import Project, load_schedules, load_template
 from rules import RuleFile
 from sample_design import drawn, sample_graph, studio_page
-from site_plan import load_site
+from site_plan import SitePlan, load_site
 from test_site import SITE
 from standards import load_drawing
 from symbols import SYMBOLS, name_box, symbol
@@ -113,10 +113,8 @@ def test_everything_stands_in_the_yard_the_architect_gave_whichever_side_it_is(t
         m, = alone(this(), g)
         found = [f for f in Joined([m], g, this()).findings() if f.check == "outside its yard"]
         assert found == [], (side, found)
-        out = 0 if side[8] == "x" else 1
-        middle = lambda kind: sum((i.position.x + i.size.length / 2, i.position.y + i.size.width / 2)[out] for i in m.items if i.type == kind)
-        nearer = middle("dry cooler") - middle("chiller")
-        assert nearer > 0 if side.endswith("0") else nearer < 0                                            # dry coolers nearest the building
+        units = [i.size for i in m.items if i.type in ("dry cooler", "chiller")]
+        assert all((s.width > s.length) == (side[8] == "x") for s in units), side                          # across an aisle that points at the building
 
 
 def test_more_load_outgrows_the_yard_and_the_room(tmp_path):
@@ -130,62 +128,191 @@ def test_more_load_outgrows_the_yard_and_the_room(tmp_path):
 
 def test_nothing_to_cool_needs_no_equipment(tmp_path):
     m, = alone(this(), building(tmp_path, liquid_cooled_share=0.0))
-    assert "dry cooler" not in kinds(m) and [r.id for r in m.runs if r.route] == [f"CHW{way}-{n}" for n in range(1, 7) for way in "SR"]        # 11 chillers and a spare, 2 to a loop
+    assert "dry cooler" not in kinds(m) and [r.id for r in m.runs if r.route] == [f"CHW{way}-{n}" for n in range(1, 5) for way in "SR"]        # 11 chillers and a spare, 3 to a loop
 
 
-def test_a_kind_too_long_for_one_row_takes_two_when_the_yard_is_deep_enough(tmp_path):
-    g = building(tmp_path, liquid_cooled_share=0.0)                                                          # all by air: no dry coolers
+@pytest.mark.parametrize("load, share", [(4, 0.0), (8, 0.0), (10, 0.0), (10, 0.1), (10, 0.5), (10, 0.7), (10, 1.0), (12, 0.0)])
+def test_supply_and_return_go_in_as_pairs_and_no_loop_passes_another(tmp_path, load, share):
+    g, project = building(tmp_path, deeper, liquid_cooled_share=share, it_load_kw=load * 1000), this(it_load=f"{load} MW")
+    m, = alone(project, g)
+    model = Joined([m], g, project)
+    mains = sorted((model.points[r.id][-1][0], r.id) for r in m.runs if r.route)
+    pairs = [{key[4 if key[0] == "C" else 3:] + key[0] for _, key in mains[n:n + 2]} for n in range(0, len(mains), 2)]
+    assert all(len(p) == 1 for p in pairs)                                                                  # the same loop's
+    loop_of = lambda key: (key.startswith("C"), key.split("-")[1])
+    legs = [(loop_of(r.id), min(p[0], q[0]), max(p[0], q[0]), min(p[1], q[1]), max(p[1], q[1]))
+            for r in m.runs for p, q in zip(model.points[r.id], model.points[r.id][1:])]
+    assert not [1 for n, (a, *p) in enumerate(legs) for b, *q in legs[:n] if a != b and p[0] <= q[1] and q[0] <= p[1] and p[2] <= q[3] and q[2] <= p[3]]
+
+
+@pytest.mark.parametrize("share", [0.0, 0.7])
+def test_every_branch_lies_flat_to_its_long_run_and_the_returns_are_deeper(tmp_path, share):
+    g = building(tmp_path, deeper, liquid_cooled_share=share)
+    m, = alone(this(), g)
+    model = Joined([m], g, this())
+    levels, out = {}, {}
+    for r in (r for r in m.runs if r.id.endswith("-H")):
+        level, = {round(p[2], 4) for p in model.points[r.id]} | {round(model.points[r.id[:-2]][0][2], 4)}      # one level, all the way to the building
+        levels.setdefault(r.type.split()[-1], []).append((level - r.diameter / 2, level + r.diameter / 2))
+        branches = [b for b in m.runs if r.id in (b.start, b.end) and b.id.startswith(r.id[:-1]) and b is not r]
+        for b in branches:
+            path = model.points[b.id] if b.end == r.id else model.points[b.id][::-1]
+            assert [round(z, 4) for *_, z in path[2:]] == [level, level] and len(path) == 4                     # down, then flat
+            out.setdefault(b.start if b.end == r.id else b.end, {})[r.type.split()[-1]] = -path[0][1]
+        assert sum(b.note.startswith("90") for b in branches) == 1 and all(b.note.startswith(("90", "tee")) for b in branches)
+    assert out and all(d["return"] > d["supply"] for d in out.values())                                     # each unit's return is the farther from the building
+    assert min(low for low, _ in levels["supply"]) - max(high for _, high in levels["return"]) == pytest.approx(6 * 0.0254, abs=1e-3)
+
+
+def test_pipes_lie_in_a_route_in_the_order_they_are_sent(tmp_path):
+    g = building(tmp_path)
+    m, = alone(this(), g)
+    last = m.model_copy(update={"runs": m.runs[::-1]})
+    order = lambda d: [key for _, key in sorted((Joined([d], g, this()).points[r.id][-1][0], r.id) for r in d.runs if r.route)]
+    assert order(m) == order(last)[::-1] and len(order(m)) == 6
+
+
+def test_one_kind_on_its_own_stands_in_both_rows(tmp_path):
+    g = building(tmp_path, deeper, liquid_cooled_share=0.0)                                                  # all by air: no dry coolers
     m = alone(this(), g)[0]
     chillers = [i for i in m.items if i.type == "chiller"]
-    assert len(chillers) == 12 and len({round(i.position.y, 3) for i in chillers}) == 2 and [i.id for i in chillers][-1] == "CH-12"
+    assert len(chillers) == 12 and len({round(i.position.x, 3) for i in chillers}) == 2
     assert "outside its yard" not in {f.check for f in Joined([m], g, this()).findings()}
 
 
-@pytest.mark.parametrize("kinds, rows", [
-    ([(3, 8, 4), (0, 8, 4)], [(False, [0, 0, 0])]),                                                          # one row, and none of the other
-    ([(9, 8, 4), (2, 8, 4)], [(False, [0] * 5), (False, [0] * 4), (False, [1, 1])]),                         # 3 rows of 8 m and 2 gaps: exactly 26 m deep
-    ([(9, 8, 4), (9, 8, 4)], [(False, [0] * 7), (False, [0, 0] + [1] * 5), (False, [1] * 4)]),               # they share a row when separate ones are too deep
-    ([(9, 13, 4), (2, 8, 4)], [(False, [0] * 7), (True, [0, 0]), (True, [1, 1])])])                          # and some turn sideways when that isn't enough
-def test_units_are_arranged_to_fit_their_yard(kinds, rows):
-    assert rows_that_fit(36, 26, tuple(kinds), 1) == rows
+def deeper(d):
+    """A yard that holds six units side by side, away from the building."""
+    d["yards"][1] |= {"width": "130 ft"}
 
 
-def test_when_no_way_fits_the_most_that_can_stand_inside(tmp_path):
-    rows = rows_that_fit(36, 26, ((40, 8, 4), (0, 8, 4)), 1)
-    assert [len(r) for _, r in rows][:3] == [7, 7, 7] and sum(len(r) for _, r in rows) == 40
-    assert rows_that_fit(3, 26, ((1, 8, 4),), 1) == [(False, [0])]                                           # not even one fits
+ROOMY = {"start": 0, "long": 40, "deep": 30, "clear": 3, "first": 3, "target": 20, "aisle": 6, "gap": 2}
+LONG, SHORT = (10, 2), (8, 2)
 
 
-def test_all_liquid_at_12_5_mw_fits_the_yard_with_some_units_turned(tmp_path):
-    def smaller(d):
-        d["yards"][1] |= {"length": "112 ft", "width": "100 ft"}
-    g, project = building(tmp_path, smaller, it_load_kw=12500, liquid_cooled_share=1.0), this(it_load="12.5 MW")
-    m, e = run(project, g)
-    units = [i for i in m.items if i.room == "chillers"]
-    assert kinds(m)["dry cooler"] == 8 and kinds(m)["chiller"] == 2 and len({i.size.length > i.size.width for i in units}) == 2
-    found = Joined([m, e], g, project).findings()
-    assert not [f for f in found if f.check in ("outside its yard", "too close") and f.ids[0] in {i.id for i in units}]
-    assert "overloaded" not in {f.check for f in found}                                                      # the spare block isn't given every spare unit
+def rows(*kinds, **more):
+    """Units set out in two rows: ([kinds in the first row], [in the second], the aisle's middle)."""
+    units, middle = two_rows(**ROOMY | more, kinds=list(kinds))
+    return [u.kind for u in units if u.row == 0], [u.kind for u in units if u.row == 1], middle
+
+
+def test_each_kind_has_a_side_of_the_aisle():
+    assert rows((3, *LONG), (2, *SHORT)) == ([0, 0, 0], [1, 1], 20)                                          # there is room either way round
+    assert rows((3, *LONG), (2, *SHORT), target=5) == ([1, 1], [0, 0, 0], 14)                                # the shorter ones let the aisle come nearer
+    assert rows((5, *LONG), (0, *SHORT))[:2] == ([0, 0, 0], [0, 0]) and rows((0, *LONG), (4, *SHORT))[:2] == ([1, 1], [1, 1])
+
+
+def test_what_one_side_does_not_hold_goes_to_the_other_or_out_of_the_yard():
+    assert rows((8, *LONG), (2, *SHORT))[:2] == ([0] * 6, [1, 1, 0, 0])                                      # six to a side
+    assert rows((9, *LONG), (6, *SHORT))[:2] == ([0] * 9, [1] * 6)
+    units, _ = two_rows(**ROOMY, kinds=[(9, *LONG), (6, *SHORT)])
+    assert max(u.w + u.wide for u in units) > 30                                                            # the checks name those
+
+
+def test_units_are_numbered_out_along_one_row_and_back_along_the_other():
+    units, _ = two_rows(**ROOMY, kinds=[(5, *LONG), (0, *SHORT)])
+    along = lambda row: [u.number for u in sorted(units, key=lambda u: u.w) if u.row == row]
+    assert (along(0), along(1)) == ([1, 2, 3], [5, 4])
+
+
+def test_the_units_face_the_aisle_and_nothing_stands_in_it():
+    units, middle = two_rows(**ROOMY, kinds=[(3, *LONG), (3, *SHORT)])
+    assert all(u.face() == pytest.approx(middle - 3 if u.row == 0 else middle + 3) for u in units)
+    assert all(u.u >= 3 and u.u + u.long <= 37 and u.w >= 3 for u in units)
+
+
+def test_pipes_step_sideways_in_an_order_that_keeps_them_apart():
+    right = _steps([1, 2, 3], [2.5, 3.5, 4.5], 0.5)
+    left = _steps([2.5, 3.5, 4.5], [1, 2, 3], 0.5)
+    assert right[2] < right[1] < right[0] and left[0] < left[1] < left[2]
+    assert _steps([1, 2], [1, 2], 0.5) == [None, None]
+
+
+def test_branches_pass_between_one_another():
+    units, middle = two_rows(**ROOMY, kinds=[(3, 10, 2.3), (3, 8, 2.3)])
+    stands = {f"{u.kind}{u.number}": u for u in units}
+    laid = buried(stands, middle, 6, [18.5, 19.5, 20.5, 21.5], [((0, 1), ("11", "12", "13")), ((2, 3), ("01", "02", "03"))], 0.3, 0.6, 0.15)
+    places = sorted(w for pair in laid for _, _, _, branches in pair for w in branches.values())
+    assert len(places) == 12 and min(b - a for a, b in zip(places, places[1:])) >= 0.45 - 1e-6
+    assert all(stands[key].w < w < stands[key].w + 2.3 for pair in laid for _, _, _, branches in pair for key, w in branches.items())
+    lanes = sorted(lane for pair in laid for lane, *_ in pair)
+    assert lanes == [18.5, 19.5, 20.5, 21.5] and all(step is None for pair in laid for _, step, _, _ in pair)      # straight in
+
+
+def test_pipes_step_sideways_only_when_the_aisle_cannot_line_up():
+    assert moved(20, 6, [19, 20, 21], 0.3, 0.6, 0.15) == 0
+    assert moved(20, 6, [21, 22, 23], 0.3, 0.6, 0.15) == pytest.approx(-1.05)                                # just enough
+    assert aisle_for(4, 0.3, 0.6, 0.15) == pytest.approx(5.8)
+    laid = buried({"01": Stand(0, 1, 0, 7, 3, 10, 2.3)}, 20, 6, [21.5, 23], [((0, 1), ("01",))], 0.3, 0.6, 0.15)
+    assert all(step is not None and lane < 22 for pair in laid for lane, step, _, _ in pair)
+
+
+def test_the_pipes_go_straight_into_a_room_the_yard_is_beside(tmp_path):
+    def beside(d):
+        d["yards"][1] = {k: w for k, w in d["yards"][1].items() if k not in ("next_to", "toward", "apart")} | {"beside": "high_bay"}
+        d["yards"].pop(0), d["routes"].pop(0)
+    g = building(tmp_path, beside)
+    m, = alone(this(), g)
+    model = Joined([m], g, this())
+    lines = {r.id: {round(p[0], 6) for p in model.points[r.id]} for r in m.runs if r.route or r.id.endswith("-H")}
+    assert len(lines) == 12 and all(len(u) == 1 for u in lines.values()) and lines["CHWS-1"] == lines["CHWS-1-H"]
+
+
+def test_a_route_keeps_no_place_for_pipes_that_are_not_coming(tmp_path):
+    g = building(tmp_path, deeper, liquid_cooled_share=0.0)                                                  # no warm loop
+    m, = alone(this(), g)
+    model = Joined([m], g, this())
+    mains = [(model.points[r.id][-1][0], r.wide / 2) for r in model.runs if r.route]
+    middle = (min(x - half for x, half in mains) + max(x + half for x, half in mains)) / 2
+    assert len(mains) == 8 and middle == pytest.approx(SitePlan(g).lands("water")[0])                         # centered, edge to edge, where the route comes up
+    for r in m.runs:
+        if r.route:                                  # every main meets its long run exactly, the last loop's smaller ones too
+            assert model.points[r.id][0][0] == pytest.approx(next(model.points[h.id] for h in m.runs if h.id == f"{r.id}-H")[-1 if r.type.endswith("supply") else 0][0], abs=1e-4)
+    assert not [f for f in model.findings() if f.check in ("doesn't reach", "clash") and "mechanical" in f.disciplines and f.ids[0][:3] == "CHW" and "P-" not in f.ids[0]]
+
+
+@pytest.mark.parametrize("load, each, loops", [(4000, 2, 2), (8000, 2, 4), (11000, 3, 4), (14000, 4, 4)])
+def test_loops_take_more_chillers_when_there_would_be_too_many(load, each, loops):
+    v = sizing(mechanical.RULES, "mechanical", READ | {"air_load_kw": (load - 500, "kW", "t")}).get
+    assert (v("chillers_in_loop"), v("chilled_loops")) == (each, loops)
+
+
+def test_dry_coolers_stand_on_both_sides_when_one_does_not_hold_them(tmp_path):
+    def roomy(d):
+        d["yards"][1] |= {"length": "120 ft", "width": "100 ft"}
+    g, project = building(tmp_path, roomy, it_load_kw=12500, liquid_cooled_share=1.0), this(it_load="12.5 MW")
+    m, = alone(project, g)
+    coolers = [i for i in m.items if i.type == "dry cooler"]
+    assert len(coolers) == 8 and len({round(i.position.x, 3) for i in coolers}) == 2
+    assert "outside its yard" not in {f.check for f in Joined([m], g, project).findings()}
 
 
 # ---------------------------------------------------------------- the pipes in the yard
 
-def test_every_unit_is_piped_both_ways_and_nothing_is_in_the_way(both):
+def test_every_unit_is_piped_both_ways_underground(both):
     _, m, _, model = both
     assert [f.message for f in model.findings() if "mechanical" in f.disciplines] == []
     ends = {(r.start, r.end) for r in m.runs}
     for i in m.items:
         if i.type in ("chiller", "dry cooler"):
             assert any(a == i.id for a, _ in ends) and any(b == i.id for _, b in ends), i.id
-    low = min(min(p[2] for p in model.points[r.id][:-2]) for r in m.runs if "-CH-" in r.id and r.type.endswith("return"))
-    assert low > 10 * 0.3048                                                                                 # overhead, until it comes down at its unit
+    for r in m.runs:
+        level = [p[2] for p, q in zip(model.points[r.id], model.points[r.id][1:]) if abs(p[2] - q[2]) < 1e-6]
+        assert max(p[2] for p in model.points[r.id]) < 1 and (r.route or all(z < -4 * 0.3048 or z == pytest.approx(3 * 0.3048) for z in level))
+        assert ("valve" in r.note) == ("-CH-" in r.id or "-DC-" in r.id)
+
+
+def test_each_loop_has_its_own_insulation(both):
+    _, m, _, _ = both
+    by = {r.id: r for r in m.runs}
+    assert by["CHWS-1"].diameter == pytest.approx((6.625 + 4) * 0.0254) and "with its insulation" in by["CHWS-1"].assumption
+    assert by["WWS-1"].diameter == pytest.approx(12.75 * 0.0254) and "not insulated" in by["WWS-1"].assumption
 
 
 def test_losing_a_chiller_is_traced_to_its_loop(both):
     _, m, e, model = both
     cut = m.model_copy(update={"runs": [r for r in m.runs if r.id != "CHWS-2-CH-3"]})
     short = [f.message for f in Joined([cut, e], model.g, this()).findings() if f.check == "not supplied"]
-    assert short == ["CHWS-2-H1 (chilled water supply) is to carry 1,700 kW of cooling and 850 kW is brought to it"]
+    assert short == ["CHWS-2-H (chilled water supply) is to carry 1,700 kW of cooling and 850 kW is brought to it"]
 
 
 def test_more_drawn_from_a_main_than_it_carries_is_named(both):
@@ -202,23 +329,14 @@ def test_the_pipe_schedule_has_every_pipe_with_its_length(both):
     assert rows["CHWS-1-CH-1"]["flow"] == pytest.approx(rows["CHWS-1"]["flow"] / 2, abs=1e-6)
 
 
-@pytest.mark.parametrize("load, share", [(4000, 0.0), (7000, 0.5), (12000, 1.0)])
+@pytest.mark.parametrize("load, share", [(4000, 0.0), (7000, 0.5), (10000, 0.3), (12000, 0.5), (12500, 1.0)])
 def test_the_yard_is_piped_at_other_loads(tmp_path, load, share):
-    g, project = building(tmp_path, it_load_kw=load, liquid_cooled_share=share), this(it_load=load)
+    def bigger(d):
+        d["yards"][1] |= {"width": "160 ft"}
+    g, project = building(tmp_path, bigger, it_load_kw=load, liquid_cooled_share=share), this(it_load=load)
     m, = alone(project, g)
-    yard = {i.id for i in m.items if i.room == "chillers"} | {r.id for r in m.runs}
-    assert [f.message for f in Joined([m], g, project).findings() if f.ids[0] in yard and f.check != "outside its room"] == []
-
-
-def test_pipes_find_a_free_way_and_say_so_when_there_is_none():
-    row = tuple((f"U{n}", 4.0 * n + 1, 4.0 * n + 3, 4.0, 12.0) for n in range(4))
-    (supply, back), = yard_pipes(row, (0.0, 17.0), (((8.0, 9.0), ("U0", "U1", "U2", "U3")),), 0.3, 0.5)
-    for headers, branches in (supply, back):
-        assert set(branches) == {"U0", "U1", "U2", "U3"} and headers[0][0] is None and all(p is not None for p, _ in headers[1:])
-    assert _laid(row, (0.0, 17.0), (((8.0, 9.0), ("U0", "U3")),), 0.3, 0.5, (0,), (0, 1))[0] == 0
-    close = tuple((k, a, b, 0.8, w1) for k, a, b, _, w1 in row)                                              # one lane in front, and six pipes
-    many = tuple(((5.0 + n, 5.5 + n), ("U0", "U3")) for n in range(3))
-    assert _laid(close, (0.0, 17.0), many, 0.3, 0.5, (0, 1, 2), (0, 1))[0] > 0
+    yard = {i.id for i in m.items if i.room == "chillers"} | {r.id for r in m.runs if not r.route}
+    assert [f.message for f in Joined([m], g, project).findings() if f.ids[0] in yard] == []
 
 
 def test_it_uses_electricals_own_heat_once_it_has_come(tmp_path):
@@ -324,13 +442,20 @@ def test_runs_with_far_too_many_points_are_refused(monkeypatch):
 
 def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
     g = building(tmp_path)
-    s = scene(g, Joined(alone(this(), g), g, this()))
+    m, = alone(this(), g)
+    s = scene(g, Joined([m], g, this()))
     layers = {l["name"]: l for l in s["layers"]}
     assert s["groups"][-1] == "Mechanical" and layers["pump"]["group"] == "Mechanical"
     assert [len(layers[n]["boxes"]) for n in ("dry_cooler", "chiller", "pump", "chilled_water_return")][:3] == [5, 5, 7]
     assert [n["label"] for n in layers["chiller"]["names"]] == [f"CH-{n}" for n in range(1, 6)] and layers["chiller"]["names"][0]["size"] == "1,000 kW"
     assert len(layers["routes"]["boxes"]) == 2                                                               # only the duct bank still waits
     assert not any(l["failed"] for l in s["layers"])
+    back, runs = layers["chilled_water_return"], [r for r in m.runs if r.type == "chilled water return"]     # round: a cylinder for each leg
+    assert back["boxes"] == [] and set(back["marks"]) == {r.id for r in runs} and {t[6] for t in back["tubes"]} == {round(r.diameter, 4) for r in runs}
+    model = Joined([m], g, this())
+    assert len(back["tubes"]) == len(back["marks"]) == sum(len(model.points[r.id]) - 1 for r in runs)
+    bends, loops = sum(len(model.points[r.id]) - 2 for r in runs), sum(r.route is not None for r in runs)
+    assert len(back["joints"]) == bends + 4 * loops                                                          # and at both ends of each long run, one for each pipe
     assert "chiller" not in {l["name"] for l in scene(g)["layers"]}
 
 

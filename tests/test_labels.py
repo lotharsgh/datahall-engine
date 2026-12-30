@@ -52,6 +52,23 @@ def overlap(p, q, ip, iq):
     return True
 
 
+@pytest.mark.parametrize("p, q", [((0, 0, 0), (5, 0, 0)), ((1, 2, 3), (1, 2, 9)), ((1, 2, 3), (4, 6, 3))])
+def test_a_round_pipes_wireframe_lies_on_its_surface(p, q):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node is not installed")
+    js = re.search(r"^function tubeEdges\(tubes, sides\) \{.*?^\}", PAGE.read_text(encoding="utf-8"), re.S | re.M).group(0)
+    out = subprocess.run([node, "-e", f"{js}\nconsole.log(JSON.stringify(tubeEdges([{json.dumps([*p, *q, 0.4])}], 20)));"],
+                         capture_output=True, text=True, check=True).stdout
+    flat = json.loads(out)
+    points, long = [flat[n:n + 3] for n in range(0, len(flat), 3)], math.dist(p, q)
+    assert len(points) == 2 * (20 * 2 + 4)                                                                  # two rings and four lines
+    for r in points:
+        along = sum((c - a) * (b - a) for a, b, c in zip(p, q, r)) / long
+        assert min(along, long - along) == pytest.approx(0, abs=1e-9)                                       # at one end or the other
+        assert math.dist(r, [a + (b - a) * along / long for a, b in zip(p, q)]) == pytest.approx(0.2)       # half its diameter out
+
+
 def test_text_runs_along_close_parallel_lines():
     # The left side of the plan: two vertical dimension lines 20 px apart.
     items = [label([100, 400], [100, 100], [-1, 0]), label([80, 400], [80, 100], [-1, 0])]

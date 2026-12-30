@@ -109,7 +109,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 `schedules/site.yaml` is the architect's: yards for outdoor equipment, areas to keep clear, and buried routes. Everywhere else outside is gravel that trucks may drive on, with no edge given. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
 
 - **The architect says where, the discipline says how big.** A run names a `route` and gives its own size; `SitePlan.path()` works out where it goes. Don't write coordinates for a run the site layout has a route for.
-- **Services in one route keep their order and working space through every turn**, so they can't cross. The first in `side_by_side` is on the left, going from the yard to the room.
+- **Services in one route keep their order and working space through every turn**, so they can't cross. They lie in the order their discipline sends them, the first on the left going from the yard to the room; `side_by_side` lists the kinds a route may hold. The mechanical stand-in sends each loop's supply and return as a pair.
 - **Edges are `outside_x0`, `outside_x1`, `outside_y0`, `outside_y1`**, as in the door schedule. In the studio's plan view they are top, bottom, left and right.
 - **Equipment names its yard** in `room`; it must stand inside it with the yard's `clear_around`, and nothing may stand outside a yard. Anything buried outside gets the gravel's `cover_under`.
 
@@ -118,7 +118,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 - **Runs with a path of their own get the same checks.** `run_space.py` works out the floor a run takes and the walls and floors it goes through. Low ones may not cross a doorway, a delivery's way or an area kept clear for trucks (`truck_headroom`); none may go through the racks; each has to reach what it says it serves. A hole in a wall or floor isn't a fault: it goes in the openings schedule.
 
 - **Yards keep room to drive between them.** `apart` is the least space from a yard to any other. One beside a room slides along its side to keep it from a yard round the corner, however long that one grows; `SitePlan.problems()` names any that are closer.
-- **Pipes overhead may cross working space** once they are `pipe_headroom` up, but not pass over equipment. The stand-in's yard pipes are routed in `engines/piping.py`: one level along the building and one away from it, so crossings never meet.
+- **Pipes overhead may cross working space** once they are `pipe_headroom` up, but not pass over equipment. Buried ones may pass under working space, but not under equipment in a yard. The stand-in's yard is in `engines/piping.py`: two rows of units facing an aisle that points at the building, long runs side by side under it, and branches that cross below them.
 
 - **A room has two heights.** `height` is the floor to the trusses (`clear_height_m` unless the room has its own), and `ceiling` is the false ceiling, left out when the room is open to the trusses. Doors, windows and deliveries go by `layout.top(room)`, the lower of the two. Pipes run between them: the checks name one that hangs in sight below a ceiling, unless it serves something in that room, or goes up into the trusses.
 - **Equipment inside stands on a raised pad** when its design lifts it off the floor by `pad_height`. `pads.py` works the pads out, and the door and delivery checks measure from the pad's edge.

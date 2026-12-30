@@ -1,188 +1,155 @@
-"""Overhead piping in a yard for the mechanical stand-in. SIMPLIFIED, NOT FOR DESIGN.
+"""The chiller yard for the mechanical stand-in: two rows of units facing an aisle, and the buried pipes under it.
+SIMPLIFIED, NOT FOR DESIGN.
 
-Each loop's supply and return is a header with a branch to every unit. Pipes going along the building run at
-one level and pipes going away from it at another, so two that cross never meet. Within a level each keeps to
-its own lane. The way from one point to the next is the shortest that is still free, with a cost for each
-change of level, so most go straight.
+The aisle points at the building. The units stand across it on either side with their pipe ends toward it, so
+they can be reached from the aisle and from their outer ends. Each loop's supply and return run the length of the
+aisle underground, one lane each, in line with the mains so they go straight into the building when the yard allows. The returns lie deeper than the supplies. A branch leaves each unit at a
+height people can work on, goes down beside the aisle to the level of its own long run, and lies flat to it: into a
+90 for the farthest unit and a tee for the others. So it passes over or under the other pipe of the pair without a dip.
 
-Everything here is in the yard's own directions: u along the building, w away from the yard's near edge.
+Everything here is in the yard's own directions: u along the building, w away from the yard's near edge, both in m.
 """
-import heapq
-from functools import lru_cache
-from itertools import product
+from dataclasses import dataclass
 
-CHANGE = 3.0                                         # m of extra length that a change of level counts for
-OFF = 0.35                                           # m from a unit's face to where its pipes come down
-ARM = 4.0                                            # m along the building past which a branch is a header of its own
-NOZZLES = 1.0                                        # m between a unit's supply and return, about
+STEP = 0.1                                           # how far a branch's place on its unit is moved at a time to miss another
+START = 0.4                                          # from the yard's edge to the first place a pipe may step sideways
 
 
-def _lines(units, wide, long, first, pitch):
-    """The lanes: (every u, every w, the w where pipes come down to each row of units, how far each row reaches).
+@dataclass(frozen=True)
+class Stand:
+    """Where one unit stands."""
+    kind: int                                        # which of the kinds it is
+    number: int                                      # from 1, in its kind
+    row: int                                         # 0 for the row nearer the yard's start along the building, 1 for the other
+    u: float                                         # its low corner
+    w: float
+    long: float                                      # its length, along u
+    wide: float
 
-    Lanes away from the building may only pass between units. Lanes along it are in front of each row.
-    """
-    us = [first + n * pitch for n in range(-int((first - long[0]) // pitch), int((long[1] - first) // pitch) + 1)]
-    rows = {}
-    for _, _, _, near, far in units:
-        rows[near] = max(rows.get(near, near), far)
-    ws, faces, behind = [], {}, 0.0
-    for near, far in sorted(rows.items()):
-        at = near - OFF
-        faces[near] = at
-        front = []
-        while at >= behind + wide / 2:
-            front.append(at)
-            at -= pitch
-        ws += front[::-1] or [near - OFF]
-        behind = max(behind, far)
-    return us, ws, faces
+    def face(self):
+        """Where its pipe end is along u."""
+        return self.u + self.long if self.row == 0 else self.u
 
 
-def _route(starts, goal, size, free, along, across, us, ws):
-    """The cheapest way through the lanes: [(level, i, j), ...] from one of the starts to the goal at either level; None when there is none.
+def two_rows(start, long, deep, clear, first, target, aisle, gap, kinds):
+    """Stand units in two rows across an aisle: (units, the aisle's middle along u).
+
+    The first kind has one row and the second the other, the way round that brings the aisle nearer to `target`.
+    A kind on its own is shared between the rows. One with more than a row holds puts the rest in the other row,
+    if there is room beside what is there. What fits in neither goes on past the far end. The platform's checks
+    find that, and rows too long for the yard.
 
     Args:
-        starts: Nodes to start from.
-        goal: (i, j).
-        size: (how many u lanes, how many w lanes).
-        free: Says whether a node may be used.
-        along, across: Say whether the step from lane i to i + 1 at w lane j, or from j to j + 1 at u lane i, may be used.
-        us, ws: The lanes.
+        start, long: The yard along the building.
+        deep: How far it reaches away from it.
+        clear: Kept free inside its edge.
+        first: From the edge facing the building to the first units: `clear`, or more when many pipes step sideways there.
+        target: Where the pipes go into the building, along u.
+        aisle: The aisle's width.
+        gap: Between units side by side.
+        kinds: [(how many, length, width), ...], two of them.
     """
-    best, came, line = {s: 0.0 for s in starts}, {}, [(0.0, s) for s in starts]
-    heapq.heapify(line)
-    while line:
-        far, here = heapq.heappop(line)
-        if far > best[here]:
-            continue
-        level, i, j = here
-        if (i, j) == goal:
-            way = [here]
-            while here in came:
-                here = came[here]
-                way.append(here)
-            return way[::-1]
-        steps = [((1 - level, i, j), CHANGE)]
-        if level == 0:
-            steps += [((0, k, j), abs(us[k] - us[i])) for k in (i - 1, i + 1) if 0 <= k < size[0] and along(min(i, k), j)]
-        else:
-            steps += [((1, i, k), abs(ws[k] - ws[j])) for k in (j - 1, j + 1) if 0 <= k < size[1] and across(i, min(j, k))]
-        for there, more in steps:
-            if there not in starts and not free(there):
-                continue
-            if far + more < best.get(there, float("inf")) - 1e-9:
-                best[there], came[there] = far + more, here
-                heapq.heappush(line, (far + more, there))
-    return None
+    room = deep - first - clear
+    widest = max((width for count, _, width in kinds if count), default=0.0)      # both rows are spaced alike, so units face each other
+    holds = max(1, int((room + gap + 1e-6) // (widest + gap)))
+    counts = [count for count, _, _ in kinds]
+    if 0 in counts:                                  # one kind: half in each row
+        k = counts.index(max(counts))
+        rows = [[k] * ((counts[k] + 1) // 2), [k] * (counts[k] // 2)]
+    else:
+        rows = [[k] * min(counts[k], holds) for k in (0, 1)]
+        for k in (0, 1):
+            for _ in range(counts[k] - rows[k].count(k)):
+                other = rows[1 - k]
+                (other if len(other) < holds else rows[k]).append(k)
+    reach = lambda row: max((kinds[k][1] for k in row), default=0.0)
+
+    def middle(low, high):
+        """The aisle's middle, as near the target as the rows on either side of it allow."""
+        first, last = start + clear + reach(low) + aisle / 2, start + long - clear - reach(high) - aisle / 2
+        return min(max(target, first), last) if first <= last else target
+
+    if abs(middle(rows[1], rows[0]) - target) < abs(middle(*rows) - target) - 1e-6:
+        rows.reverse()
+    center, found, made = middle(*rows), [], {}
+    for side, row in enumerate(rows):
+        at, before = first, dict(made)               # numbered out along one row and back along the other, so a loop with units in both has them across from each other
+        for place, k in enumerate(row):
+            _, length, width = kinds[k]
+            made[k] = made.get(k, 0) + 1
+            number = before[k] + row[place:].count(k) if k in before else made[k]
+            found.append(Stand(k, number, side, center - aisle / 2 - length if side == 0 else center + aisle / 2, at, length, width))
+            at += widest + gap
+    return found, center
 
 
-@lru_cache(maxsize=32)
-def yard_pipes(units, long, loops, wide, pitch):
-    """Headers and branches for every loop, in the order that leaves the fewest pipes without a free way.
+def aisle_for(across, wide, off, close):
+    """How wide an aisle has to be for pipes that take up `across` side by side under it, between the ones that come down along its edges."""
+    return across + 2 * (off + wide / 2 + close)
+
+
+def moved(center, aisle, begins, wide, off, close):
+    """How far the pipes have to step sideways to lie under the aisle: 0 when they can go straight."""
+    room = aisle / 2 - off - wide - close            # from the aisle's middle to the last lane on either side
+    low, high = center - room - min(begins), center + room - max(begins)
+    return min(max(0.0, low), high) if low <= high else (low + high) / 2
+
+
+def strip_for(count, wide, close):
+    """How much of the yard next to the building so many pipes need to step sideways, one behind the other."""
+    return START + count * (wide + close)
+
+
+def _steps(begins, lanes, gap):
+    """How far in from the yard's edge each pipe steps sideways to its lane: None for one that is in it already.
+
+    They step one behind the other, in the order that keeps each clear of the ones still on their first line.
+    """
+    right = sorted((n for n in range(len(begins)) if lanes[n] > begins[n] + 1e-3), key=lambda n: -begins[n])
+    left = sorted((n for n in range(len(begins)) if lanes[n] < begins[n] - 1e-3), key=lambda n: begins[n])
+    found = [None] * len(begins)
+    for order in (right, left):
+        for place, n in enumerate(order):
+            found[n] = START + place * gap
+    return found
+
+
+def buried(units, center, aisle, begins, loops, wide, off, close):
+    """The pipes under the aisle, in plan.
 
     Args:
-        units: ((id, u from, u to, w from, w to), ...).
-        long: (from, to): the yard along the building.
-        loops: (((where its supply main starts along u, its return's), (unit id, ...)), ...).
-        wide: The biggest pipe's outside diameter.
-        pitch: From one lane to the next.
+        units: {id: Stand}.
+        center, aisle: The aisle's middle along u, and its width.
+        begins: Where each main starts along the yard's edge, in the order they lie.
+        loops: [((its supply's place in `begins`, its return's), (unit id, ...)), ...].
+        wide: The widest pipe.
+        off: From a unit's face to where its pipes go down.
+        close: The least between a pipe that goes across, below the others, and the next one.
 
     Returns:
-        [(supply's, return's), ...], one for each loop. Each is (headers, {unit id: (which header, its line)}), and a
-        header is (which header it joins, its line): None for the first, which starts over the main. A line is
-        [(u, w, level), ...], where level 0 is the lower of the two and 1 the higher. A branch starts at its header
-        and ends over the place it comes down at its unit.
+        [(supply's, return's), ...], one for each loop. Each is (its lane along u, where it steps over to it or None,
+        where it ends, {unit id: where its branch goes across along w}).
     """
-    count, best = len(loops), None
-    orders = dict.fromkeys((tuple(range(count)), tuple(reversed(range(count))), (count - 1, *range(count - 1)), (*range(1, count), 0)))
-    for order, ways in product(orders, ((0, 1), (1, 0))):
-        missed, found = _laid(units, long, loops, wide, pitch, order, ways)
-        if best is None or missed < best[0]:
-            best = missed, found
-        if not missed:
-            break
-    return best[1]
+    shift = moved(center, aisle, begins, wide, off, close)
+    lanes, pitch = [b + shift for b in begins], wide + close
+    steps, taken, found = _steps(begins, lanes, wide + close), [], []
 
+    def across(unit, want, lane):
+        """A place along w where a branch meets no other: the nearest to where it is wanted, still on its unit."""
+        a, b = sorted((lane, unit.face() + (off if unit.row == 0 else -off)))
+        low, high = unit.w + wide / 2, unit.w + unit.wide - wide / 2
+        free = lambda w: all(abs(w - other) >= wide + close - 1e-6 or b + pitch <= c or d + pitch <= a for other, c, d in taken)
+        tries = sorted((low + n * STEP for n in range(int((high - low) / STEP) + 1)), key=lambda w: abs(w - want))
+        place = next((w for w in [min(max(want, low), high), *tries] if free(w)), want)
+        taken.append((place, a, b))
+        return place
 
-def _laid(units, long, loops, wide, pitch, order, ways):
-    """The pipes with the loops, and each loop's supply (0) and return (1), laid in one order: (how many found no free way, what yard_pipes() returns)."""
-    us, ws, faces = _lines(units, wide, long, loops[0][0][0], pitch)
-    size, box = (len(us), len(ws)), {u[0]: u for u in units}
-    nearest = lambda u, among: min(among, key=lambda i: abs(us[i] - u))
-    landing = {}                                     # {(unit, 0 for supply or 1 for return): the lanes where its pipe comes down}
-    for key, u0, u1, near, _ in units:
-        inside = [i for i in range(len(us)) if u0 + wide / 2 <= us[i] <= u1 - wide / 2]
-        s = nearest((u0 + u1 - NOZZLES) / 2, inside)
-        r = nearest((u0 + u1 + NOZZLES) / 2, [i for i in inside if i != s])
-        for way, i in enumerate((s, r)):
-            landing[key, way] = i, ws.index(faces[near])
-    mains, left = {}, set(range(len(us)))
-    for n, (starts, _) in enumerate(loops):
-        for way, u in enumerate(starts):
-            mains[n, way] = nearest(u, left)
-            left.discard(mains[n, way])
-    kept = {(i, j): key for key, (i, j) in landing.items()} | {(i, 0): key for key, i in mains.items()}      # places only one pipe may use
-    used, down, missed = {}, set(faces.values()), []
-
-    def along(i, j):
-        """Lanes along the building are clear of units; the one where pipes come down is left for that."""
-        return ws[j] not in down
-
-    def across(i, j):
-        """A lane away from the building may cross a row only between its units."""
-        return not any(u0 - wide / 2 < us[i] < u1 + wide / 2 and ws[j] < far and near < ws[j + 1] for _, u0, u1, near, far in units)
-
-    def go(starts, key, name):
-        """Route to a landing and take the lanes; straight there when no way is free, and the platform's checks find what it hits."""
-        goal = landing[key]
-        way = _route(starts, goal, size, lambda n: n not in used and kept.get(n[1:], key) in (key, name), along, across, us, ws)
-        if way is None:
-            missed.append(name)
-            _, i, j = first = min(starts, key=lambda s: (abs(us[s[1]] - us[goal[0]]) + abs(ws[s[2]] - ws[goal[1]]), s))
-            way = [first, (1, i, j), (1, i, goal[1]), (0, i, goal[1]), (0, *goal)]
-        return way
-
-    found = [None] * len(loops)
-    for n in order:
-        ids, pair = loops[n][1], []
-        for way in ways:
-            start = (mains[n, way], 0)
-            place = lambda key: (abs(us[landing[key, way][0]] - us[start[0]]) + 2 * abs(ws[landing[key, way][1]] - ws[0]), key)
-            arms, part_of, tees = [], {}, {}         # [(its lanes, the unit at its end), ...]; {node: arm}; {arm: the furthest place something joins it}
-            taken = set()                            # the places something joins a header: one pipe at each
-            joins = []                               # [(arm, unit or arm that joins it, its lanes), ...]
-            for key in sorted(ids, key=place, reverse=True):
-                path = go({node for node in part_of if node[1:] not in taken} or {(0, *start), (1, *start)}, (key, way), (n, way))
-                here = part_of.get(path[0])
-                along_it = sum(abs(us[a[1]] - us[b[1]]) for a, b in zip(path, path[1:]))
-                if here is not None:
-                    taken.add(path[0][1:])
-                    tees[here] = max(tees.get(here, 0), arms[here][0].index(path[0]))
-                if here is None or along_it > ARM:   # far from every header so far: the next ones can join it here
-                    arms.append((path, key))
-                    joins.append((here, len(arms) - 1, None))
-                    for node in path[:-1]:
-                        part_of.setdefault(node, len(arms) - 1)
-                else:
-                    joins.append((here, key, path))
-                used.update(dict.fromkeys(path, (n, way)))
-                used.update({(level, *spot): (n, way) for level in (0, 1) for spot in (landing[key, way], start)})
-            spot = lambda path: [(us[i], ws[j], level) for level, i, j in path]
-            headers, branches, number = [], {}, {}
-            for a, (path, key) in enumerate(arms):   # what is past the last thing to join is that unit's own branch
-                parent = next(p for p, what, _ in joins if what == a)
-                if a and a not in tees:
-                    branches[key] = (number[parent], spot(path))
-                    continue
-                number[a] = len(headers)
-                last = tees.get(a, 0) + 1            # a step past it, so the unit's own branch doesn't start in another
-                while last < len(path) - 1 and path[last][1:] == path[last - 1][1:]:
-                    last += 1
-                last = min(last, len(path) - 1)
-                headers.append((None if parent is None else number[parent], spot(path[:last + 1])))
-                branches[key] = (number[a], spot(path[last:]))
-            branches |= {what: (number[p], spot(path)) for p, what, path in joins if path}
-            pair.append((headers, branches))
-        found[n] = tuple(pair[ways.index(way)] for way in (0, 1))
-    return len(missed), found
+    for mains, ids in loops:
+        pair = []
+        for way, n in enumerate(mains):
+            # Four places on each pair of units that face each other, taken in turn, so their branches pass between one another.
+            want = lambda u: u.w + u.wide / 2 + (2 * way + u.row - 1.5) * (wide + close)
+            branches = {key: across(units[key], want(units[key]), lanes[n]) for key in ids}
+            pair.append((lanes[n], steps[n], max(branches.values()), branches))
+        found.append(tuple(pair))
+    return found

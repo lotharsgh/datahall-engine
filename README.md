@@ -137,7 +137,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `catalog/pipe_us.yaml`, `catalog/breakers_us.yaml` | US steel pipe by nominal size (ASME B36.10M); standard breaker ratings (NEC 240.6) |
 | `workflow.py` | Who can start, what is assumed, owed and out of date; schedules made from the designs; the joined report |
 | `coordination.py` | The form every discipline sends its design in, its reader, and the checks across disciplines when they are joined |
-| `engines/piping.py` | The mechanical stand-in's overhead pipes in the yard: headers, branches and the free way between them |
+| `engines/piping.py` | The mechanical stand-in's yard: two rows of units facing an aisle, and the buried pipes under it |
 | `pads.py` | The raised concrete pads under equipment inside: how far they reach, and which ones are shared |
 | `run_space.py` | The floor a pipe, duct bank or tray takes, and the holes it needs in walls, floors and the roof |
 | `doorways.py` | The floor to keep clear at each door, and whether a delivery can still get through a room past the equipment in it |
@@ -157,7 +157,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 999 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1027 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -182,7 +182,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (999 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (1027 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

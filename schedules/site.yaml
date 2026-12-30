@@ -13,7 +13,7 @@ yards:                          # the only places equipment may stand outside. l
     label: Generator yard
     side: outside_x0
     beside: electrical          # centered on this room
-    from_building: 40 ft        # room to drive between
+    from_building: 54 ft        # room to drive between, and for the chiller yard round the corner to line up with its room
     length: 130 ft
     width: 110 ft               # a transformer, a generator and outdoor switchgear for each block
     clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
@@ -24,8 +24,8 @@ yards:                          # the only places equipment may stand outside. l
     beside: mechanical          # straight out from it, or as near as `apart` allows
     apart: 30 ft                # from any other yard, so a truck crane or a telehandler can pass between them; TBD civil engineer
     from_building: 40 ft
-    length: 112 ft
-    width: 100 ft               # two rows of units
+    length: 126 ft              # two rows of units, dry coolers in both if it comes to that, and an aisle that points at the building
+    width: 112 ft               # six units side by side on each side of an aisle
     clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
     walls: 3
 
@@ -53,7 +53,7 @@ routes:                         # buried, one trench each. The engine works out 
     from_building: 6 ft
     enters: outside_y0
     inside: 4 ft
-    side_by_side:               # in this order all the way; the first is on the left, going from the yard to the room
+    side_by_side:               # what it may hold. The mechanical engineer's design says in what order they lie
       - chilled water supply
       - chilled water return
       - warm water supply       # the liquid-cooled racks' own loop

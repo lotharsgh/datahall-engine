@@ -12,3 +12,4 @@ columns:
   - {name: long, label: Length, is: length}
   - {name: flow, label: Flow, is: flow, required: true}
   - {name: speed, label: Water speed, is: speed}
+  - {name: note, label: Notes}
