@@ -4,15 +4,23 @@
 
 [![Open in Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://lotharsgh-datahall-engine-app-2jf9vm.streamlit.app)
 
-**Try it live:** [lotharsgh-datahall-engine-app-2jf9vm.streamlit.app](https://lotharsgh-datahall-engine-app-2jf9vm.streamlit.app). Move the sliders and watch the hall, checks and calculation package update. (If it has been idle, it takes about a minute to wake up.)
+**Try it live:** [lotharsgh-datahall-engine-app-2jf9vm.streamlit.app](https://lotharsgh-datahall-engine-app-2jf9vm.streamlit.app). Move the IT load slider and watch every discipline's equipment and checks follow. (If it has been idle, it takes about a minute to wake up.)
 
-https://github.com/user-attachments/assets/d6076380-8249-4f63-9788-563d78b2cc25
+**A platform that joins the disciplines of a data center design.** Each discipline works from the others' results and sends back its own design. The platform puts them in one model and finds the conflicts that no single discipline can see in its own files.
 
-*The video shows the earlier Plotly view. The studio now uses a three.js viewer with dimensions from the rules and a plan view.*
+![The whole site: generator yard, duct banks, chiller yard, buried pipes and the building](docs/images/site.jpg)
 
-A small, auditable design engine for data center halls. You give it requirements (IT load, rack density, design criteria) and it computes a coordinated design. Every number traces back to its formula, inputs, assumption and source. An AI design agent answers what-if questions using only computed results and writes a calculation package for each scenario.
+*A 10 MW design. The racks set the heat, the heat sets the chillers and dry coolers, their power sets the generators, and the building, yards, pipes and duct banks follow. All of it is computed from the inputs, and every number traces back to its formula, assumption and source.*
 
-> The engineering rules here are simplified and illustrative, not for construction. The point of the project is the engine: how requirements become traceable, coordinated engineering outputs.
+![The same site at 12 MW and less liquid cooling, with what no longer fits in red](docs/images/overloaded.jpg)
+
+*The same site asked for 12 MW, with less of it cooled by liquid. What no longer fits turns red, and the checks say why: "GEN-8 (generator) reaches 3'-8" outside Generator yard; it needs 12'-0" round it".*
+
+![The mechanical room: pumps, their drives, supply pipes overhead and returns under the floor](docs/images/mechanical_room.jpg)
+
+*The mechanical room with the building hidden. Supplies cross near the trusses; returns drop through their pumps and leave under the floor, one level below the supplies.*
+
+> **The engineering here is simplified and not for construction.** The mechanical and electrical designs come from stand-in engines with placeholder numbers, so the platform has something to join. A discipline's own engine, in any language, takes a stand-in's place by reading one file and writing one: see [connecting an engine](docs/connecting_an_engine.md).
 
 
 ## What it does
@@ -43,7 +51,7 @@ A small, auditable design engine for data center halls. You give it requirements
 - **Door schedule.** Under Schedules in the studio's sidebar, every door in a table: move, resize, add or delete one and the drawing, checks and report follow. Adding a door offers only rooms that share a wall and says how big a door fits there as it is typed, keeping the trim and some finished wall clear of the side walls (8 in, set in `architectural.yaml`). Inside doors open into the room you reach from the lobby and outside doors open out, unless the schedule says otherwise; the studio works out the hand (LH, RH, LHR, RHR), the drawing shows each swing, and doors that hit each other or a wall fail by name. An entry can also be a roll-up door, or an open side with no door. An edit that can't work (a deleted door a delivery needs) says why, and the last doors that worked stay on screen. A new door starts at the default size in the rule file, with a sketch of where it lands in its wall. Tick a door in the table and *Edit door* opens the same fields filled in, to move it to another wall or change anything about it; *Delete door* names the ticked doors and asks before they go. The drawing follows the fields while a door or window is added or edited, before anything is saved. Undo and redo step through every change. On your own computer, *Save to project* writes `schedules/doors.yaml`, changing only the lines of doors that changed so comments stay; the online studio offers that file as a download instead. The page is public, so a length takes a plain measurement only, never a formula.
 - **One form for every discipline.** Each discipline's engine sends a YAML file in the same form: *items* (chillers, transformers, switchgear) as boxes with what they give and need, and *runs* (pipes, duct banks, busway) along a path. `coordination.py` joins the files with the building and finds what no single discipline can see in its own: a chilled water pipe through a duct bank, equipment nothing feeds, equipment or a low pipe in front of a door, a run through the racks or one that stops short of what it serves, racks without enough power or cooling, a buried run too shallow or too close to another, a pipe through the footing. Files hold measurements only, never formulas, so a file from someone else can't run code. The distances are in `templates/template.yaml`, each with its source.
 - **Site layout.** `schedules/site.yaml` says where things go outside: yards for generators and chillers, a concrete pad at the truck door to keep clear, and buried routes, with open gravel for trucks everywhere else. A route names its yard, its room and what runs in it side by side; the engine works out the path, keeping each service's order and working space through every turn, deep enough for trucks to pass over. Equipment outside a yard or too near its yard's edge fails, and so do routes that run into each other. It all moves with the building, and the viewer draws it.
-- **Discipline engines, joined.** `engines/` holds a simplified stand-in for the mechanical engineer's engine, not for design. It reads the racks' heat, the site layout and the mechanical room; sizes two loops, chillers for the heat that leaves by air and dry coolers for the racks' liquid heat, with a spare of each; and sends back chillers, dry coolers, pumps, pipes and the power they need. Raise the IT load and it runs again: when the units outgrow the architect's yard or the pumps outgrow the room, the check says so and the drawing turns them red. A real design in `designs/`, or uploaded to the studio, takes its place.
+- **Discipline engines, joined.** `engines/` holds a simplified stand-in for the mechanical engineer's engine, not for design. It reads the racks' heat, the site layout and the mechanical room; sizes chilled water loops for the heat that leaves by air and a warm water loop with dry coolers for the racks' liquid heat, with a spare of each unit; and sends back chillers, dry coolers, pumps with their drives, every pipe between them with its size and insulation, and the power they need. Raise the IT load and it runs again: when the units outgrow the architect's yard or the pumps outgrow the room, the check says so and the drawing turns them red. A real design in `designs/`, or uploaded to the studio, takes its place.
 - **Two engines that feed each other.** The electrical stand-in, also not for design, reads the power each chiller, dry cooler and pump needs and sizes the site in 2,500 kW blocks, one of them spare: a transformer, a generator and outdoor switchgear in the yard, a duct bank to the building, UPS units with batteries, and a distribution board. The UPS units' heat goes back to mechanical, and the two run in turn until neither changes. The joined result says what feeds what, down to each pump, writes the panel schedule, and gives the current from the utility.
 - **Exchange with outside engines.** An engine reads one file of inputs and writes one design file, in any language: see [`docs/connecting_an_engine.md`](docs/connecting_an_engine.md). The studio offers each discipline's inputs, takes its design back in place of the stand-in, says when a design is out of date and which input changed, and gives the joined report across all of them. An uploaded file is only read, never saved or run, and only its sender sees it.
 - **One template for every project.** No discipline can start without someone else's results. `templates/template.yaml` says what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources; `project.yaml` holds only what is particular to one project. `python workflow.py [folder of designs]` prints who can start, who is waiting and for whom, what is assumed, what is still owed, and whose design is out of date because something it used has changed; then the equipment and buried-run schedules and the checks across disciplines. What each schedule holds is a file in `templates/schedules/`.
@@ -184,7 +192,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1034 tests; engine, rules, units, drawing standard and viewer at 100% line coverage; app and agent exercised by hand)
+- [x] Test suite (1034 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions
@@ -196,7 +204,11 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 - [x] Drawing standard: layer styles, fail style and dimension style, separate from design rules
 - [x] 3D viewer (three.js) from a scene description, with a plan view and dimensions from the rules, embedded in the studio
 - [x] Remove the Plotly fallback: one viewer, one set of display units
-- [ ] Re-record the demo video with the three.js viewer
+- [x] A shared form for every discipline's design, with checks across them: clashes, clearances, cover, reach, what feeds what
+- [x] Site layout: yards, buried routes and areas to keep clear
+- [x] Stand-in mechanical and electrical engines that feed each other, and an exchange for outside ones
+- [ ] Cooling inside the data hall: coolant distribution units and air units
+- [ ] A new demo video
 - [x] Structural: thickened slab edge as the perimeter footing, checked against the frost depth; slab and footing rebar (counts, spacing, cover), 20 ft stock pieces with 40-diameter laps staggered on alternate bars, ties, 2 bottom and 1 top footing bars, corner details (L, overlap or U clamp) with 50-diameter corner laps, and ties at each corner (start, spacing and count per side, mirrored by default, with a minimum clearance from the corner square, and no tie inside the corner square allowed to run through any of the other side's bars), tie cut lengths with 135° and 90° hook allowances, three tie types, clear spacing between the footing's bar layers, and the slab mat's cover measured to its upper layer; all drawn in the viewer
 - [x] Units: values written in US units (`20 ft`, `8 in`) convert to SI on load; internal units enforced; a formula unit check catches mixed dimensions and hidden conversion factors; bar sizes per area from a rebar catalog, with rebar weights
 - [x] Display units: `settings.yaml` chooses US or SI for the report, the studio, the viewer's dimensions and tooltips, and the agent
@@ -207,7 +219,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 - [x] Windows: sizes by type from a catalog, placed like doors, with a check that openings don't overlap
 - [ ] Rigid insulation outside the footings, covered by the wall finish (the slab size doesn't change)
 - [ ] Structural: rack footprint load, rack anchorage and overturning checks
-- [ ] Every discipline represented: mechanical (cooling units, chillers), electrical (busway, generators), fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
+- [ ] Every discipline represented: busway over the racks, fire protection, telecom, controls (BMS sensors, leak detection), architectural roof and walls
 - [ ] A user manual per discipline: generated from the rule files (inputs, units, assumptions, sources, checks, worked examples), plus written pages on the decisions behind them
 - [ ] Penetrations: a schedule of pipes, conduits and openings through the slab and footings (service, size, location, sleeve or blockout, source), with checks per penetration (edge and corner distances, keep-outs, footing crossings), bars cut at cover around openings plus trim bars, and clashes drawn in the fail style; later generated by the other disciplines' layouts
 - [ ] Grounding: a ground grid in the soil under the slab or past the footings (spacing, conductor size, depth, rods), bonding busbars and their risers, the footing rebar checked as a concrete-encased (Ufer) electrode, and checks that the grid clears the footings; sources NEC 250, TIA-607 and IEEE 80/142, values confirmed by an electrical engineer
