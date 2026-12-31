@@ -203,3 +203,20 @@ def test_a_slanting_leg_is_cut_up_and_a_straight_one_is_not():
     assert len(pieces([(0, 0, 1), (1e6, 1e6, 1)], 0.1, 0.1)) == 500
     (_, low, high), = pieces([(0, 0, -1), (0, 0, 0.3)], 0.5, 0.5)
     assert (low, high) == pytest.approx((-1, 0.3))
+
+
+def test_equipment_needs_its_front_clear():
+    """What was wrong with batteries behind their UPS units: against the wall, with something in front of them."""
+    g = sample_graph()
+    x, y = (g.get(f"ups_battery_{k}_m") for k in "xy")
+    def cabinet(key, at, side, **more):
+        return {"id": key, "type": "battery", "room": "ups_battery", "position": {"x": x + at, "y": y + 3}, "size": {"length": 0.75, "width": 3, "height": 2},
+                "front": {"side": side, "space": 1.2}} | more
+    def told(*items):
+        design = read_design({"discipline": "electrical", "source": "t", "items": list(items)}, "e")
+        return [(f.ids, f.message) for f in Joined([design], g, this()).findings() if f.check == "no access"]
+    assert told(cabinet("B-1", 0, "x1"), cabinet("B-2", 3, "x0")) == []                                       # an aisle between them
+    blocked = told(cabinet("B-1", 0, "x1"), cabinet("B-2", 0.8, "x1"))
+    assert [ids for ids, _ in blocked] == [("B-1", "B-2")] and "to work on it; B-2 (battery) is 2" in blocked[0][1]
+    assert "the wall is" in told(cabinet("B-1", 0.2, "x0"))[0][1]
+    assert told(cabinet("B-1", 0, "x1"), cabinet("B-2", 0.8, "x1", bottom="3 m above floor")) == []            # overhead, out of the way

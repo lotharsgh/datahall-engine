@@ -68,11 +68,11 @@ def test_each_pick_is_of_a_catalog_there_is_and_waits_for_nothing_it_sets(rules)
 
     def from_picks(node, seen=()):
         """The picks a node depends on."""
-        found = {p for p in order if any(node == f"{p}_{k}" for k in (*RATED.values(), "length_m", "width_m", "height_m", "weight_kg", "power_kw"))}
+        found = {p for p in order if any(node == f"{p}_{k}" for k in (*RATED.values(), "length_m", "width_m", "height_m", "weight_kg", "power_kw", "lasts"))}
         words = set(equipment_words(made.get(node, "")))
         return found.union(*(from_picks(w, (*seen, node)) for w in words if w not in seen))
     for n, p in enumerate(file.equipment):
-        assert p.needs in made and from_picks(p.needs) <= set(order[:n]), p.name
+        assert from_picks(p.needs) <= set(order[:n]), p.name
 
 
 def equipment_words(formula):

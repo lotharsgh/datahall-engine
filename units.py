@@ -149,7 +149,7 @@ def read_amount(value, kind):
 
     Args:
         value: A number in the internal unit, or text such as "12 in".
-        kind: A key of AMOUNTS, "share" (0 to 1), "factor" (1 to 10), "count" (a whole number) or "text".
+        kind: A key of AMOUNTS, "share" (0 to 1), "factor" (1 to 10), "minutes" (up to 240), "count" (a whole number) or "text".
 
     Returns:
         A number in the internal unit, or the text itself.
@@ -170,6 +170,10 @@ def read_amount(value, kind):
     if kind == "factor":
         if not number or not 1 <= value <= 10:
             raise ValueError(f"can't read '{str(value)[:40]}'; write a number from 1 to 10")
+        return value
+    if kind == "minutes":
+        if not number or not 0 < value <= 240:
+            raise ValueError(f"can't read '{str(value)[:40]}'; write a number of minutes, up to 240")
         return value
     if number and abs(value) < 1e9:
         return float(value)

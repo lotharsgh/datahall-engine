@@ -110,6 +110,12 @@ class Size(Strict):
     height: Length = Field(gt=0)
 
 
+class Front(Strict):
+    """The side equipment is worked on from, and the clear floor that takes."""
+    side: Literal["x0", "x1", "y0", "y1"]            # its low or high side along x or y
+    space: Length = Field(gt=0)
+
+
 class Item(Entry):
     """One piece of equipment, as an upright box."""
     position: Position
@@ -118,6 +124,7 @@ class Item(Entry):
     room: str | None = None                          # the room or yard it must stand in
     weight: Weight | None = Field(default=None, ge=0)
     clearance: Length = Field(default=0.0, ge=0)     # working space on every side
+    front: Front | None = None                       # nothing else may stand here, and no wall
     gives: Supply = Supply()
     needs: Supply = Supply()
     model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
@@ -368,7 +375,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -474,11 +481,34 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
 
     def _told(self):
         """What the disciplines' own engines say they could not do."""
         return [Finding("not worked out", (), (d.discipline,), f"{d.discipline}: {text}") for d in self.designs for text in d.problems]
+
+    def _access(self):
+        """Equipment that can't be worked on: something stands in front of it, or a wall does."""
+        found = []
+        for item in (i for i in self.items if i.front):
+            (x, y, _), (dx, dy, _), space = item.corner(self.ground), item.sides(), item.front.space
+            low, high = [x, y], [x + dx, y + dy]
+            axis, far = "xy".index(item.front.side[0]), item.front.side[1] == "1"
+            low[axis], high[axis] = (high[axis], high[axis] + space) if far else (low[axis] - space, low[axis])
+            wants = f"{self.label(item.id)} needs {self.shown(space)} clear in front of it, to work on it"
+            for other in self.items:
+                if other is item or other.room != item.room or other.bottom.z(self.ground) > HEAD:
+                    continue
+                (a, b, _), (da, db, _) = other.corner(self.ground), other.sides()
+                if min(high[0], a + da) - max(low[0], a) > TOUCH and min(high[1], b + db) - max(low[1], b) > TOUCH:
+                    gap = a - low[0] if (axis, far) == (0, True) else high[0] - a - da if axis == 0 else b - low[1] if far else high[1] - b - db
+                    found.append(self.finding("no access", (item.id, other.id), f"{wants}; {self.label(other.id)} is {self.shown(max(gap, 0.0))} away", (x, y, 0.0)))
+            if item.room in self.rooms:
+                start, size = (self.g.get(f"{item.room}_{k}_m") for k in (("x", "length") if axis == 0 else ("y", "width")))
+                short = high[axis] - start - size if far else start - low[axis]
+                if TOUCH < short:
+                    found.append(self.finding("no access", (item.id,), f"{wants}; the wall is {self.shown(max(space - short, 0.0))} away", (x, y, 0.0)))
+        return found
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -854,6 +884,7 @@ class Joined:
 
 
 FOOTING = "footing"
+HEAD = 2.0                                           # m above the floor: what hangs higher is out of the way of someone working
 
 
 def _footings(g):

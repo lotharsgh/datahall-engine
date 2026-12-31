@@ -1,8 +1,8 @@
-# Lithium battery cabinets for the UPS units. rating: what one gives for the time it lasts. length: along the front.
+# Lithium battery cabinets for the UPS units. rating: the most one gives, for so many minutes. length: along the front.
 # From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
 # every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
 catalog: batteries
 rated_in: kW
 units:
-  - {unit: EnergyCore Li7-18, maker: Vertiv, rating: 183.6 kW, length: 600 mm, width: 750 mm, height: 2000 mm, weight: 1283 lb, assumption: "7 minutes, 18 modules", source: "vertiv.com, EnergyCore battery cabinets"}
-  - {unit: EnergyCore Li5-18, maker: Vertiv, rating: 263 kW, length: 600 mm, width: 750 mm, height: 2000 mm, weight: 590 kg, assumption: "5 minutes at the end of its life, 18 modules", source: Vertiv EnergyCore data sheet SL-71271}
+  - {unit: EnergyCore Li7-18, maker: Vertiv, rating: 183.6 kW, length: 600 mm, width: 750 mm, height: 2000 mm, weight: 1283 lb, minutes: 7, assumption: "7 minutes, 18 modules", source: "vertiv.com, EnergyCore battery cabinets"}
+  - {unit: EnergyCore Li5-18, maker: Vertiv, rating: 263 kW, length: 600 mm, width: 750 mm, height: 2000 mm, weight: 590 kg, minutes: 5, assumption: "5 minutes at the end of its life, 18 modules", source: Vertiv EnergyCore data sheet SL-71271}

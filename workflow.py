@@ -149,6 +149,7 @@ class Workflow:
         self.content = {PROJECT: {**project.given, **usual, "equipment": project.equipment}}
         if g is not None:
             built = _from_the_building(g, project)
+            self.content[PROJECT]["battery_time"] = g.get("battery_run_time")           # as the rules have it: the project's, or the usual
             self.content |= {o: built[o] for o in self.template.from_the_building_model if o in built}
         for d in self.designs.values():
             sent = d.as_sent()

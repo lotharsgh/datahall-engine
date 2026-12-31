@@ -28,6 +28,7 @@ class _Listed(BaseModel):
     height: str
     weight: str | None = None
     power: str | None = None                         # what it draws at its rating
+    minutes: float | None = Field(default=None, gt=0)      # how long it gives its rating, for a battery
     coldest_water: float | None = None               # °F: its rating holds for water no colder than this
     assumption: str = ""
     source: str = Field(min_length=1)
@@ -94,6 +95,8 @@ def _unit(listed, rated_in):
     amounts |= {"weight_kg": (listed.weight, "kg")} if listed.weight else {}
     amounts |= {"power_kw": (listed.power, "kW")} if listed.power else {}
     values = {k: to_internal(text, unit) for k, (text, unit) in amounts.items()}
+    if listed.minutes:
+        amounts["lasts"], values["lasts"] = (listed.minutes, ""), listed.minutes
     for k, value in values.items():
         if not value > 0:
             raise ValueError(f"{listed.unit}: {k} must be more than 0")

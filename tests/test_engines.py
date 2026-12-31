@@ -645,7 +645,7 @@ def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, 
 # ---------------------------------------------------------------- electrical, and the two together
 
 ELECTRICAL = EngineRules.model_validate(read_yaml(electrical.RULES))
-LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "mechanical_kw": (1255, "kW", "t")}
+LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "battery_time": (5, "", "t"), "mechanical_kw": (1255, "kW", "t")}
 
 
 @pytest.mark.parametrize("ex", [pytest.param(e, id=f"{n}-{e.node}") for n, e in enumerate(ELECTRICAL.examples, 1)])

@@ -5,3 +5,9 @@ inputs:
     from_project: it_load            # the value is in project.yaml
     units: kW
     category: requirement
+  - name: battery_run_time
+    from_project: battery_time       # when project.yaml gives it; until then:
+    value: 5
+    category: requirement
+    assumption: "minutes the batteries carry the whole load, while the generators start and take over"
+    source: "TBD: owner with electrical engineer"

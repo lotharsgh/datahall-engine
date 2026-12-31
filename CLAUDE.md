@@ -134,6 +134,7 @@ An engine for one discipline writes one file, in the form every discipline share
 discipline: mechanical
 source: who or what made it      # required; an entry can give its own
 status: preliminary              # or confirmed
+                                 # front: {side: x1, space: 48 in}, on an item: the side it is worked on from, and the floor to keep clear there
 space:                           # optional: the least room it needs in a yard or a room, now and grown
   - {place: chiller_yard, length: 115 ft, width: 110 ft, later_length: 118 ft, later_width: 178 ft, why: 11 units}
 problems: []                     # optional: what the engine could not work out, a sentence each

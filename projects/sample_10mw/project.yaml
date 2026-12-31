@@ -10,6 +10,8 @@ location: Albuquerque, New Mexico
 # rack_weight: 2650 lb
 # liquid_cooled_share: 0.7
 
+# battery_time: 5               # minutes the batteries carry the whole load; without it, the usual in rules/project.yaml
+
 equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
   chiller: TCAA220
   dry_cooler: LVZ140

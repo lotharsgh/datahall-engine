@@ -8,6 +8,7 @@ project_inputs:                 # is: the kind of value. optional: the rule file
     - {name: kw_per_rack, is: power, optional: true}              # these three come with the hardware: give them
     - {name: rack_weight, is: weight, optional: true}             # when it is chosen, and until then white space
     - {name: liquid_cooled_share, is: share, optional: true}      # uses the stand-in rack in its rule file
+    - {name: battery_time, is: minutes, optional: true}           # how long the batteries carry the whole load
   site:
     - {name: location, is: text}
     - {name: frost_depth, is: length, optional: true}

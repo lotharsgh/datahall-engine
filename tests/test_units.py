@@ -318,3 +318,10 @@ def test_a_factor_is_from_1_to_10():
     for wrong in (0.5, 11, "2", True):
         with pytest.raises(ValueError, match="a number from 1 to 10"):
             read_amount(wrong, "factor")
+
+
+def test_minutes_are_a_plain_number():
+    assert read_amount(5, "minutes") == 5
+    for wrong in (0, 241, "5 min"):
+        with pytest.raises(ValueError, match="a number of minutes"):
+            read_amount(wrong, "minutes")

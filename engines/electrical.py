@@ -80,10 +80,12 @@ def share_racks(v, others):
 
 
 def ups_rows(v, g, homes, fronts, total, on_pad, heat):
-    """The UPS units and their batteries in rows down the rooms: ([UPS, ...], [battery, ...]), in the same order.
+    """The UPS units and their batteries in rows down the rooms: ([UPS, ...], [batteries, ...]), in the same order.
 
-    A pair of rows faces each other across an aisle. A room takes as many pairs side by side as it needs and holds,
-    and the next room takes the rest. Those with no place go on past the end of a row, where the platform's checks find them.
+    Each row of UPS units faces its own batteries across an aisle, so that both can be worked on from the front. The
+    next row is the other way round, back to back with it. A room takes as many rows side by side as it needs and
+    holds, with a walk between their aisles at the door's end, and the next room takes the rest. Those with no place
+    go on past the end of a row, where the platform's checks find them.
 
     Args:
         v, g: The rules' values, and their Graph.
@@ -93,20 +95,25 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
         on_pad: How high they stand.
         heat: What each one needs.
     """
-    ups, battery, aisle, back = size(v, "ups"), v("battery_width_m"), v("ups_aisle_m"), v("ups_back_m")
-    thick, lines, left = battery + ups[1], [], total                                       # lines: one for each row of units
+    ups, battery, aisle, back = size(v, "ups"), size(v, "battery"), v("ups_aisle_m"), v("ups_back_m")
+    wide, each = ups[1] + aisle + battery[1], v("ups_pitch_m") - v("ups_gap_m")                 # one row across the room, and one UPS down it
+    lines, left = [], total                          # lines: one for each row
     for name, room in homes:
         if left <= 0:
             break
         axis, along = ("x", "y") if room["length"] <= room["width"] else ("y", "x")         # across the room's shorter way, and down it
         (low, deep), (begin, long), doors = span(room, axis), span(room, along), fronts(name)
-        pair = 2 * thick + aisle
-        for pairs in range(1, max(1, int((deep + back + 1e-6) // (pair + back))) + 1):
-            first, mine = low + (deep - pairs * pair - (pairs - 1) * back) / 2, []
-            for start in (first + n * (pair + back) + far * (thick + aisle) for n in range(pairs) for far in (0, 1)):
-                shut = [(a, a + d) for f in doors for a, d in [span(f, along)] if span(f, axis)[0] < start + thick and start < sum(span(f, axis))]
-                fits = [at for at in slots(begin, begin + long, ups[0], v("ups_gap_m"), shut, total) if at + ups[0] <= begin + long + 1e-6]
-                mine.append({"name": name, "axis": axis, "begin": begin, "long": long, "start": start, "shut": shut, "holds": len(fits), "count": 0, "far": len(mine) % 2})
+        at_end = sum(sum(span(f, along)) - f_low / 2 for f in doors for f_low in [span(f, along)[1]]) > len(doors) * (begin + long / 2)      # the doors are nearer the far end
+        for rows in range(1, max(1, int((deep + back + 1e-6) // (wide + back))) + 1):
+            first, mine = low + (deep - rows * wide - (rows - 1) * back) / 2, []
+            walk = [(begin + long - v("ups_walk_m"), begin + long) if at_end else (begin, begin + v("ups_walk_m"))] if rows > 1 else []
+            for n in range(rows):
+                start = first + n * (wide + back)
+                here = {"ups": start, "battery": start + ups[1] + aisle} if n % 2 == 0 else {"battery": start, "ups": start + battery[1] + aisle}
+                stands = [(here["ups"], ups[1]), (here["battery"], battery[1])]                 # a door's floor may reach into the aisle, but not under them
+                shut = walk + [(a, a + d) for f in doors for a, d in [span(f, along)] if any(span(f, axis)[0] < s + t and s < sum(span(f, axis)) for s, t in stands)]
+                fits = [at for at in slots(begin, begin + long, each, v("ups_gap_m"), shut, total) if at + each <= begin + long + 1e-6]
+                mine.append({"name": name, "axis": axis, "begin": begin, "long": long, "at": here, "shut": shut, "holds": len(fits), "count": 0, "toward": 1 - n % 2})
             if sum(line["holds"] for line in mine) >= left:
                 break
         while left > 0 and (free := [line for line in mine if line["count"] < line["holds"]]):
@@ -117,17 +124,21 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
         min(lines, key=lambda line: line["count"] - line["holds"])["count"] += 1
     units, cells = [], []
 
-    def stand(line, mark, kind, number, across, at, thickness, **more):
-        """One unit, `at` down the room and `across` it."""
-        x, y, dx, dy = (across, at, thickness, ups[0]) if line["axis"] == "x" else (at, across, ups[0], thickness)
+    def stand(line, mark, kind, number, at, unit, toward, **more):
+        """One unit, `at` down the room, facing the aisle: the way its axis runs for a `toward` of 1, or the other for 0."""
+        axis, across = line["axis"], line["at"][kind]
+        x, y, dx, dy = (across, at, unit[1], unit[0]) if axis == "x" else (at, across, unit[0], unit[1])
         return {"id": f"{mark}-{number}", "type": kind, "room": line["name"], "bottom": on_pad, "position": {"x": x, "y": y},
-                "size": {"length": dx, "width": dy, "height": ups[2]}} | more
+                "size": {"length": dx, "width": dy, "height": unit[2]}, "front": {"side": f"{axis}{toward}", "space": v("ups_front_m")}} | more
 
+    cabinets = int(v("battery_cabinets"))
+    lineup, told = [v("battery_row_m"), *battery[1:]], says(g, "battery")
+    told |= {"weight": told["weight"] * cabinets} if "weight" in told else {}
     for line in lines:
-        for at in slots(line["begin"], line["begin"] + line["long"], ups[0], v("ups_gap_m"), line["shut"], line["count"]):
-            behind, face = (line["start"] + ups[1], line["start"]) if line["far"] else (line["start"], line["start"] + battery)
-            units.append(stand(line, "UPS", "ups", len(units) + 1, face, at, ups[1], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat))
-            cells.append(stand(line, "BAT", "battery", len(cells) + 1, behind, at, battery))
+        for at in slots(line["begin"], line["begin"] + line["long"], each, v("ups_gap_m"), line["shut"], line["count"]):
+            units.append(stand(line, "UPS", "ups", len(units) + 1, at + (each - ups[0]) / 2, ups, line["toward"], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat))
+            cells.append(stand(line, "BAT", "battery", len(cells) + 1, at + (each - lineup[0]) / 2, lineup, 1 - line["toward"], **told,
+                               note=f"{cabinets} cabinets side by side, {v('battery_time'):g} minutes for UPS-{len(units)}"))
     return units, cells
 
 
@@ -174,20 +185,24 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
         return max(banks, boards), comes_up + v("bank_width_m") / 2 + v("board_front_m") + v("board_length_m") + v("board_wall_gap_m")
     found.append(both_ways(route["to"], entry[0] == "x", electrical(v), electrical(later), "the duct banks side by side and a row of boards facing them; doors take more"))
 
-    if homes:                                        # all of them in the first room, in as many pairs of rows as it has now
+    if homes:                                        # all of them in the first room
         name, room = homes[0]
-        thick, short = v("battery_width_m") + v("ups_width_m"), min(room["length"], room["width"])
-        pair = 2 * thick + v("ups_aisle_m")
-        long, holds = max(room["length"], room["width"]), max(1, int((short + v("ups_back_m") + 1e-6) // (pair + v("ups_back_m"))))
-        row = max(1, int((long + v("ups_gap_m") + 1e-6) // (v("ups_length_m") + v("ups_gap_m"))))
-        pairs = min(holds, max(1, math.ceil(v("blocks") * v("ups_per_block") / (2 * row))))                   # as many as it uses now
-        def ups(v):
-            """(down the room, across it)."""
-            each = math.ceil(v("blocks") * v("ups_per_block") / (2 * pairs))
-            wide = pairs * (pair + v("ups_back_m")) - v("ups_back_m")
-            return max(each * (v("ups_length_m") + v("ups_gap_m")) - v("ups_gap_m"), wide), wide             # never shorter than wide, or the rows would run the other way
-        found.append(both_ways(name, room["length"] <= room["width"], ups(v), max(ups(later), ups(least)),
-                               f"{v('blocks') * v('ups_per_block'):.0f} UPS units with their batteries in {2 * pairs} rows, later {later('blocks') * later('ups_per_block'):.0f}; doors take more"))
+        wide, long = min(room["length"], room["width"]), max(room["length"], room["width"])
+        def ups(v, rows):
+            """(down the room, across it) for so many rows, with the walk between their aisles; never shorter than wide, or the rows would run the other way."""
+            across = rows * (v("ups_width_m") + v("ups_aisle_m") + v("battery_width_m") + v("ups_back_m")) - v("ups_back_m")
+            down = math.ceil(v("blocks") * v("ups_per_block") / rows) * v("ups_pitch_m") - v("ups_gap_m") + (v("ups_walk_m") if rows > 1 else 0.0)
+            return max(down, across), across
+        def rows_for(v):
+            """As many rows as leave the room longer than it is wide."""
+            rows = 1
+            while (size := ups(v, rows + 1))[0] > size[1] + 1e-6:
+                rows += 1
+            return rows
+        fits = [r for r in range(1, 100) if ups(v, r)[1] <= wide + 1e-6 and ups(v, r)[0] <= long + 1e-6]
+        now, then = fits[0] if fits else rows_for(v), max(rows_for(later), rows_for(least))
+        found.append(both_ways(name, room["length"] <= room["width"], ups(v, now), tuple(max(pair) for pair in zip(ups(later, then), ups(least, then))),
+                               f"{v('blocks') * v('ups_per_block'):.0f} UPS units in {now} row{'s' * (now > 1)} facing their batteries, later {later('blocks') * later('ups_per_block'):.0f} in {then}; doors take more"))
     return found
 
 
@@ -214,7 +229,7 @@ def design(data):
         mechanical, whose = sum(kw for _, kw in running), "mechanical design"
     read = {
         "it_load_kw": (project["it_load"], "kW", "project"), "spares": (project["spares"], "pieces", "project"),
-        "utility_v": (project["utility_voltage"], "V", "project"), "mechanical_kw": (mechanical, "kW", whose)}
+        "utility_v": (project["utility_voltage"], "V", "project"), "battery_time": (project["battery_time"], "", "project"), "mechanical_kw": (mechanical, "kW", whose)}
     for more in range(TRIES):                        # one more block each time, until none is overloaded
         g = sizing(RULES, "electrical", read, project.get("equipment"), {"more_blocks": more})
         v, served = g.get, {n: [] for n in range(int(g.get("blocks")))}

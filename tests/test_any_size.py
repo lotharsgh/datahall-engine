@@ -118,7 +118,7 @@ def test_the_space_the_engines_ask_for_is_enough_now_and_grown(tmp_path, it_load
 
 
 def test_the_report_says_what_fits_and_what_can_grow(tmp_path):
-    project, g = hall(tmp_path / "hall", 5000, ups=(6.5, 30), electrical=(4, 45))
+    project, g = hall(tmp_path / "hall", 5000, ups=(9.5, 21), electrical=(4, 45))
     rows = {line.split(" | ")[0].strip("| "): line for line in space_table(Joined(run(project, g), g, project)).splitlines()}
     assert "fits, with room to grow" in rows["coolers"] and "no room to grow" in rows["Ups hall"] and "too small now" not in "".join(rows.values())
     assert "1.5 times the floor" in rows["Data hall"]
@@ -130,3 +130,24 @@ def test_a_chiller_rated_only_for_warm_water_is_not_chosen_for_cold(tmp_path):
     assert choose("chillers", 20000, 12).coldest_water == 66 and choose("chillers", 20000, 12, water=45).coldest_water is None
     found, model = joined(tmp_path / "hall", 5000, equipment={"chiller": "MECH-iC 1232"})
     assert "rated for water no colder than 66 °F" in found["mechanical"].problems[0] and "not worked out" in {f.check for f in model.findings()}
+
+
+def test_every_ups_and_battery_can_be_worked_on_from_the_front(tmp_path):
+    found, model = joined(tmp_path / "hall", 20000)
+    units = {i.id: i for i in found["electrical"].items if i.type in ("ups", "battery")}
+    assert units and all(i.front for i in units.values()) and "no access" not in {f.check for f in model.findings()}
+    ups, cells = units["UPS-1"], units["BAT-1"]
+    assert ups.front.side[0] == cells.front.side[0] and ups.front.side != cells.front.side                    # they face each other
+    between = max(ups.position.x, cells.position.x) - min(ups.position.x + ups.size.length, cells.position.x + cells.size.length)
+    assert between == pytest.approx(105 * 0.0254)
+
+
+def test_longer_on_batteries_takes_more_cabinets_and_a_bigger_room(tmp_path):
+    project, g = hall(tmp_path / "hall", 10000)
+    seen = {}
+    for minutes in (2, 5, 15):
+        g.set("battery_run_time", minutes)
+        e = next(d for d in run(project, g) if d.discipline == "electrical")
+        room = next(s for s in e.space if s.place == "ups_hall")
+        seen[minutes] = int(next(i for i in e.items if i.type == "battery").note.split()[0]), room.length * room.width
+    assert seen[2] == seen[5] and seen[15][0] > 2.5 * seen[5][0] and seen[15][1] > seen[5][1]                 # no fewer than their power needs

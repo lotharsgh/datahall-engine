@@ -5,7 +5,7 @@
 # enclosure, all in the yard, with its own duct bank to the building. Inside, each block has its UPS units with their
 # batteries, and one distribution board for the cooling equipment and the rest. One spare block stands by.
 #
-# Read from the others, so not here: it_load_kw, spares and utility_v (the project), mechanical_kw (mechanical, or assumed).
+# Read from the others, so not here: it_load_kw, spares, utility_v and battery_time in minutes (the project), mechanical_kw (mechanical, or assumed).
 discipline: electrical
 
 # Units from the catalogs in catalog/equipment/. A project may name the one it wants (equipment, in its project.yaml).
@@ -16,6 +16,7 @@ equipment:
   - {name: transformer, catalog: transformers, needs: block_kw, most: 1}
   - {name: switchgear, catalog: switchgear, needs: block_a, most: 1}
   - {name: ups, catalog: ups, needs: it_per_block_kw, most: 2}
+  - {name: battery, catalog: batteries, needs: battery_need_kw, most: 5}
 
 inputs:
   - {name: watts_per_kilowatt, value: 1000, units: W/kW, category: constant, source: SI definition, assumption: "named, so no bare 1000 hides a unit conversion inside a formula"}
@@ -38,10 +39,11 @@ inputs:
   - {name: conduit_gap_m, value: 3 in, units: m, category: criterion, assumption: between conduits, source: "TBD: electrical engineer"}
   - {name: bank_cover_m, value: 3 in, units: m, category: criterion, assumption: concrete round the conduits, source: "TBD: electrical engineer"}
   # UPS
-  - {name: battery_width_m, value: 24 in, units: m, category: criterion, assumption: "lithium cabinets behind their UPS and as long as it", source: "TBD: battery maker"}
   - {name: ups_gap_m, value: 1 ft, units: m, category: criterion, assumption: between units end to end, source: "TBD: UPS maker"}
-  - {name: ups_back_m, value: 0 in, units: m, category: criterion, assumption: "between the backs of two rows of batteries, which are worked on from the front", source: "TBD: battery maker"}
-  - {name: ups_aisle_m, value: 105 in, units: m, category: criterion, assumption: "between two rows that face each other: to work, and to bring a unit in past their pads", source: "TBD: electrical engineer, per NEC 110.26"}
+  - {name: ups_back_m, value: 0 in, units: m, category: criterion, assumption: "between two rows back to back, which are worked on from the front", source: "TBD: UPS and battery makers"}
+  - {name: ups_aisle_m, value: 105 in, units: m, category: criterion, assumption: "between a row of UPS units and the row of batteries it faces: to work on both, and to bring a unit in past their pads", source: "TBD: electrical engineer, per NEC 110.26"}
+  - {name: ups_front_m, value: 48 in, units: m, category: criterion, assumption: "clear floor in front of a UPS or a battery cabinet, to work on it; the other side of the aisle is live too", source: "TBD: electrical engineer, per NEC 110.26, condition 3"}
+  - {name: ups_walk_m, value: 42 in, units: m, category: criterion, assumption: "left at the door's end of the rows, to walk from one aisle to the next", source: "TBD: electrical engineer with architect"}
   # distribution boards
   - {name: board_length_m, value: 30 in, units: m, category: criterion, assumption: front to back, source: "TBD: switchboard maker"}
   - {name: board_width_m, value: 40 in, units: m, category: criterion, source: "TBD: switchboard maker"}
@@ -64,6 +66,11 @@ calculations:
   - {name: ups_per_block, formula: ceil(it_per_block_kw / ups_kw), units: pieces}
   - {name: ups_load_kw, formula: it_per_block_kw / ups_per_block, units: kW, assumption: what one UPS sends to the racks}
   - {name: ups_heat_kw, formula: ups_load_kw * ups_loss_share, units: kW, assumption: "one UPS's heat, for mechanical to carry away"}
+  - {name: battery_need_kw, formula: ups_kw, units: kW, assumption: "one UPS at its full rating, as when it carries another block's racks"}
+  - {name: battery_gives_kw, formula: "battery_kw * min(1, battery_lasts / battery_time)", units: kW, assumption: "from one cabinet for the whole time: its rating, or less when its energy has to last longer"}
+  - {name: battery_cabinets, formula: ceil(battery_need_kw / battery_gives_kw), units: pieces, assumption: "for one UPS at its full rating"}
+  - {name: battery_row_m, formula: battery_cabinets * battery_length_m, units: m, assumption: "one UPS's cabinets, side by side"}
+  - {name: ups_pitch_m, formula: "max(ups_length_m, battery_row_m) + ups_gap_m", units: m, assumption: "from one UPS to the next, facing its own batteries"}
   - {name: other_per_block_kw, formula: it_load_kw * other_share / running_blocks, units: kW}
   - {name: conduits, formula: ceil(block_a / (conduit_a * conduit_derate)), units: pieces, assumption: for one block}
   - {name: conduit_rows, formula: "max(conduit_rows_least, ceil(conduits / conduits_across_most))", units: pieces}
@@ -82,6 +89,12 @@ examples:
   - {node: ups_per_block, given: {it_per_block_kw: 2000, ups_kw: 1200}, expect: 2, note: 1.67 rounds up}
   - {node: ups_load_kw, given: {it_per_block_kw: 2000, ups_per_block: 2}, expect: 1000, note: 2000 / 2}
   - {node: ups_heat_kw, given: {ups_load_kw: 1000, ups_loss_share: 0.04}, expect: 40, note: 4% of 1000}
+  - {node: battery_need_kw, given: {ups_kw: 1200}, expect: 1200, note: its rating}
+  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 5}, expect: 263, note: its rating for its own time}
+  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 10}, expect: 131.5, note: the same energy over twice the time}
+  - {node: battery_cabinets, given: {battery_need_kw: 1200, battery_gives_kw: 263}, expect: 5, note: 4.6 rounds up}
+  - {node: battery_row_m, given: {battery_cabinets: 5, battery_length_m: 0.6}, expect: 3.0, note: 5 x 0.6}
+  - {node: ups_pitch_m, given: {ups_length_m: 3.3, battery_row_m: 3.0, ups_gap_m: 0.3048}, expect: 3.6048, note: the UPS is the longer}
   - {node: other_per_block_kw, given: {it_load_kw: 10000, other_share: 0.01, running_blocks: 5}, expect: 20, note: 100 / 5}
   - {node: conduits, given: {block_a: 3007, conduit_a: 380, conduit_derate: 0.8}, expect: 10, note: "3007 / 304 = 9.9, rounded up"}
   - {node: conduit_rows, given: {conduits: 16, conduit_rows_least: 2, conduits_across_most: 4}, expect: 4, note: 16 / 4}
