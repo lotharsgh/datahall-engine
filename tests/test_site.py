@@ -5,11 +5,13 @@ import pytest
 import yaml
 
 import solids
-from coordination import RACKS, Joined, read_design
+from coordination import Joined, read_design
 from project import load_template
 from sample_design import sample_graph
 from site_plan import Rect, SitePlan, _beside, _solids, load_site
 from view import scene
+
+RACKS = "data_hall"                                  # the frozen layout's room for the racks
 
 FT, IN = 0.3048, 0.0254
 SITE = {

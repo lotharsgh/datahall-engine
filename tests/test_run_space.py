@@ -1,7 +1,7 @@
 """Pipes and ducts with a path of their own: doors, ways through, racks, walls, and whether they arrive."""
 import pytest
 
-from coordination import RACKS, Joined, read_design
+from coordination import Joined, read_design
 from project import load_schedules
 from run_space import openings, pieces
 from sample_design import sample_graph
@@ -9,6 +9,8 @@ from site_plan import SitePlan
 from test_engines import both, building, this  # noqa: F401  (both is a fixture)
 from view import design_values, layout_boxes
 from workflow import schedule_rows
+
+RACKS = "data_hall"                                  # the frozen layout's room for the racks
 
 FT = 0.3048
 

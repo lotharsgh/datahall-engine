@@ -56,6 +56,7 @@
 - **Exchange with outside engines.** An engine reads one file of inputs and writes one design file, in any language: see [`docs/connecting_an_engine.md`](docs/connecting_an_engine.md). The studio offers each discipline's inputs, takes its design back in place of the stand-in, says when a design is out of date and which input changed, and gives the joined report across all of them. An uploaded file is only read, never saved or run, and only its sender sees it.
 - **Projects.** Each building has a folder in `projects/`, and everything outside it is shared: the rules, the template, the catalogs and the engines. The studio shows a menu when there is more than one, and `python workflow.py --project <folder>` works with one of them. The sample is `projects/sample_10mw`.
 - **Equipment from makers' catalogs.** `catalog/equipment/` lists chillers, dry coolers, generator sets, transformers, switchgear, UPS units, batteries, pumps and drives, with sizes, weights, ratings and where each number comes from; what no maker's page gives says TBD. A project names the unit it wants, or the stand-in engine takes the smallest that does the job without too many of them. The equipment schedule and the hover tips give the model. An engineer checks each one with its maker.
+- **Engines for any size of building.** The stand-in engines work from 1 to 200 MW, on any layout: they find rooms by what they are for, not by name, and choose the units, the loops, the bays of the chiller yard, the rows of generators and the rows of UPS units to suit. The tests run them on two plain buildings with nothing chosen for them, and nothing may be wrong where there is room. What doesn't fit, or can't be worked out, is reported and never stops the page.
 - **One template for every project.** No discipline can start without someone else's results. `templates/template.yaml` says what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources; `project.yaml` holds only what is particular to one project. `python workflow.py [folder of designs]` prints who can start, who is waiting and for whom, what is assumed, what is still owed, and whose design is out of date because something it used has changed; then the equipment and buried-run schedules and the checks across disciplines. What each schedule holds is a file in `templates/schedules/`.
 - **Window schedule.** Windows work like doors, with their sizes in a catalog (`catalog/windows.yaml`) by type: W1, W2 and so on. The studio offers only the sizes that fit the chosen wall and stay 18 in from its side walls (also in `rules/architectural.yaml`), sizes are added, edited and deleted the same way as windows, and changing a size changes every window of that type; one that a window still uses can't be deleted; the report lists just the types in use. Each window has a sill height or follows the default. Two openings that overlap in one wall fail by name, and the studio says where the wall is free.
 
@@ -169,7 +170,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1073 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1107 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -194,7 +195,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1073 tests, run on every push)
+- [x] Test suite (1107 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

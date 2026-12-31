@@ -3,16 +3,21 @@
 PAGE_FIXTURES = {"run_page", "page"}                 # a test that asks for one of these runs the whole studio page
 
 
+def pytest_configure(config):
+    """The marker for a test that takes seconds."""
+    config.addinivalue_line("markers", "slow: takes seconds, so only --all runs it")
+
+
 def pytest_addoption(parser):
     """Add --all."""
     parser.addoption("--all", action="store_true", help="also run the slow tests that click through the studio page")
 
 
 def pytest_collection_modifyitems(config, items):
-    """Leave out the studio page tests unless asked for all of them."""
+    """Leave out the studio page tests, and those marked slow, unless asked for all of them."""
     if config.getoption("--all"):
         return
-    slow = [i for i in items if PAGE_FIXTURES & set(getattr(i, "fixturenames", ()))]
+    slow = [i for i in items if PAGE_FIXTURES & set(getattr(i, "fixturenames", ())) or i.get_closest_marker("slow")]
     if slow:
         config.hook.pytest_deselected(items=slow)
         items[:] = [i for i in items if i not in slow]

@@ -233,7 +233,7 @@ def test_pipes_step_sideways_in_an_order_that_keeps_them_apart():
 def test_branches_pass_between_one_another():
     units, middle = two_rows(**ROOMY, kinds=[(3, 10, 2.3), (3, 8, 2.3)])
     stands = {f"{u.kind}{u.number}": u for u in units}
-    laid = buried(stands, middle, 6, [18.5, 19.5, 20.5, 21.5], [((0, 1), ("11", "12", "13")), ((2, 3), ("01", "02", "03"))], 0.3, 0.6, 0.15)
+    laid = buried(stands, [(middle, 6)], [18.5, 19.5, 20.5, 21.5], [((0, 1), ("11", "12", "13"), 0), ((2, 3), ("01", "02", "03"), 0)], 0.3, 0.6, 0.15)
     places = sorted(w for pair in laid for _, _, _, branches in pair for w in branches.values())
     assert len(places) == 12 and min(b - a for a, b in zip(places, places[1:])) >= 0.45 - 1e-6
     assert all(stands[key].w < w < stands[key].w + 2.3 for pair in laid for _, _, _, branches in pair for key, w in branches.items())
@@ -245,7 +245,7 @@ def test_pipes_step_sideways_only_when_the_aisle_cannot_line_up():
     assert moved(20, 6, [19, 20, 21], 0.3, 0.6, 0.15) == 0
     assert moved(20, 6, [21, 22, 23], 0.3, 0.6, 0.15) == pytest.approx(-1.05)                                # just enough
     assert aisle_for(4, 0.3, 0.6, 0.15) == pytest.approx(5.8)
-    laid = buried({"01": Stand(0, 1, 0, 7, 3, 10, 2.3)}, 20, 6, [21.5, 23], [((0, 1), ("01",))], 0.3, 0.6, 0.15)
+    laid = buried({"01": Stand(0, 1, 0, 7, 3, 10, 2.3)}, [(20, 6)], [21.5, 23], [((0, 1), ("01",), 0)], 0.3, 0.6, 0.15)
     assert all(step is not None and lane < 22 for pair in laid for lane, step, _, _ in pair)
 
 
@@ -319,7 +319,7 @@ def test_the_pipes_reach_the_data_hall_though_the_room_is_longer_than_the_wall_b
     data = Workflow(this(), [], g).inputs("mechanical")
     rooms = data["inputs"]["rooms"]
     room = rooms["high_bay"]
-    hall = rooms["data_hall"] = {"x": room["x"] + max(start, 0) * room["length"] + min(start, 0), "y": room["y"] + room["width"] + 0.2, "length": share * room["length"] - min(start, 0),
+    hall = rooms["data_hall"] = {"purpose": "racks", "x": room["x"] + max(start, 0) * room["length"] + min(start, 0), "y": room["y"] + room["width"] + 0.2, "length": share * room["length"] - min(start, 0),
                                  "width": 20, "height": room["height"]}      # behind only a part of the wall
     m = read_design(mechanical.design(data), "m")
     wall = {r.id: (r, r.points()[-1 if r.type.endswith("supply") else 0]) for r in m.runs if "data_hall" in (r.start, r.end)}
@@ -449,9 +449,9 @@ def test_a_stand_in_waits_until_it_can_start():
 
 
 def test_no_route_or_no_pipe_says_so(tmp_path):
-    with pytest.raises(ValueError, match="no route for chilled water supply"):
-        alone(this(), building(tmp_path, lambda d: d["routes"].pop()))
-    with pytest.raises(ValueError, match="needs more than one main"):
+    m, = alone(this(), building(tmp_path, lambda d: d["routes"].pop()))
+    assert m.problems == ["the site layout has no route for chilled water supply"] and not m.items
+    with pytest.raises(ValueError, match="too much flow"):
         mechanical.pipe_for(5)
 
 
@@ -733,14 +733,28 @@ def test_electrical_alone_works_from_the_assumed_cooling_power(tmp_path):
 
 def test_what_stops_the_electrical_engine_is_said(tmp_path):
     g = building(tmp_path, lambda d: d["routes"].pop(0))
-    with pytest.raises(ValueError, match="no route for a duct bank"):
-        run(this(), g)
+    m, e = run(this(), g)
+    assert e.problems == ["the site layout has no route for a duct bank"] and not e.items and m.items
     data = Workflow(this(), [], building(tmp_path)).inputs("electrical")
     del data["inputs"]["rooms"]["ups_battery"]
-    with pytest.raises(ValueError, match="no ups_battery room"):
-        electrical.design(data)
+    assert "no room in the layout has the purpose ups" in electrical.design(data)["problems"][0]
     with pytest.raises(ValueError, match="no breaker"):
         electrical.breaker_for(9999)
+
+
+def test_a_block_with_more_cooling_on_it_carries_fewer_racks():
+    v = {"it_per_block_kw": 2000, "ups_loss_share": 0.04, "block_kw": 2500, "other_per_block_kw": 20, "ups_per_block": 2, "ups_kw": 1200}.get
+    assert electrical.share_racks(v, [300, 300]) == [2000, 2000]                                               # alike when it fits: 2080 + 20 + 300
+    shares = electrical.share_racks(v, [500, 200, 200])
+    assert shares[0] == pytest.approx(1980 / 1.04) and sum(shares) == pytest.approx(6000)                     # 2500 - 20 - 500 = 1980 for its UPS units
+    assert shares[1] == shares[2] and electrical.share_racks(v, [500, 500]) is None                           # nowhere for the rest to go
+
+
+def test_half_liquid_overloads_no_block(tmp_path):
+    g, project = building(tmp_path, liquid_cooled_share=0.5), this()
+    designs = run(project, g)
+    assert not [f for f in Joined(designs, g, project).findings() if f.check in ("overloaded", "not supplied")]
+    assert kinds(designs[1])["generator"] == 6
 
 
 @pytest.mark.parametrize("feed, why", [({"from": "A", "to": "B"}, "give power or cooling"), ({"from": "A", "to": "B", "power": 1, "cooling": 1}, "give power or cooling")])

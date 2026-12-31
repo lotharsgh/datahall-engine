@@ -212,9 +212,11 @@ class Run(Entry):
         legs = list(zip(points, points[1:]))
         if self.diameter:
             return [solids.pipe(p, q, self.diameter) for p, q in legs]
-        half = self.width / 2
-        return [solids.duct(p, q, self.width, self.height, before=half * (i > 0), after=half * (i < len(legs) - 1))
-                for i, (p, q) in enumerate(legs)]
+        ways = [tuple(b - a for a, b in zip(p, q)) for p, q in legs]
+        up = [math.hypot(w[0], w[1]) < 1e-9 for w in ways]
+        corner = lambda i: (self.height if up[i] or up[i + 1] else self.width) / 2 if 0 <= i < len(legs) - 1 else 0.0      # what fills the bend after leg i
+        beside = lambda i: next((ways[k] for k in (i - 1, i + 1) if 0 <= k < len(legs) and not up[k]), None) if up[i] else None
+        return [solids.duct(p, q, self.width, self.height, before=corner(i - 1), after=corner(i), turned=beside(i)) for i, (p, q) in enumerate(legs)]
 
 
 class Feed(Strict):
@@ -239,6 +241,7 @@ class Design(Strict):
     assumption: str = ""
     status: Literal["preliminary", "confirmed"] = "preliminary"
     made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
+    problems: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what its engine could not work out, and why
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
     items: list[Item] = []
     runs: list[Run] = []
@@ -353,7 +356,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -396,6 +399,7 @@ class Joined:
         self.runs = [e for e in self.entries.values() if isinstance(e, Run)]
         self.feeds = [f for d in self.designs for f in d.feeds]
         self.rooms = dict(g.layout.rooms) if g is not None and g.layout else {}
+        self.racks = next((n for n, r in self.rooms.items() if r.purpose == "racks"), None)      # the room the racks stand in
         self.plan = SitePlan(g, self.project) if g is not None and g.site else None
         senders = {d.discipline for d in self.designs}
         self._serving = {}                           # {unit: the runs that serve it}, as _piping() finds them
@@ -458,7 +462,11 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+
+    def _told(self):
+        """What the disciplines' own engines say they could not do."""
+        return [Finding("not worked out", (), (d.discipline,), f"{d.discipline}: {text}") for d in self.designs for text in d.problems]
 
     def _joined_up(self, a, b):
         """True when one is a run that starts or ends at the other."""
@@ -553,7 +561,7 @@ class Joined:
 
     def _racks(self):
         """Equipment and runs that go through the racks: one finding each, with how many."""
-        if self.g is None or RACKS not in self.rooms:
+        if self.g is None or self.racks is None:
             return []
         found, boxes = [], layout_boxes(design_values(self.g))["racks"]
         if not boxes:
@@ -565,7 +573,7 @@ class Joined:
             hit = [(gap, solids.meeting(s, r)) for r in racks for s in close if solids.near(s, r) and (gap := solids.gap(s, r)) < -TOUCH]
             if hit:
                 deep, where = min(hit)
-                found.append(self.finding("clash", (key, RACKS), f"{self.label(key)} runs into the racks by {self.shown(-deep)}", where))
+                found.append(self.finding("clash", (key, self.racks), f"{self.label(key)} runs into the racks by {self.shown(-deep)}", where))
         return found
 
     def openings(self):
@@ -823,18 +831,17 @@ class Joined:
                 if asked > most + LEEWAY:
                     found.append(self.finding("overloaded", (run.id,), f"{self.label(run.id)} carries {most:,.0f} kW of {kind} and "
                                                                        f"{asked:,.0f} kW is drawn from it"))
-        if self.g is not None and RACKS in self.rooms:
+        if self.g is not None and self.racks is not None:
             heat = self.g.get("liquid_load_kw") + self.g.get("air_load_kw")
             for kind, need in (("power", self.g.get("it_load_kw")), ("cooling", heat)):
-                got = sum(self._carried(kind, end=RACKS))
+                got = sum(self._carried(kind, end=self.racks))
                 if not self.waiting_for(kind) and got < need - LEEWAY:
-                    found.append(self.finding("not supplied", (RACKS,), f"{self.label(RACKS)}: the racks need {need:,.0f} kW of {kind} and "
+                    found.append(self.finding("not supplied", (self.racks,), f"{self.label(self.racks)}: the racks need {need:,.0f} kW of {kind} and "
                                               + (f"get {got:,.0f} kW" if got else "nothing brings them any")))
         return found
 
 
 FOOTING = "footing"
-RACKS = "data_hall"                                  # the room the racks stand in
 
 
 def _footings(g):

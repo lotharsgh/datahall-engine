@@ -94,7 +94,7 @@ def _from_the_building(g, project):
     values = design_values(g)
     boxes = layout_boxes(values)
     sent = {"rack_layout": _racks(g, boxes["racks"]), "cooling_loads": {"liquid": g.get("liquid_load_kw"), "air": g.get("air_load_kw")},
-            "rooms": {name: {"label": r.label, **_box(b)} | ({} if r.ceiling is None else {"ceiling": g.get(f"{name}_ceiling_m")}) for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
+            "rooms": {name: {"label": r.label, **_box(b)} | ({"purpose": r.purpose} if r.purpose else {}) | ({} if r.ceiling is None else {"ceiling": g.get(f"{name}_ceiling_m")}) for (name, r), b in zip(g.layout.rooms.items(), boxes["rooms"])},
             "doors": {key: {"between": list(g.access.doors[key].between), "kind": g.access.doors[key].kind, "opens_into": g.access.into[key],
                             "keep_clear": {room: _flat(r) for room, r in clear.items()}}
                       for key, clear in fronts(g, project.value("door_clear")).items()},

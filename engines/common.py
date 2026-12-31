@@ -18,7 +18,7 @@ class EngineRules(RuleFile):
     equipment: list[Pick] = []
 
 
-def sizing(rules_file, discipline, read, wanted=None):
+def sizing(rules_file, discipline, read, wanted=None, tried=None):
     """An engine's rules on what it read from the others.
 
     Args:
@@ -26,6 +26,7 @@ def sizing(rules_file, discipline, read, wanted=None):
         discipline: Whose rules they are.
         read: {name: (value, unit, who it came from)}.
         wanted: {kind of unit: its name in the catalog}, the ones the project names.
+        tried: {input: value}, what the engine tries in place of the rules' own.
 
     Returns:
         A Graph, so every number can be traced as in the building's. Its `picked` is {kind: equipment.Unit}.
@@ -37,7 +38,7 @@ def sizing(rules_file, discipline, read, wanted=None):
     for name, (value, units, source) in read.items():
         g.add(name, value=value, units=units, category="requirement", source=source, discipline=discipline)
     for i in rules.inputs:
-        g.add(i.name, value=i.value, units=i.units, category=i.category, source=i.source, assumption=i.assumption, discipline=discipline)
+        g.add(i.name, value=(tried or {}).get(i.name, i.value), units=i.units, category=i.category, source=i.source, assumption=i.assumption, discipline=discipline)
     for c in rules.calculations:
         g.add(c.name, c.formula, units=c.units, assumption=c.assumption, source=c.source, discipline=discipline)
     g.picked = {}
@@ -112,7 +113,7 @@ def ranks(yard, side, depths, gap):
         yard: The yard, with its clear_around.
         side: (axis, end) of the building's side it is on, as rooms.SIDES gives it.
         depths: How deep each rank is, nearest the building first.
-        gap: Between ranks.
+        gap: Between ranks, or a list with the one behind each.
 
     Returns:
         [(low end along the axis), ...].
@@ -122,10 +123,20 @@ def ranks(yard, side, depths, gap):
     at, found = (low if far else low + deep), []
     out = 1 if far else -1
     at += out * yard["clear_around"]
-    for d in depths:
+    for n, d in enumerate(depths):
         found.append(at if far else at - d)
-        at += out * (d + gap)
+        at += out * (d + (gap[n] if isinstance(gap, list) else gap))
     return found
+
+
+def rooms_for(inputs, purpose):
+    """The rooms for one purpose, whatever they are called: [(name, area), ...], in the architect's order."""
+    return [(name, room) for name, room in inputs["rooms"].items() if room.get("purpose") == purpose]
+
+
+def fair(total, count):
+    """A total in so many parts, as even as whole numbers allow, the bigger ones first."""
+    return [total // count + (n < total % count) for n in range(count)]
 
 
 def door_fronts(inputs, room):

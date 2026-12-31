@@ -73,11 +73,14 @@ def pipe(p, q, diameter):
     return Solid(tuple((a + b) / 2 for a, b in zip(p, q)), ((_unit(_add(q, p, -1)), math.dist(p, q) / 2),), diameter / 2)
 
 
-def duct(p, q, width, height, before=0.0, after=0.0):
-    """A rectangular duct between two points on its centreline, made longer at either end to fill a bend."""
+def duct(p, q, width, height, before=0.0, after=0.0, turned=None):
+    """A rectangular duct between two points on its centreline, made longer at either end to fill a bend.
+
+    `turned` is the way the level leg beside a straight-up one runs: the bend keeps the duct's width across it.
+    """
     way = _unit(_add(q, p, -1))
     p, q = _add(p, way, -before), _add(q, way, after)
-    side = _unit(_cross((0.0, 0.0, 1.0), way)) or (1.0, 0.0, 0.0)      # straight up: its width is along x
+    side = _unit(_cross((0.0, 0.0, 1.0), way)) or (_unit(_cross((0.0, 0.0, 1.0), turned)) if turned else None) or (1.0, 0.0, 0.0)      # straight up on its own: its width is along x
     return Solid(tuple((a + b) / 2 for a, b in zip(p, q)),
                  ((way, math.dist(p, q) / 2), (side, width / 2), (_cross(way, side), height / 2)))
 

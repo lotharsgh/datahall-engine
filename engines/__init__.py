@@ -19,6 +19,15 @@ def design_text(data):
     return head + yaml.safe_dump(plain(data), sort_keys=False, allow_unicode=True)
 
 
+def _made(discipline, inputs):
+    """An engine's design; when it can't make one, an empty design that says why, so the others can go on."""
+    try:
+        return ENGINES[discipline](inputs)
+    except ValueError as e:
+        return {"discipline": discipline, "source": f"{discipline.capitalize()} stand-in engine: simplified, not for design", "made_from": inputs["version"],
+                "problems": [str(e)[:400]]}
+
+
 def run(project, g, sent=()):
     """Run the stand-ins for every discipline that hasn't sent a design of its own.
 
@@ -31,7 +40,7 @@ def run(project, g, sent=()):
         Every design, the sent ones first: [Design, ...]. A stand-in that can't start yet gives none.
 
     Raises:
-        ValueError: If the engines never settle, or one can't make a design.
+        ValueError: If the engines never settle.
     """
     sent, made = list(sent), {}
     turns = [d for d in project.template.order() if d in ENGINES and d not in {s.discipline for s in sent}]
@@ -40,7 +49,7 @@ def run(project, g, sent=()):
         for d in turns:
             work = Workflow(project, [*sent, *(m for k, m in made.items() if k != d)], g)
             if not work.waiting(d):
-                made[d] = read_design(ENGINES[d](work.inputs(d)), f"{d} stand-in", project.template)
+                made[d] = read_design(_made(d, work.inputs(d)), f"{d} stand-in", project.template)
         if {d: m.model_dump() for d, m in made.items()} == before:
             return [*sent, *made.values()]
     raise ValueError(f"the {' and '.join(turns)} engines keep changing each other's results")

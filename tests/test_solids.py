@@ -46,3 +46,8 @@ def test_the_quick_test_never_hides_something_close():
     assert not near(a, b) and near(a, b, reach=1) and gap(a, b) == pytest.approx(1)
     assert meeting(a, b) == pytest.approx((1.5, 0.5, 0.5))
     assert len(a.edges()) == 12 and all(math.dist(*e) == pytest.approx(1) for e in a.edges())
+
+
+def test_a_duct_that_turns_up_keeps_its_width_across_the_way_it_came():
+    low, high = duct((0, 0, 0), (0, 0, 5), 2, 1, turned=(1, 0, 0)).bounds()                                  # it came along x
+    assert (high[0] - low[0], high[1] - low[1]) == pytest.approx((1, 2))

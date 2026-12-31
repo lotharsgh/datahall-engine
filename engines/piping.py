@@ -114,14 +114,14 @@ def _steps(begins, lanes, gap):
     return found
 
 
-def buried(units, center, aisle, begins, loops, wide, off, close):
-    """The pipes under the aisle, in plan.
+def buried(units, bays, begins, loops, wide, off, close):
+    """The pipes under the aisles, in plan.
 
     Args:
         units: {id: Stand}.
-        center, aisle: The aisle's middle along u, and its width.
+        bays: [(its aisle's middle along u, the aisle's width), ...].
         begins: Where each main starts along the yard's edge, in the order they lie.
-        loops: [((its supply's place in `begins`, its return's), (unit id, ...)), ...].
+        loops: [((its supply's place in `begins`, its return's), (unit id, ...), its bay), ...].
         wide: The widest pipe.
         off: From a unit's face to where its pipes go down.
         close: The least between a pipe that goes across, below the others, and the next one.
@@ -130,8 +130,12 @@ def buried(units, center, aisle, begins, loops, wide, off, close):
         [(supply's, return's), ...], one for each loop. Each is (its lane along u, where it steps over to it or None,
         where it ends, {unit id: where its branch goes across along w}).
     """
-    shift = moved(center, aisle, begins, wide, off, close)
-    lanes, pitch = [b + shift for b in begins], wide + close
+    lanes, pitch = list(begins), wide + close
+    for b, (center, aisle) in enumerate(bays):       # each bay's pipes keep their spacing and move together
+        ours = [n for mains, _, bay in loops if bay == b for n in mains]
+        by = moved(center, aisle, [begins[n] for n in ours], wide, off, close) if ours else 0.0
+        for n in ours:
+            lanes[n] += by
     steps, taken, found = _steps(begins, lanes, wide + close), [], []
 
     def across(unit, want, lane):
@@ -144,7 +148,7 @@ def buried(units, center, aisle, begins, loops, wide, off, close):
         taken.append((place, a, b))
         return place
 
-    for mains, ids in loops:
+    for mains, ids, _ in loops:
         pair = []
         for way, n in enumerate(mains):
             # Four places on each pair of units that face each other, taken in turn, so their branches pass between one another.

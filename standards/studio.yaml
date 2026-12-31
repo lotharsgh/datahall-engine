@@ -12,11 +12,11 @@ sections:
   - title: Project
     expanded: true
     controls:
-      - {node: it_load_kw, label: IT load, si: [1000, 50000, 500, kW], us: [1000, 50000, 500, kW]}
+      - {node: it_load_kw, label: IT load, si: [1000, 200000, 500, kW], us: [1000, 200000, 500, kW]}
 
   - title: White space
     controls:
-      - {node: density_kw, label: Rack density, si: [10, 150, 5, kW/rack], us: [10, 150, 5, kW/rack]}
+      - {node: density_kw, label: Rack density, si: [10, 600, 5, kW/rack], us: [10, 600, 5, kW/rack]}
       - node: liquid_cooled_share
         label: "% Liquid Cooled"
         help: "Rack heat taken by liquid: warm water, to the dry coolers. The rest goes to the air, and is taken by chilled water from the chillers."

@@ -9,6 +9,8 @@ electrical_x_end_m. It knows geometry only; which room goes where is the archite
 x runs along the racks' rows, y across them, both from the slab's corner. A room is a
 rectangle between finished wall faces, so the space between two rooms is their wall.
 """
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from graph_engine import names_in, room_gap
@@ -45,9 +47,13 @@ class Place(Strict):
         return [r for r in [*after, self.align] if r and r != OUTSIDE]
 
 
+PURPOSES = Literal["racks", "electrical", "ups", "mechanical"]          # rooms a discipline's equipment goes in
+
+
 class Room(Strict):
     """One rectangular room: clear inside size, and where it starts."""
     name: str = NAME
+    purpose: PURPOSES | None = None                  # how the engines find it, whatever it is called
     label: str = Field(min_length=1)                 # as the drawing and the report show it
     x: Place
     y: Place

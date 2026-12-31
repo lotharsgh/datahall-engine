@@ -2,7 +2,8 @@
 # platform, until a mechanical engineer's own engine takes its place. Same form as the files in rules/.
 #
 # Chilled water: chillers carry the heat that leaves by air, with the electrical rooms' heat, a few to a loop.
-# Warm water, one loop: dry coolers, which have fans and no compressors, carry the racks' liquid heat.
+# Warm water: dry coolers, which have fans and no compressors, carry the racks' liquid heat, on one loop until its
+# main would be too big.
 #
 # Read from the others, so not here: air_load_kw and liquid_load_kw (white space), electrical_heat_kw (electrical,
 # or assumed), and spares (the project).
@@ -34,6 +35,7 @@ inputs:
   - {name: chilled_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the chilled water comes back", source: "TBD: mechanical engineer"}
   - {name: warm_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the warm water comes back", source: "TBD: mechanical engineer"}
   - {name: water_speed_m_per_s, value: 2.5, units: m/s, category: criterion, assumption: most allowed in a main, source: "TBD: mechanical engineer"}
+  - {name: main_bore_most_m, value: 23.25 in, units: m, category: criterion, assumption: "inside the biggest main to use, a 24 in pipe; more flow than it carries takes another loop", source: "TBD: mechanical engineer"}
   - {name: pi_ratio, value: 3.141592653589793, category: constant, source: mathematics}
   # pumps
   - {name: pump_head_kpa, value: 250, units: kPa, category: criterion, assumption: "pressure to push the water round the loop, about 84 ft of water", source: "TBD: mechanical engineer"}
@@ -52,15 +54,22 @@ calculations:
   - {name: warm_load_kw, formula: liquid_load_kw, units: kW}
   - {name: chillers_running, formula: ceil(chilled_load_kw / chiller_kw), units: pieces, assumption: enough for the load}
   - {name: chillers, formula: (chilled_load_kw > 0) * (chillers_running + spares), units: pieces, assumption: "with the spares"}
-  - {name: chillers_in_loop, formula: "max(chillers_per_loop, ceil(chillers_running / most_chilled_loops))", units: pieces, assumption: "the last loop may have fewer"}
+  - {name: main_flow_most_m3_per_s, formula: pi_ratio * main_bore_most_m ** 2 / 4 * water_speed_m_per_s, units: m³/s, assumption: what the biggest main carries}
+  - {name: chilled_loops_least, formula: ceil(chilled_load_kw / (main_flow_most_m3_per_s * water_heat_kj_per_m3_k * chilled_rise_k)), units: pieces, assumption: so that no main is too big}
+  - {name: chillers_in_loop, formula: "max(chillers_per_loop, ceil(chillers_running / max(most_chilled_loops, chilled_loops_least)))", units: pieces, assumption: "the last loop may have fewer"}
   - {name: chilled_loops, formula: ceil(chillers_running / chillers_in_loop), units: pieces}
   - {name: chilled_loop_kw, formula: "chilled_load_kw * min(chillers_running, chillers_in_loop) / max(chillers_running, 1)", units: kW, assumption: "a full loop's part of the load; a loop with fewer chillers carries less"}
-  - {name: dry_coolers, formula: (warm_load_kw > 0) * (ceil(warm_load_kw / dry_cooler_kw) + spares), units: pieces, assumption: "enough for the load, and the spares"}
+  - {name: dry_coolers_running, formula: ceil(warm_load_kw / dry_cooler_kw), units: pieces, assumption: enough for the load}
+  - {name: dry_coolers, formula: (warm_load_kw > 0) * (dry_coolers_running + spares), units: pieces, assumption: "with the spares"}
+  - {name: warm_loops_least, formula: ceil(warm_load_kw / (main_flow_most_m3_per_s * water_heat_kj_per_m3_k * warm_rise_k)), units: pieces, assumption: so that no main is too big}
+  - {name: dry_coolers_in_loop, formula: "ceil(dry_coolers_running / max(warm_loops_least, 1))", units: pieces, assumption: "the last loop may have fewer"}
+  - {name: warm_loops, formula: "ceil(dry_coolers_running / max(dry_coolers_in_loop, 1))", units: pieces}
+  - {name: warm_loop_kw, formula: "warm_load_kw * min(dry_coolers_running, dry_coolers_in_loop) / max(dry_coolers_running, 1)", units: kW, assumption: "a full loop's part of the load; a loop with fewer coolers carries less"}
   - {name: chilled_flow_m3_per_s, formula: chilled_loop_kw / (water_heat_kj_per_m3_k * chilled_rise_k), units: m³/s, assumption: in one loop}
-  - {name: warm_flow_m3_per_s, formula: warm_load_kw / (water_heat_kj_per_m3_k * warm_rise_k), units: m³/s}
+  - {name: warm_flow_m3_per_s, formula: warm_loop_kw / (water_heat_kj_per_m3_k * warm_rise_k), units: m³/s, assumption: in one loop}
   - {name: biggest_flow_m3_per_s, formula: "max(chilled_flow_m3_per_s, warm_flow_m3_per_s)", units: m³/s, assumption: in any one loop}
   - {name: chilled_pumps, formula: (chilled_load_kw > 0) * (ceil(chilled_flow_m3_per_s / pump_flow_m3_per_s) + spares), units: pieces, assumption: on each loop}
-  - {name: warm_pumps, formula: (warm_load_kw > 0) * (ceil(warm_flow_m3_per_s / pump_flow_m3_per_s) + spares), units: pieces}
+  - {name: warm_pumps, formula: (warm_load_kw > 0) * (ceil(warm_flow_m3_per_s / pump_flow_m3_per_s) + spares), units: pieces, assumption: on each loop}
   - {name: chilled_bore_m, formula: sqrt(4 * chilled_flow_m3_per_s / (pi_ratio * water_speed_m_per_s)), units: m, assumption: least inside diameter of the main}
   - {name: warm_bore_m, formula: sqrt(4 * warm_flow_m3_per_s / (pi_ratio * water_speed_m_per_s)), units: m, assumption: least inside diameter of the main}
   - {name: pump_power_kw, formula: pump_flow_m3_per_s * pump_head_kpa / pump_efficiency, units: kW, assumption: one pump at its most flow}
@@ -71,14 +80,22 @@ examples:
   - {node: chillers_running, given: {chilled_load_kw: 3500, chiller_kw: 1000}, expect: 4, note: "3.5 rounds up to 4"}
   - {node: chillers, given: {chilled_load_kw: 3500, chillers_running: 4, spares: 1}, expect: 5, note: "4, and 1 spare"}
   - {node: chillers, given: {chilled_load_kw: 0, chillers_running: 0, spares: 1}, expect: 0, note: "nothing to cool, so no spare either"}
-  - {node: chillers_in_loop, given: {chillers_per_loop: 2, chillers_running: 5, most_chilled_loops: 4}, expect: 2, note: "3 loops are enough"}
-  - {node: chillers_in_loop, given: {chillers_per_loop: 2, chillers_running: 11, most_chilled_loops: 4}, expect: 3, note: "11 on 4 loops: 2.75 rounds up to 3"}
+  - {node: main_flow_most_m3_per_s, given: {pi_ratio: 3.14159265, main_bore_most_m: 0.59055, water_speed_m_per_s: 2.5}, expect: 0.68478, rel: 0.0001, note: "area 0.27391 m² x 2.5 m/s, about 10,850 gpm"}
+  - {node: chilled_loops_least, given: {chilled_load_kw: 40000, main_flow_most_m3_per_s: 0.6848, water_heat_kj_per_m3_k: 4186, chilled_rise_k: 10}, expect: 2, note: "one main carries 0.6848 x 41860 = 28,666 kW; 1.4 rounds up to 2"}
+  - {node: chillers_in_loop, given: {chillers_per_loop: 2, chillers_running: 5, most_chilled_loops: 4, chilled_loops_least: 1}, expect: 2, note: "3 loops are enough"}
+  - {node: chillers_in_loop, given: {chillers_per_loop: 2, chillers_running: 11, most_chilled_loops: 4, chilled_loops_least: 1}, expect: 3, note: "11 on 4 loops: 2.75 rounds up to 3"}
+  - {node: chillers_in_loop, given: {chillers_per_loop: 2, chillers_running: 90, most_chilled_loops: 4, chilled_loops_least: 6}, expect: 15, note: "the mains need 6 loops: 90 / 6"}
   - {node: chilled_loops, given: {chillers_running: 5, chillers_in_loop: 2}, expect: 3, note: "2, 2 and 1"}
   - {node: chilled_loop_kw, given: {chilled_load_kw: 3500, chillers_running: 4, chillers_in_loop: 2}, expect: 1750, note: "half the load on 2 of 4 chillers"}
   - {node: chilled_loop_kw, given: {chilled_load_kw: 700, chillers_running: 1, chillers_in_loop: 2}, expect: 700, note: "one chiller, so all of it"}
-  - {node: dry_coolers, given: {warm_load_kw: 7000, dry_cooler_kw: 2000, spares: 1}, expect: 5, note: "3.5 rounds up to 4, and 1 spare"}
+  - {node: dry_coolers_running, given: {warm_load_kw: 7000, dry_cooler_kw: 2000}, expect: 4, note: "3.5 rounds up to 4"}
+  - {node: dry_coolers, given: {warm_load_kw: 7000, dry_coolers_running: 4, spares: 1}, expect: 5, note: "4, and 1 spare"}
+  - {node: warm_loops_least, given: {warm_load_kw: 47600, main_flow_most_m3_per_s: 0.6848, water_heat_kj_per_m3_k: 4186, warm_rise_k: 10}, expect: 2, note: "one main carries 28,666 kW; 1.66 rounds up to 2"}
+  - {node: dry_coolers_in_loop, given: {dry_coolers_running: 15, warm_loops_least: 2}, expect: 8, note: "7.5 rounds up to 8"}
+  - {node: warm_loops, given: {dry_coolers_running: 15, dry_coolers_in_loop: 8}, expect: 2, note: "8 and 7"}
+  - {node: warm_loop_kw, given: {warm_load_kw: 30000, dry_coolers_running: 15, dry_coolers_in_loop: 8}, expect: 16000, note: "8 of 15 coolers: 30000 x 8 / 15"}
   - {node: chilled_flow_m3_per_s, given: {chilled_loop_kw: 3500, water_heat_kj_per_m3_k: 4186, chilled_rise_k: 10}, expect: 0.083612, rel: 0.0001, note: "3500 / 41860 = 0.0836 m³/s, about 1325 gpm"}
-  - {node: warm_flow_m3_per_s, given: {warm_load_kw: 7000, water_heat_kj_per_m3_k: 4186, warm_rise_k: 10}, expect: 0.167224, rel: 0.0001, note: "7000 / 41860 = 0.1672 m³/s, about 2651 gpm"}
+  - {node: warm_flow_m3_per_s, given: {warm_loop_kw: 7000, water_heat_kj_per_m3_k: 4186, warm_rise_k: 10}, expect: 0.167224, rel: 0.0001, note: "7000 / 41860 = 0.1672 m³/s, about 2651 gpm"}
   - {node: biggest_flow_m3_per_s, given: {chilled_flow_m3_per_s: 0.08, warm_flow_m3_per_s: 0.17}, expect: 0.17, note: the bigger of the two}
   - {node: chilled_pumps, given: {chilled_load_kw: 3500, chilled_flow_m3_per_s: 0.0836, pump_flow_m3_per_s: 0.0946, spares: 1}, expect: 2, note: "0.88 rounds up to 1, and 1 spare"}
   - {node: warm_pumps, given: {warm_load_kw: 7000, warm_flow_m3_per_s: 0.1672, pump_flow_m3_per_s: 0.0946, spares: 1}, expect: 3, note: "1.77 rounds up to 2, and 1 spare"}

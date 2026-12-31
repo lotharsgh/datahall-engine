@@ -3,10 +3,12 @@ from pathlib import Path
 
 import pytest
 
-from coordination import RACKS, Joined, load_designs, read_design
+from coordination import Joined, load_designs, read_design
 from project import Project, load_project
 from sample_design import sample_graph
 from units import TON, read_yaml
+
+RACKS = "data_hall"                                  # the frozen layout's room for the racks
 
 SAMPLES = Path(__file__).parent / "data" / "designs"
 FT = 0.3048
