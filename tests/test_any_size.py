@@ -120,8 +120,7 @@ def test_the_space_the_engines_ask_for_is_enough_now_and_grown(tmp_path, it_load
 def test_the_report_says_what_fits_and_what_can_grow(tmp_path):
     project, g = hall(tmp_path / "hall", 5000, ups=(9.5, 21), electrical=(4, 45))
     rows = {line.split(" | ")[0].strip("| "): line for line in space_table(Joined(run(project, g), g, project)).splitlines()}
-    assert "fits, with room to grow" in rows["coolers"] and "no room to grow" in rows["Ups hall"] and "too small now" not in "".join(rows.values())
-    assert "1.5 times the floor" in rows["Data hall"]
+    assert "fits, with room to grow" in rows["coolers"] and "to be built onto later" in rows["Ups hall"] and "too small now" not in "".join(rows.values())
     project, g = hall(tmp_path / "tight", 5000, power_yard=(20, 20))
     assert "too small now" in next(line for line in space_table(Joined(run(project, g), g, project)).splitlines() if line.startswith("| engines"))
 

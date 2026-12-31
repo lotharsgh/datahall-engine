@@ -33,7 +33,7 @@ from studio import problems as studio_problems
 from units import in_mw, load_settings
 from view import DRAWING, in_words, scene, viewer_html
 from windows import SILL, Window, WindowSize
-from workflow import Workflow, inputs_text, report, space_table, standing_table
+from workflow import Workflow, future_words, inputs_text, report, space_table, standing_table
 
 
 def secret(name, default):
@@ -246,7 +246,8 @@ def exchange(g, model, work):
     st.markdown(standing_table(work))
     space = space_table(model)
     if space:
-        st.markdown(f"**Space the equipment needs.** Later is with {g.project.value('power_growth'):g} times the power and cooling. The least that works: a room's doors take more.")
+        st.markdown("**Design for the future.** " + future_words(model))
+        st.markdown("**Space the equipment needs.** The least that works: a room's doors take more.")
         st.markdown(space)
     for d in ENGINEERS:
         send, back = st.columns(2)

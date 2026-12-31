@@ -27,13 +27,18 @@ sections:
         help: "Rack heat taken by liquid: warm water, to the dry coolers. The rest goes to the air, and is taken by chilled water from the chillers."
         si: [0, 100, 5, "%"]
         us: [0, 100, 5, "%"]
-      - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
-      - {node: rack_depth_m, label: Rack depth, si: [0.9, 1.5, 0.05, m], us: [36, 60, 1, in]}
       - {node: rack_gap_m, label: Gap between racks, si: [0.0, 0.15, 0.005, m], us: [0.0, 6.0, 0.25, in]}
       - {node: max_racks_per_row, label: Racks per row (max), si: [8, 40, 1, racks], us: [8, 40, 1, racks]}
+      - node: row_blocks
+        label: Blocks of rows
+        help: "Side by side, with a cross aisle between them. More blocks make the hall longer along the rows and narrower across them."
+        si: [1, 8, 1, pieces]
+        us: [1, 8, 1, pieces]
       - {node: cold_aisle_m, label: Cold aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
       - {node: hot_aisle_m, label: Hot aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
       - {node: side_clearance_m, label: Side clearance, si: [0.6, 3.0, 0.1, m], us: [24, 120, 1, in]}
+      - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
+      - {node: rack_depth_m, label: Rack depth, si: [0.9, 1.5, 0.05, m], us: [36, 60, 1, in]}
 
   - title: Electrical
     controls:

@@ -149,6 +149,10 @@ def load_site(path, rooms, template):
     return site
 
 
+FUTURE_HALL = "future_data_hall"                     # the ground kept clear for the data hall to grow over
+BEHIND_A_WALL = 1.0                                  # m: a room no farther than this from the building's edge has only its wall there
+
+
 @dataclass(frozen=True)
 class Rect:
     """A rectangle on the ground, in m."""
@@ -192,14 +196,37 @@ class SitePlan:
             project: The Project whose ground level and cover to use; None for the graph's own.
         """
         self.site, self.g, self.project = g.site, g, project or g.project or load_project()
+        self.hall = next((n for n, r in g.layout.rooms.items() if r.purpose == "racks"), None)
+        grows = self.project.future.data_hall
         self.ground = self.project.value("ground_level")
         L, W = g.get("slab_length_m"), g.get("slab_width_m")
         self.building, self._extent = Rect(0.0, 0.0, L, W), {"x": L, "y": W}
+        self.in_the_way = []                         # the rooms between the hall and the ground it is to grow over
+        if self.hall and grows and grows.open_ground > 1:
+            self._keep_ground(grows)
         self._spans = {}                             # {area: (its start along the building, its length)}
         self.yards = {}
         for y in self.site.yards:
             self.yards[y.name] = self._area(y, y.from_building)
         self.clear = {k.name: self._area(k, 0.0) for k in self.site.keep_clear}
+
+    def _keep_ground(self, grows):
+        """Keep the ground clear that the hall is to grow over. Free floor on the way there is used first, so there may be none to keep.
+
+        Args:
+            grows: The project's HallGrowth.
+        """
+        g, (axis, end), hall = self.g, SIDES[grows.toward], self.room(self.hall)
+        along, out = ("width", "length") if axis == "x" else ("length", "width")
+        near, far = (hall.x, hall.x + hall.dx) if axis == "x" else (hall.y, hall.y + hall.dy)
+        free = self._extent[axis] - far if end else near
+        strip = Rect(far if end else 0.0, hall.y, free, hall.dy) if axis == "x" else Rect(hall.x, far if end else 0.0, hall.dx, free)
+        self.in_the_way = [r.label for n, r in g.layout.rooms.items() if n != self.hall and self.room(n).overlap(strip) > TOUCH]
+        more = (grows.open_ground - 1) * g.get(f"{self.hall}_{out}_m") - (0.0 if self.in_the_way or free <= BEHIND_A_WALL else free)
+        if more > TOUCH:
+            self.site = self.site.model_copy(update={"keep_clear": [*self.site.keep_clear, KeepClear.model_construct(
+                name=FUTURE_HALL, label=f"Open ground for {g.layout.rooms[self.hall].label.lower()}", side=grows.toward, beside=self.hall, next_to=None, toward=None, apart=0.0,
+                length=g.get(f"{self.hall}_{along}_m"), width=more)]})
 
     def _room_span(self, room, side):
         """Where a room starts and ends along one side of the building."""
@@ -341,7 +368,11 @@ class SitePlan:
         """What doesn't work about the layout itself, before anyone's equipment is in it: [text, ...]."""
         label = {a.name: a.label for a in [*self.site.yards, *self.site.keep_clear]}
         shown = lambda m: self.g.shown(m, "m")
-        found, areas = [], [*self.yards.items(), *self.clear.items()]
+        found = []
+        if self.in_the_way:
+            found.append(f"{self.g.layout.rooms[self.hall].label} can't grow toward {self.project.future.data_hall.toward}: {', '.join(self.in_the_way)} "
+                         f"{'is' if len(self.in_the_way) == 1 else 'are'} in the way")
+        areas = [*self.yards.items(), *self.clear.items()]
         for i, (a, r) in enumerate(areas):
             for b, s in areas[i + 1:]:
                 if r.overlap(s) > TOUCH:

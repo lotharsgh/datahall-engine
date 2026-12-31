@@ -12,6 +12,17 @@ location: Albuquerque, New Mexico
 
 # battery_time: 5               # minutes the batteries carry the whole load; without it, the usual in rules/project.yaml
 
+future:                         # every project says whether it designs for growth. With yes, it says how
+  design_for_it: yes            # yes or no; with no, leave out the rest
+  data_hall:                    # either of these, or both
+    open_ground: 1.5            # keep the ground beside it clear, for a hall so many times the size
+    toward: outside_y1          # the edge of the building it would grow past
+    # empty_space: 1.5          # or build it now for so many times the racks, and leave the rest of the floor empty
+  power_and_cooling:
+    times: 2.2                  # for racks that draw more, and for more of them
+    how: open ground            # yards grow over open ground; or "built now": yards and rooms are full size from the start
+  stubbed_in: [pipes, duct banks]       # put in the ground now for what comes later; [] for nothing
+
 equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
   chiller: TCAA220
   dry_cooler: LVZ140

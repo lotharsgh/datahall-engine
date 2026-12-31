@@ -252,6 +252,13 @@ class Space(Strict):
     why: Annotated[str, Field(max_length=300)] = ""
 
 
+class Later(Strict):
+    """More buried runs a grown project will need, which could go in the ground now."""
+    kind: Literal["pipes", "duct banks"]
+    more: int = Field(gt=0)
+    note: Annotated[str, Field(max_length=200)] = ""
+
+
 class Design(Strict):
     """One discipline's file."""
     discipline: Name
@@ -261,6 +268,7 @@ class Design(Strict):
     made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
     problems: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what its engine could not work out, and why
     space: Annotated[list[Space], Field(max_length=50)] = []         # what it needs of each place
+    later: Annotated[list[Later], Field(max_length=10)] = []         # what growth adds to what is buried
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
     items: list[Item] = []
     runs: list[Run] = []
@@ -375,7 +383,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -481,7 +489,47 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply()]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future()]
+
+    def grown_yards(self):
+        """{yard: the Rect it takes when it has grown, away from the building and along it} for the yards whose engines say."""
+        if not self.plan:
+            return {}
+        found, yards = {}, {y.name: y for y in self.plan.site.yards}
+        for d in self.designs:
+            for s in d.space:
+                if s.place in yards:
+                    r, (axis, far) = self.plan.yards[s.place], SIDES[yards[s.place].side]
+                    long, out = (r.dy, r.dx) if axis == "x" else (r.dx, r.dy)
+                    along, away = max(long, s.later_length or 0.0), max(out, s.later_width or 0.0)
+                    x, y = (r.x, r.y) if far else (r.x - (away - out), r.y) if axis == "x" else (r.x, r.y - (away - out))
+                    found[s.place] = Rect(x, y, away, along) if axis == "x" else Rect(x, y, along, away)
+        return found
+
+    def _future(self):
+        """What stops the project growing the way it says it will."""
+        future, found = self.project.future, []
+        if not future.power_and_cooling:
+            return []
+        times = f"{future.power:g} times the power"
+        if future.power_and_cooling.how == "built now":
+            places = {n: (self.g.get(f"{n}_length_m"), self.g.get(f"{n}_width_m")) for n in self.rooms}
+            places |= {y.name: (y.length, y.width) for y in self.plan.site.yards} if self.plan else {}
+            for d in self.designs:
+                for s in d.space:
+                    has, need = places.get(s.place), (s.later_length or s.length, s.later_width or s.width)
+                    if has and any(n > h + ENOUGH for h, n in zip(has, need)):
+                        found.append(self.finding("no room to grow", (s.place,), f"{self.label(s.place)} is to be full size now: {times} needs {self.shown(need[0])} x "
+                                                                                f"{self.shown(need[1])} and it is {self.shown(has[0])} x {self.shown(has[1])}"))
+            return found
+        grown = self.grown_yards()
+        others = {"the building": self.plan.building} | {k.label: self.plan.clear[k.name] for k in self.plan.site.keep_clear} if grown else {}
+        for n, (a, r) in enumerate(grown.items()):
+            near = others | {self.label(b): s for b, s in [*grown.items()][n + 1:]} | {self.label(b): s for b, s in self.plan.yards.items() if b not in grown}
+            for what, s in near.items():
+                if r.overlap(s) > TOUCH:
+                    found.append(self.finding("no room to grow", (a,), f"{self.label(a)} grows into {what} by {self.shown(r.overlap(s))} at {times}", (r.x, r.y, self.ground)))
+        return found
 
     def _told(self):
         """What the disciplines' own engines say they could not do."""
@@ -884,6 +932,7 @@ class Joined:
 
 
 FOOTING = "footing"
+ENOUGH = 0.002                                       # m: how much a size may fall short and still be called enough
 HEAD = 2.0                                           # m above the floor: what hangs higher is out of the way of someone working
 
 

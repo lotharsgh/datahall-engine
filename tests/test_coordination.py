@@ -223,7 +223,7 @@ def test_a_pipe_through_the_footing_is_a_clash():
 
 
 def test_the_projects_own_distance_is_the_one_checked():
-    given = {"project": "P", "source": "test", "it_load": 10000, "location": "here"}
+    given = {"project": "P", "source": "test", "it_load": 10000, "location": "here", "future": {"design_for_it": False}}
     bank = design(runs=[run("DB", ((0, 0, -1.3), (9, 0, -1.3)), [0.6, 0.6], "duct bank")], discipline="electrical")      # 1.0 m of cover
     template = load_project().template
     ours = Project(given | {"changes": [{"name": "duct_bank_cover", "value": "42 in", "reason": "client standard"}]}, template)

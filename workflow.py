@@ -20,10 +20,11 @@ from pathlib import Path
 
 import yaml
 
-from coordination import DESIGNS_DIR, Joined, load_designs
+from coordination import DESIGNS_DIR, ENOUGH, Joined, load_designs
 from doorways import fronts
 from project import PROJECT, load_schedules
 from units import load_settings, show
+from rooms import SIDES
 from site_plan import SitePlan
 from view import design_values, layout_boxes
 
@@ -89,9 +90,6 @@ def _site(g, project):
                                 "working_space": r.working_space, "assumed_width": r.assumed_width, "leaves": leaves(r), "comes_up": comes_up(r)} for r in plan.site.routes}}
 
 
-ROUNDING = 0.002                                     # m: how much a size may fall short and still be called enough
-
-
 def _from_the_building(g, project):
     """What the building model sends: {output: its content}."""
     values = design_values(g)
@@ -146,7 +144,7 @@ class Workflow:
                 raise ValueError(f"there are two {d.discipline} designs; send one file for each discipline")
             self.designs[d.discipline] = d
         usual = {n: project.value(n) for n in self.template.defaults}
-        self.content = {PROJECT: {**project.given, **usual, "equipment": project.equipment}}
+        self.content = {PROJECT: {**project.given, **usual, "equipment": project.equipment, "power_growth": project.future.power}}
         if g is not None:
             built = _from_the_building(g, project)
             self.content[PROJECT]["battery_time"] = g.get("battery_run_time")           # as the rules have it: the project's, or the usual
@@ -374,7 +372,8 @@ def space_table(model):
     rooms = {n: (r.label, g.get(f"{n}_length_m"), g.get(f"{n}_width_m"), g.get(f"{n}_height_m")) for n, r in g.layout.rooms.items()}
     places, rows = rooms | yards, []
     by = lambda a, b, h=None: f"{g.shown(a, 'm')} x {g.shown(b, 'm')}" + (f", {g.shown(h, 'm')} high" if h else "")
-    fits = lambda has, need: all(n is None or n <= h + ROUNDING for h, n in zip(has, need))
+    fits = lambda has, need: all(n is None or n <= h + ENOUGH for h, n in zip(has, need))
+    grows, blocked = project.future.power_and_cooling, {i for f in model.findings() if f.check == "no room to grow" for i in f.ids}
     past = {getattr(model.entries.get(i), "room", None) for f in model.findings() if f.check in ("outside its yard", "outside its room") for i in f.ids}
     for d in model.designs:
         for s in d.space:
@@ -384,14 +383,33 @@ def space_table(model):
             now, later = (s.length, s.width, s.height), (s.later_length or s.length, s.later_width or s.width)
             if s.place not in past:
                 now = [min(h, n) if h and n else n for h, n in zip(has, now)]
-            verdict = "too small now" if not fits(has, now) else "fits now, no room to grow" if not fits(has, later) else "fits, with room to grow"
-            rows.append([label, d.discipline, by(*has[:2], has[2] if s.height else None), by(*now), by(*later), verdict, s.why])
-    racks, grown = next((n for n, r in g.layout.rooms.items() if r.purpose == "racks"), None), project.value("hall_growth")
+            verdict = "too small now" if not fits(has, now) else "fits" if not grows else "fits, with room to grow" if fits(has, later) else (
+                "fits now, too small later" if grows.how == "built now" else "in the way when it grows" if s.place in blocked else
+                "fits now, open ground for the rest" if s.place in yards else "fits now, to be built onto later")
+            rows.append([label, d.discipline, by(*has[:2], has[2] if s.height else None), by(*now), by(*later) if grows else "-", verdict, s.why])
+    racks, hall = next((n for n, r in g.layout.rooms.items() if r.purpose == "racks"), None), project.future.data_hall
     if rows and racks:
         label, long, wide, _ = rooms[racks]
-        rows.append([label, "white_space", by(long, wide), by(g.get("hall_length_m"), g.get("hall_width_m")), by(long, wide * grown), "keep the ground beside it clear",
-                     f"{grown:g} times the floor, or the same shape turned the other way"])
+        later, verdict, why = "-", "fits", f"{g.get('racks'):,.0f} racks"
+        if hall:
+            along = hall.toward and SIDES[hall.toward][0] == "x"
+            later = by(long * hall.open_ground if along else long, wide if along else wide * hall.open_ground)
+            verdict = "open ground kept beside it" if hall.open_ground > 1 else "built with room to grow"
+            why += f", and floor for {g.get('rack_places') - g.get('racks'):,.0f} more" * (hall.empty_space > 1)
+        rows.append([label, "white_space", by(long, wide), by(g.get("hall_length_m"), g.get("hall_width_m")), later, verdict, why])
     return table(["Place", "Discipline", "Has", "Needs now", "Needs later", "Verdict", "For"], rows) if rows else ""
+
+
+def future_words(model):
+    """What the project says about growth, and what that means for what is buried, as Markdown."""
+    future, more = model.project.future, [(d.discipline, l) for d in model.designs for l in d.later]
+    lines = [future.words()]
+    for who, l in more if future.power_and_cooling else []:
+        where = "Lay now" if l.kind in future.stubbed_in else "Not laid now, so to be dug in later"
+        lines.append(f"- {where}: {l.more} more {l.kind}{f', {l.note}' if l.note else ''} [{who}]")
+    if any(l.kind in future.stubbed_in for _, l in more):
+        lines.append("- They aren't drawn yet.")
+    return lines[0] + ("\n\n" + "\n".join(lines[1:]) if lines[1:] else "")
 
 
 def report(project, designs, g):
@@ -405,7 +423,7 @@ def report(project, designs, g):
             parts += [f"## {template.title}", schedule_table(template, rows)]
     space = space_table(model)
     if space:
-        parts += ["## Space the equipment needs", f"Later is with {project.value('power_growth'):g} times the power and cooling. The least that works: a room's doors take more.", space]
+        parts += ["## Design for the future", future_words(model), "## Space the equipment needs", "The least that works: a room's doors take more.", space]
     layout = model.plan.problems() if model.plan else []
     if layout:
         parts += ["## The site layout itself", "\n".join(f"- FAIL {p}" for p in layout)]

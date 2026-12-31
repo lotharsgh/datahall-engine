@@ -22,7 +22,7 @@ DRAWING = load_drawing()            # colours, opacity, outlines: standards/draw
 # Values the view reads from the graph.
 CEILING = 0.02                                       # m: how thick a false ceiling is drawn
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
-              "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m",
+              "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m", "row_blocks", "cross_aisle_m",
               "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
               "hall_length_m", "hall_width_m", "slab_length_m", "slab_width_m",
               "data_hall_x_m", "data_hall_y_m", "clear_height_m", "slab_thickness_m",
@@ -63,32 +63,36 @@ def layout_boxes(v):
     """
     w, d, h = v["rack_width_m"], v["rack_depth_m"], v["rack_height_m"]
     cold, hot = v["cold_aisle_m"], v["hot_aisle_m"]
-    per_row, pairs = int(v["racks_per_row"]), int(v["row_pairs"])
+    per_row, blocks = int(v["racks_per_row"]), int(v.get("row_blocks", 1))
+    filled = -(-int(v["racks"]) // (per_row * blocks))      # rows with racks in them; the hall may have floor for more
+    pairs, whole = -(-filled // 2), filled >= int(v["rows"])
     x0 = v["data_hall_x_m"] + v["end_clearance_m"]
     pitch = w + v["rack_gap_m"]              # rack centre to rack centre along a row
     row_len = v["row_length_m"]
+    starts = [x0 + b * (row_len + v.get("cross_aisle_m", 0.0)) for b in range(blocks)]          # where each block of rows begins
     pair_pitch = 2 * d + cold + hot
 
     def pair_y(p):
         return v["data_hall_y_m"] + v["side_clearance_m"] + p * pair_pitch
 
     racks, remaining = [], int(v["racks"])
-    for r in range(int(v["rows"])):
+    for r in range(filled):
         p, side = divmod(r, 2)
         y = pair_y(p) if side == 0 else pair_y(p) + d + cold
-        n = min(per_row, remaining)
-        remaining -= n
-        racks += [(x0 + i * pitch, y, 0.0, w, d, h) for i in range(n)]
+        for x in starts:
+            n = min(per_row, remaining)
+            remaining -= n
+            racks += [(x + i * pitch, y, 0.0, w, d, h) for i in range(n)]
 
     cold_t = DRAWING.layers["cold_aisles"].thickness_m
     hot_t = DRAWING.layers["hot_aisles"].thickness_m
-    cold_aisles = [(x0, pair_y(p) + d, 0.0, row_len, cold, cold_t) for p in range(pairs)]
-    hot_aisles = [(x0, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, hot_t)
-                  for p in range(pairs - 1)]
+    cold_aisles = [(x, pair_y(p) + d, 0.0, row_len, cold, cold_t) for p in range(pairs) for x in starts]
+    hot_aisles = [(x, pair_y(p) + 2 * d + cold, 0.0, row_len, hot, hot_t)
+                  for p in range(pairs - 1) for x in starts]
     side = v["side_clearance_m"]
-    hot_aisles.insert(0, (x0, v["data_hall_y_m"], 0.0, row_len, side, hot_t))
-    if int(v["rows"]) == 2 * pairs:                   # with an odd number of rows, no row backs onto the far wall
-        hot_aisles.append((x0, pair_y(pairs - 1) + 2 * d + cold, 0.0, row_len, side, hot_t))
+    hot_aisles = [(x, v["data_hall_y_m"], 0.0, row_len, side, hot_t) for x in starts] + hot_aisles
+    if filled == 2 * pairs:                          # with an odd number of rows, no row backs onto the far side
+        hot_aisles += [(x, pair_y(pairs - 1) + 2 * d + cold, 0.0, row_len, side if whole else hot, hot_t) for x in starts]
 
     L, W = v["slab_length_m"], v["slab_width_m"]
     slab_t, ceiling = v["slab_thickness_m"], v["clear_height_m"]
@@ -467,10 +471,11 @@ def layout_dimensions(v):
     dims.append(across("slab_width_m", 0, v["slab_width_m"], 3, 0, 0))
 
     # Along the hall: clearance, row, clearance, then the overall length.
-    xs = [hx, hx + end, hx + end + row, hx + L]
+    split = [v["cross_aisle_m"]] if v.get("row_blocks", 1) > 1 else []       # the first block of rows stands for them all
+    xs = [hx, hx + end, hx + end + row, *([hx + end + row + split[0]] if split else [hx + L])]
     wall, rows = hy + W, hy + W - side
     dims += [along(n, x0, x1, 1, wall if x0 == hx else rows, wall if x1 == hx + L else rows)
-             for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "end_clearance_m"], xs, xs[1:])]
+             for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "cross_aisle_m" if split else "end_clearance_m"], xs, xs[1:])]
     dims.append(along("hall_length_m", hx, hx + L, 2, wall, wall))
     dims.append(along("slab_length_m", 0, v["slab_length_m"], 3, far, far))
     return tidy_extensions(dims, st.min_extension_m)
@@ -651,7 +656,7 @@ def scene(g, model=None):
             "rooms": [{"label": r.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}",
                        "box": pt(b)} for r, b in zip(g.layout.rooms.values(), v["rooms"])],
             "yards": [{"label": a.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}", "box": pt(b)}
-                      for name, areas in (("yards", g.site.yards), ("keep_clear", g.site.keep_clear)) for a, b in zip(areas, shapes[name])]
+                      for name, areas in (("yards", g.site.yards), ("keep_clear", SitePlan(g).site.keep_clear)) for a, b in zip(areas, shapes[name])]
                      if g.site else [],
             "layers": layers,
             "groups": [*DRAWING.groups, *(x for x in groups if x not in DRAWING.groups)],                # the layer panel's sections, in order

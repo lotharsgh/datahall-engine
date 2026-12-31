@@ -96,7 +96,7 @@ def test_more_load_takes_bigger_units_before_more_of_them():
 
 
 def test_a_projects_choices_are_names():
-    given = {"project": "P", "source": "s", "it_load": 1000, "location": "here"}
+    given = {"project": "P", "source": "s", "it_load": 1000, "location": "here", "future": {"design_for_it": False}}
     assert Project(given | {"equipment": {"chiller": "TCAA220"}}, load_template()).equipment == {"chiller": "TCAA220"} and Project(given, load_template()).equipment == {}
     for wrong in (["TCAA220"], {"chiller": 220}, "TCAA220"):
         with pytest.raises(ValueError, match="equipment: give a kind of unit and its name"):

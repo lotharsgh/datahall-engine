@@ -309,7 +309,10 @@ def design(data):
 
     runs = [{"id": f"BANK-{n + 1}", "type": "duct bank", "from": f"SG-{n + 1}", "to": route["to"], "route": name, "width": v("bank_width_m"),
              "height": v("bank_height_m"), "assumption": f"{v('conduits')} conduits, 4 in"} for n in range(blocks)]
+    times = project["power_growth"]
+    later = [grown_rules(read, g, times, extra).get for extra in (1, 0)] if times > 1 else [v, v]
+    more = int(later[0]("blocks") - blocks)
     return {"discipline": "electrical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
             "assumption": f"{in_mw(v('total_kw'))} running; {v('site_a'):,.0f} A from the utility at {project['utility_voltage'] / 1000:g} kV",
             "items": [i for rank in ranked for i in rank] + units + cells + boards, "runs": runs, "feeds": feeds, "schedules": {"panel": rows},
-            "space": space_for(v, *(grown_rules(read, g, project["power_growth"], more).get for more in (1, 0)), inputs, route, yard, counts, homes)} | ({"problems": problems} if problems else {})
+            "space": space_for(v, *later, inputs, route, yard, counts, homes)} | ({"later": [{"kind": "duct banks", "more": more, "note": f"from {route['from']} to {route['to']}"}]} if more > 0 else {}) | ({"problems": problems} if problems else {})

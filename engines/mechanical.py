@@ -174,22 +174,24 @@ def design(data):
     if loops:
         yard_pipes(v, ground, route, stands, bays, bay_of, loops, begins, levels(v, route, mains), pipe)
         room_pipes(v, room, route["to"], racks, loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
+    more = sized(inputs, inputs["rooms"][route["to"]]["height"], {kind: unit.name for kind, unit in g.picked.items()}, project["power_growth"])
+    mains_more = 2 * sum(math.ceil(v(f"{k}_loops") * (project["power_growth"] - 1) - 1e-9) for k in LOOPS)          # new loops for what is added, as big as today's
     told = [f"{u.title} is rated for water no colder than {u.coldest_water:g} °F, and the chillers must send in {v('coldest_supply'):g} °F" for u in [g.picked["chiller"]]
             if v("chillers") and u.coldest_water and u.coldest_water > v("coldest_supply")]
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, g, inputs, route, yard, units, bays)} | ({"problems": told} if told else {})
+            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, more, inputs, route, yard, units, bays)} | ({"later": [{"kind": "pipes", "more": mains_more, "note": f"supply and return mains, from {route['from']} to {route['to']}"}]} if mains_more > 0 else {}) | ({"problems": told} if told else {})
 
 
-def space_for(v, g, inputs, route, yard, units, bays):
+def space_for(v, more, inputs, route, yard, units, bays):
     """The least room the equipment needs in the yard and the pump room, now and grown: entries for the design's `space`.
 
     Args:
-        v, g: The rules' values, and their Graph.
+        v: The rules' values.
+        more: The rules' Graph for the load the project may grow to.
         units, bays: As stand_units() gives them.
     """
     clear, room, project = yard["clear_around"], inputs["rooms"][route["to"]], inputs["project_inputs"]
-    more = sized(inputs, room["height"], {kind: unit.name for kind, unit in g.picked.items()}, project["power_growth"])
     ground = Ground(yard, SIDES[yard["side"]])
     ground.deep = ENDLESS                            # it grows away from the building, in as many bays as it has
     later, later_bays, _ = stand_units(more.get, ground, route, clear, main_sizes(more.get, route), len(bays))

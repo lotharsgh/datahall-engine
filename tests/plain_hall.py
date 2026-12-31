@@ -9,6 +9,7 @@ from project import Project, load_template
 from rules import RULES_DIR, load_rules
 
 M = " m"
+FUTURE = {"design_for_it": True, "power_and_cooling": {"times": 2.2, "how": "open ground"}}
 BIG = {"electrical": (60, 45), "mechanical": (150, 45), "ups": (14, 200), "power_yard": (400, 150), "cooling_yard": (150, 500)}
 
 
@@ -52,9 +53,9 @@ def write_hall(folder, sizes, arrangement):
         (folder / f"{name}.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
-def hall(folder, it_load, liquid=0.85, density=130, arrangement="left", equipment=None, **sizes):
+def hall(folder, it_load, liquid=0.85, density=130, arrangement="left", equipment=None, future=None, **sizes):
     """(the Project, the building's Graph) for so many kW of compute; every unit is the engine's own choice, but for those in `equipment`."""
     folder.mkdir(exist_ok=True)
     write_hall(folder, sizes, arrangement)
-    project = Project({"project": "Plain", "source": "test", "it_load": it_load, "kw_per_rack": density, "liquid_cooled_share": liquid, "location": "here", "equipment": equipment or {}}, load_template())
+    project = Project({"project": "Plain", "source": "test", "it_load": it_load, "kw_per_rack": density, "liquid_cooled_share": liquid, "location": "here", "equipment": equipment or {}, "future": future or FUTURE}, load_template())
     return project, load_rules(RULES_DIR, place=folder, project=project)

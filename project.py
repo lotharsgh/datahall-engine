@@ -10,7 +10,7 @@ from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 from units import read_amount, read_yaml
 
@@ -158,6 +158,74 @@ class Change(Strict):
     reason: str = Field(min_length=1)
 
 
+def _times(value):
+    """How many times bigger, from 1 to 10."""
+    return read_amount(value, "factor")
+
+
+Times = Annotated[float, BeforeValidator(_times)]
+
+
+class HallGrowth(Strict):
+    """How the data hall can take more racks later. Either way, or both."""
+    empty_space: Times = 1                           # build the hall for so many times today's racks, and leave the rest of the floor empty
+    open_ground: Times = 1                           # keep ground clear beside it, for a hall so many times the one built now
+    toward: Literal["outside_x0", "outside_x1", "outside_y0", "outside_y1"] | None = None      # the edge of the building that ground is on
+
+    @model_validator(mode="after")
+    def _says_how(self):
+        """One of them does something, and open ground has a side."""
+        if self.empty_space == 1 and self.open_ground == 1:
+            raise ValueError("say how the hall can grow: empty_space or open_ground, more than 1")
+        if (self.open_ground > 1) != (self.toward is not None):
+            raise ValueError("open_ground and toward go together: the edge of the building the hall grows past")
+        return self
+
+
+class PowerGrowth(Strict):
+    """How the yards and the engineers' rooms can take more power and cooling later."""
+    times: Times
+    how: Literal["open ground", "built now"]         # yards grow over ground kept clear, or yards and rooms are full size from the start
+
+
+class Future(Strict):
+    """Whether a project designs for growth. With yes, it has to say how."""
+    design_for_it: bool
+    data_hall: HallGrowth | None = None
+    power_and_cooling: PowerGrowth | None = None
+    stubbed_in: list[Literal["pipes", "duct banks"]] = []       # what goes in the ground now for the growth to come
+
+    @model_validator(mode="after")
+    def _says_how(self):
+        """Yes with how, or no with nothing."""
+        how = self.data_hall or self.power_and_cooling
+        if self.design_for_it and not how:
+            raise ValueError("design_for_it is yes, so say how: data_hall, power_and_cooling or both")
+        if not self.design_for_it and (how or self.stubbed_in):
+            raise ValueError("design_for_it is no, so leave out the rest")
+        if self.stubbed_in and not self.power_and_cooling:
+            raise ValueError("stubbed_in needs power_and_cooling, which says how much there will be")
+        return self
+
+    @property
+    def power(self):
+        """How many times the power and cooling to plan for."""
+        return self.power_and_cooling.times if self.power_and_cooling else 1
+
+    def words(self):
+        """What the project has chosen, in a sentence or two."""
+        if not self.design_for_it:
+            return "Not designed for growth: the project says so."
+        hall, power, parts = self.data_hall, self.power_and_cooling, []
+        if hall and hall.empty_space > 1:
+            parts.append(f"a data hall built for {hall.empty_space:g} times the racks, part of it empty")
+        if hall and hall.open_ground > 1:
+            parts.append(f"open ground for a hall {hall.open_ground:g} times as big")
+        if power:
+            parts.append(f"{power.times:g} times the power and cooling, " + ("with the yards and rooms full size now" if power.how == "built now" else "with open ground for the yards to grow over"))
+        return f"Designed for growth: {'; '.join(parts)}. Put in the ground now: {' and '.join(self.stubbed_in) or 'nothing extra'}."
+
+
 class Project:
     """One project: its own values, and the template's where it says nothing.
 
@@ -167,6 +235,8 @@ class Project:
         inputs: {input name: ProjectInput}, everything the template asks for.
         given: {input name: value}, in the engine's internal units.
         changes: {default name: Change}.
+        future: The Future it designs for.
+        worked_out: {name: value} the rules can ask for with from_project, besides what is given.
         equipment: {kind of unit: its name in the catalog}, the ones this project has chosen.
     """
 
@@ -189,15 +259,21 @@ class Project:
         if not isinstance(wants, dict) or not all(isinstance(t, str) for pair in wants.items() for t in pair):
             raise ValueError(f"{file}: equipment: give a kind of unit and its name in the catalog, such as chiller: TCAA220")
         self.equipment = dict(wants)
+        try:
+            self.future = Future.model_validate(data.pop("future")) if data.get("future") is not None else None
+        except ValidationError as e:
+            raise ValueError(f"{file}: future: {first_problem(e)}") from e
         self.inputs = inputs = {i.name: i for group in template.project_inputs.values() for i in group}
         for name in data:
             if name not in inputs:
                 raise ValueError(f"{file}: '{name}' is not one of the project_inputs in the template ({', '.join(inputs)})")
         missing = [n for n, i in inputs.items() if data.get(n) is None and not i.optional]
+        missing += [] if self.future else ["future (whether to design for growth: design_for_it, yes or no, and with yes how)"]
         if missing:
             raise ValueError(f"{file}: still needed: {', '.join(missing)}")
         for name, value in data.items():
             self.given[name] = self._read(file, name, inputs[name].is_, value)
+        self.worked_out = {"hall_space": self.future.data_hall.empty_space if self.future.data_hall else 1}
         self.changes = {}
         for c in listed:
             if c.name not in template.defaults:

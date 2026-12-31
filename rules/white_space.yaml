@@ -16,6 +16,10 @@ inputs:
   - {name: cold_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: hot_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: max_racks_per_row, value: 20, units: racks, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: row_blocks, value: 1, units: pieces, category: criterion, assumption: "blocks of rows side by side, with a cross aisle between them", source: "TBD: architect with owner"}
+  - {name: cross_aisle_m, value: 6 ft, units: m, category: criterion, assumption: "between two blocks of rows, for people and for moving a rack", source: "TBD: architect"}
+  - {name: row_walk_most_m, value: 50 ft, units: m, category: criterion, assumption: "farthest anyone in a row should be from its nearer end", source: "TBD: architect, per the building code"}
+  - {name: hall_space, from_project: hall_space, value: 1, category: requirement, assumption: "floor for so many times today's racks; the rest stays empty until they come", source: "the project, under future"}
   - {name: end_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
 
@@ -24,12 +28,19 @@ calculations:
     formula: ceil(it_load_kw / density_kw)
     units: racks
 
+  - name: rack_places
+    formula: ceil(racks * hall_space)
+    units: racks
+    assumption: what the hall has floor for, today's racks included
+
   - name: racks_per_row
     formula: min(max_racks_per_row, racks)
     units: racks
+    assumption: in one block
 
   - name: rows
-    formula: ceil(racks / racks_per_row)
+    formula: ceil(rack_places / (racks_per_row * row_blocks))
+    assumption: across all the blocks
 
   - name: row_pairs
     formula: ceil(rows / 2)
@@ -40,7 +51,7 @@ calculations:
     assumption: gaps only between racks, none at the row ends
 
   - name: hall_length_m
-    formula: row_length_m + 2 * end_clearance_m
+    formula: row_blocks * row_length_m + (row_blocks - 1) * cross_aisle_m + 2 * end_clearance_m
     units: m
     assumption: what the racks need along the rows, end clearances included
 
@@ -65,11 +76,35 @@ calculations:
     assumption: rack heat that leaves by air
 
 checks:
+  - name: row_walk_ok
+    rule: row_length_m / 2 <= row_walk_most_m
+    message: The rows are too long to walk out of; make more blocks with a cross aisle between them
+
   - name: liquid_cooled_share_ok
     rule: liquid_cooled_share >= 0 and liquid_cooled_share <= 1
     message: The liquid-cooled share must be from 0 to 1
 
 examples:
+  - node: rack_places
+    given: {racks: 250, hall_space: 1.5}
+    expect: 375
+    note: 250 x 1.5
+
+  - node: row_walk_ok
+    given: {row_length_m: 36.0, row_walk_most_m: 15.24}
+    expect: false
+    note: 18 m from the middle to an end is over 50 ft
+
+  - node: hall_length_m
+    given: {row_blocks: 2, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 1.5}
+    expect: 28.8
+    note: 2 x 12.0 + 1.8 + 2 x 1.5 = 28.8 m
+
+  - node: rows
+    given: {rack_places: 250, racks_per_row: 20, row_blocks: 2}
+    expect: 7
+    note: 250 / 40 = 6.25, rounded up
+
   - node: racks
     given: {it_load_kw: 10000, density_kw: 40}
     expect: 250
@@ -86,7 +121,7 @@ examples:
     note: fewer racks than a full row, so the row is short
 
   - node: rows
-    given: {racks: 250, racks_per_row: 20}
+    given: {rack_places: 250, racks_per_row: 20, row_blocks: 1}
     expect: 13
     note: 250 / 20 = 12.5, rounded up
 
@@ -96,7 +131,7 @@ examples:
     note: 13 / 2 = 6.5, rounded up; the last pair has one row
 
   - node: hall_length_m
-    given: {row_length_m: 12.0, end_clearance_m: 1.5}
+    given: {row_blocks: 1, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 1.5}
     expect: 15.0
     note: 12.0 + 2 x 1.5 = 15.0 m
 

@@ -59,6 +59,8 @@
 - **Engines for any size of building.** The stand-in engines work from 1 to 200 MW, on any layout: they find rooms by what they are for, not by name, and choose the units, the loops, the bays of the chiller yard, the rows of generators and the rows of UPS units to suit. The tests run them on two plain buildings with nothing chosen for them, and nothing may be wrong where there is room. What doesn't fit, or can't be worked out, is reported and never stops the page.
 - **Space to build and to grow.** Each engine says the least room its equipment needs in the yards and rooms, now and when the project has grown (2.2 times the power in the same hall, unless the project says otherwise). The studio, under *Exchange with the disciplines' engines*, and the joined report set that beside what the architect gave, and say what fits, what doesn't and what has no room to grow. The tests build plain buildings to exactly the sizes asked for, and nothing may be wrong in them.
 - **Batteries by run time.** A project says how long the batteries carry the load (5 minutes unless it says otherwise), beside its compute power, and the electrical engine works out the cabinets and the UPS room from the two. UPS units face their batteries across an aisle, and a check on every design fails equipment whose front is blocked by other equipment or a wall.
+- **Designed for the future, or not.** Every project has to say, under `future` in its `project.yaml`. With yes it says how: empty space in the hall, open ground kept beside the building, how many times the power and cooling, yards and rooms built full size now or over open ground later, and whether pipes and duct banks for the growth go in the ground now. The hall is sized for it, the drawing shows the ground kept clear, the engines size what comes later, and the checks fail what would stand in its way.
+- **Blocks of rows.** Racks stand in one or more blocks side by side with a cross aisle between them, so the hall can be made longer or wider.
 - **One template for every project.** No discipline can start without someone else's results. `templates/template.yaml` says what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources; `project.yaml` holds only what is particular to one project. `python workflow.py [folder of designs]` prints who can start, who is waiting and for whom, what is assumed, what is still owed, and whose design is out of date because something it used has changed; then the equipment and buried-run schedules and the checks across disciplines. What each schedule holds is a file in `templates/schedules/`.
 - **Window schedule.** Windows work like doors, with their sizes in a catalog (`catalog/windows.yaml`) by type: W1, W2 and so on. The studio offers only the sizes that fit the chosen wall and stay 18 in from its side walls (also in `rules/architectural.yaml`), sizes are added, edited and deleted the same way as windows, and changing a size changes every window of that type; one that a window still uses can't be deleted; the report lists just the types in use. Each window has a sill height or follows the default. Two openings that overlap in one wall fail by name, and the studio says where the wall is free.
 
@@ -172,7 +174,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1131 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1150 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -197,7 +199,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1131 tests, run on every push)
+- [x] Test suite (1150 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

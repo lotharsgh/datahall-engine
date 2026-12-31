@@ -239,8 +239,8 @@ def test_a_hand_drawn_run_needs_the_deeper_cover_outside(tmp_path):
 def test_the_drawing_shows_the_site(tmp_path):
     drawn = scene(graph(tmp_path))
     layers = {l["name"]: l for l in drawn["layers"]}
-    assert [len(layers[n]["boxes"]) for n in ("yards", "keep_clear", "routes")] == [2, 1, 2 + 3 + 3]
-    assert [y["label"] for y in drawn["yards"]] == ["Generator yard", "Chiller yard", "Truck apron"]
+    assert [len(layers[n]["boxes"]) for n in ("yards", "keep_clear", "routes")] == [2, 2, 2 + 3 + 3]
+    assert [y["label"] for y in drawn["yards"]] == ["Generator yard", "Chiller yard", "Truck apron", "Open ground for data hall"]
     bare = scene(sample_graph())
     assert bare["yards"] == [] and "yards" not in {l["name"] for l in bare["layers"]}
 

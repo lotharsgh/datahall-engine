@@ -29,7 +29,7 @@ from view import in_words, scene
 from workflow import Workflow, inputs_text, report, schedule_rows
 
 ROOT = Path(__file__).parent.parent
-GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "location": "here",
+GIVEN = {"future": {"design_for_it": False}, "project": "Test hall", "source": "the client", "it_load": 10000, "location": "here",
          "equipment": {"chiller": "TCAA220", "dry_cooler": "LVZ140", "generator": "20V4000 DS2800", "transformer": "Prolec GE 2500",
                        "switchgear": "LV 4000 A", "ups": "MegaFlex 1200", "pump": "1500 gpm"}}
 RULES = EngineRules.model_validate(read_yaml(mechanical.RULES))

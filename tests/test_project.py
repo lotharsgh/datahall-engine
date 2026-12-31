@@ -13,7 +13,7 @@ from rules import RULES_DIR, load_rules
 from sample_design import studio_page
 from units import read_yaml
 
-GIVEN = {"project": "Test hall", "source": "the client", "it_load": "8 MW", "kw_per_rack": 80, "liquid_cooled_share": 0.5,
+GIVEN = {"future": {"design_for_it": False}, "project": "Test hall", "source": "the client", "it_load": "8 MW", "kw_per_rack": 80, "liquid_cooled_share": 0.5,
          "location": "here"}
 
 
@@ -42,7 +42,7 @@ def another_project(tmp_path, monkeypatch, **more):
     """A second project beside the sample: the same building with its own project.yaml and longer kitchen."""
     folder = tmp_path / "projects" / "another"
     shutil.copytree(PROJECT_DIR, folder)
-    (folder / "project.yaml").write_text(yaml.safe_dump({"project": "Another", "source": "the client", "it_load": "2 MW", "location": "there"}), encoding="utf-8")
+    (folder / "project.yaml").write_text(yaml.safe_dump({"project": "Another", "source": "the client", "it_load": "2 MW", "location": "there", "future": {"design_for_it": False}}), encoding="utf-8")
     layout = read_yaml(folder / "layout.yaml")
     next(r for r in layout["rooms"] if r["name"] == "data_hall")["label"] = "Hall A"
     (folder / "layout.yaml").write_text(yaml.safe_dump(layout | more, sort_keys=False), encoding="utf-8")
@@ -167,7 +167,7 @@ def test_the_rules_run_on_the_projects_values():
 
 def test_a_project_needs_only_its_load_and_its_place():
     """Which rack, and so how its heat leaves, isn't known at the start: white space has a stand-in until it is."""
-    start = {k: GIVEN[k] for k in ("project", "source", "it_load", "location")}
+    start = {k: GIVEN[k] for k in ("project", "source", "it_load", "location", "future")}
     g = load_rules(project=Project(start, load_template()))
     assert g.nodes["density_kw"].source.startswith("TBD") and g.get("racks") > 0
     assert g.get("liquid_load_kw") + g.get("air_load_kw") == pytest.approx(8000)

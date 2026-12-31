@@ -12,7 +12,7 @@ from units import TON, read_amount
 from workflow import Workflow, report, schedule_rows, schedule_table, standing_table, version
 
 SAMPLES = Path(__file__).parent / "data" / "designs"
-GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "kw_per_rack": 40, "liquid_cooled_share": 0.5,
+GIVEN = {"future": {"design_for_it": False}, "project": "Test hall", "source": "the client", "it_load": 10000, "kw_per_rack": 40, "liquid_cooled_share": 0.5,
          "location": "here"}
 
 

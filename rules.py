@@ -56,6 +56,8 @@ class Input(Strict):
         """This input as one project has it: the project's own value when it gives one."""
         if self.from_project is None:
             return self
+        if self.from_project in project.worked_out:
+            return self.model_copy(update={"value": project.worked_out[self.from_project], "source": project.source})
         if self.from_project not in project.inputs:
             raise ValueError(f"'{self.name}': '{self.from_project}' is not one of the project_inputs in the template")
         if self.from_project in project.given:

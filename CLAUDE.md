@@ -98,6 +98,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 
 `templates/template.yaml` is the same for every project: what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources. A project's `project.yaml` holds one project's own values, and any change to a usual value with its reason. `project.py` reads both; `workflow.py` says who can start, what is assumed, owed and out of date.
 
+- **Every project says whether it designs for growth**, under `future`, and with yes how (`Future` in `project.py`). Ask `project.future`; an engine gets `power_growth`, which is 1 for none. Never assume growth a project hasn't asked for.
 - **A value the project gives is in the project's `project.yaml` only.** A rule file asks for it with `from_project: it_load` in place of a `value`; with both, the value is used when the project says nothing.
 - **Racks are white space's**, in `rules/white_space.yaml`: the rack, its count, aisles and clearances, and its heat by liquid and by air. The hall is the architect's, and `hall_fits_racks_ok` compares the two. A project may not know its rack yet, so those inputs are optional in the template.
 - **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items`, `buried_runs` or `openings` fills it from the designs, with the columns `_item_row()`, `_run_row()` and `_opening_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
