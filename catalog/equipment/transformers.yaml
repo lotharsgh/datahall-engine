@@ -1,0 +1,13 @@
+# Pad-mounted three-phase transformers, medium voltage to 480 V. length: front to back.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: transformers
+rated_in: kVA
+units:
+  - {unit: Eaton 1500, maker: Eaton Cooper Power, rating: 1500 kVA, length: 64 in, width: 71 in, height: 64 in, weight: 9840 lb, source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}
+  - {unit: Eaton 2000, maker: Eaton Cooper Power, rating: 2000 kVA, length: 68 in, width: 71 in, height: 64 in, weight: 10790 lb, source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}
+  - {unit: Eaton 2500, maker: Eaton Cooper Power, rating: 2500 kVA, length: 91 in, width: 71 in, height: 64 in, weight: 13300 lb, source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}
+  - {unit: Prolec GE 2500, maker: Prolec GE, rating: 2500 kVA, length: 118 in, width: 96 in, height: 100 in, source: "TBD: transformer maker; a listed 2500 kVA pad-mounted unit; its weight is TBD"}
+  - {unit: Eaton 3000, maker: Eaton Cooper Power, rating: 3000 kVA, length: 108 in, width: 71 in, height: 72 in, weight: 14560 lb, source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}
+  - {unit: Eaton 3750, maker: Eaton Cooper Power, rating: 3750 kVA, length: 102 in, width: 78 in, height: 72 in, weight: 17440 lb, assumption: "TBD: transformer maker, whether it comes with a 480 V secondary", source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}
+  - {unit: Eaton 5000, maker: Eaton Cooper Power, rating: 5000 kVA, length: 112 in, width: 85 in, height: 84 in, weight: 20645 lb, assumption: "TBD: transformer maker, whether it comes with a 480 V secondary", source: "Eaton CA202002EN table 7, 65 °C rise, aluminum windings: cabinet and tank, as Eaton gives them for reference"}

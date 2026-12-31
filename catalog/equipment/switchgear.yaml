@@ -1,0 +1,9 @@
+# Low-voltage switchgear for one block, a lineup in a weatherproof enclosure. rating: its main bus. Sizes are our estimates.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: switchgear
+rated_in: A
+units:
+  - {unit: LV 4000 A, maker: TBD, rating: 4000 A, length: 14 ft, width: 10 ft, height: 10 ft, assumption: five sections in an enclosure with room to work in front of them, source: "TBD: switchgear maker; sections 22 to 44 in wide and at least 72 in deep in Eaton DG019004EN, low-voltage switchgear"}
+  - {unit: LV 5000 A, maker: TBD, rating: 5000 A, length: 16 ft, width: 10 ft, height: 10 ft, assumption: six sections in an enclosure with room to work in front of them, source: "TBD: switchgear maker; sections 22 to 44 in wide and at least 72 in deep in Eaton DG019004EN, low-voltage switchgear"}
+  - {unit: LV 6000 A, maker: TBD, rating: 6000 A, length: 18 ft, width: 10 ft, height: 10 ft, assumption: six sections in an enclosure with room to work in front of them, source: "TBD: switchgear maker; sections 22 to 44 in wide and at least 72 in deep in Eaton DG019004EN, low-voltage switchgear"}

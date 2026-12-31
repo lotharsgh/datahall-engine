@@ -1,0 +1,10 @@
+# Coolers for the warm water loop. rating: cooling; power: electric, at that cooling.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: dry_coolers
+rated_in: kW
+units:
+  - {unit: LVZ090, maker: Vertiv CoolLoop Trim Cooler, rating: 1540 kW, power: 30.8 kW, length: 385.79 in, width: 92.52 in, height: 113.5 in, assumption: "nominal, at its maker's conditions; power is TBD, taken as 2% of the cooling, for its fans alone. It also has compressors for hot days, which the warm water loop is taken not to need", source: "vertiv.com, CoolLoop Trim Cooler; its weight is TBD"}
+  - {unit: LVZ140, maker: Vertiv CoolLoop Trim Cooler, rating: 2110 kW, power: 42.2 kW, length: 435.58 in, width: 92.52 in, height: 113.5 in, assumption: "nominal, at its maker's conditions; power is TBD, taken as 2% of the cooling, for its fans alone. It also has compressors for hot days, which the warm water loop is taken not to need", source: "vertiv.com, CoolLoop Trim Cooler; its weight is TBD"}
+  - {unit: LVZ170, maker: Vertiv CoolLoop Trim Cooler, rating: 2700 kW, power: 54 kW, length: 535.69 in, width: 92.52 in, height: 113.5 in, assumption: "nominal, at its maker's conditions; power is TBD, taken as 2% of the cooling, for its fans alone. It also has compressors for hot days, which the warm water loop is taken not to need", source: "vertiv.com, CoolLoop Trim Cooler; its weight is TBD"}
+  - {unit: LVZ230, maker: Vertiv CoolLoop Trim Cooler, rating: 3100 kW, power: 62 kW, length: 635.81 in, width: 92.52 in, height: 113.5 in, assumption: "nominal, at its maker's conditions; power is TBD, taken as 2% of the cooling, for its fans alone. It also has compressors for hot days, which the warm water loop is taken not to need", source: "vertiv.com, CoolLoop Trim Cooler; its weight is TBD"}

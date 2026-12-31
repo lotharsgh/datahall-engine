@@ -1,0 +1,9 @@
+# Variable speed drives for the pumps. rating: motor power. length: out from the wall. Sizes are our estimates.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: pump_drives
+rated_in: kW
+units:
+  - {unit: 50 hp, maker: TBD, rating: 50 hp, length: 14 in, width: 20 in, height: 4 ft, source: "TBD: drive maker; our estimate of the size"}
+  - {unit: 100 hp, maker: TBD, rating: 100 hp, length: 16 in, width: 24 in, height: 5 ft, source: "TBD: drive maker; our estimate of the size"}
+  - {unit: 200 hp, maker: TBD, rating: 200 hp, length: 20 in, width: 30 in, height: 6 ft, source: "TBD: drive maker; our estimate of the size"}

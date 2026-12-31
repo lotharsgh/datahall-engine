@@ -10,4 +10,13 @@ location: Albuquerque, New Mexico
 # rack_weight: 2650 lb
 # liquid_cooled_share: 0.7
 
+equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
+  chiller: TCAA220
+  dry_cooler: LVZ140
+  generator: 20V4000 DS2800
+  transformer: Prolec GE 2500
+  switchgear: LV 4000 A
+  ups: MegaFlex 1200
+  pump: 1500 gpm
+
 changes: []                     # such as {name: duct_bank_cover, value: 42 in, reason: client standard}

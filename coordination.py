@@ -120,6 +120,7 @@ class Item(Entry):
     clearance: Length = Field(default=0.0, ge=0)     # working space on every side
     gives: Supply = Supply()
     needs: Supply = Supply()
+    model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
     spare: bool = False                              # stands by: there in case another one fails, and not part of the load
 
     def corner(self, ground=0.0):

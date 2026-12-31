@@ -12,7 +12,7 @@ Everything here is in the room's own directions: u along the outer wall, n in fr
 """
 import math
 
-from engines.common import along_walls, grown, span
+from engines.common import along_walls, grown, size, span
 from engines.piping import START, _steps
 from rooms import SIDES
 
@@ -94,7 +94,7 @@ def hang_drives(v, room, pumps, inputs, avoid, name):
         return abs((a - low - long) if side[1] else (low - a - far)) < 1.0
     sides.sort(key=lambda s: not shares(s))
     return [d | {"id": f"VFD-{p['id']}", "assumption": f"drive for {p['id']}"} for p, d in zip(pumps, along_walls(
-        room.area, [*sides, room.outer], "D", "pump drive", len(pumps), (v("drive_depth_m"), v("drive_width_m"), v("drive_height_m")),
+        room.area, [*sides, room.outer], "D", "pump drive", len(pumps), size(v, "drive"),
         v("drive_gap_m"), 0.0, v("drive_front_m"), [*avoid, *(grown(_foot(p), v("pump_gap_m")) for p in pumps)],
         room=name, bottom=f"{v('drive_up_m'):.6f} m above floor", note="on the wall; runs its pump at the speed the load needs"))]
 

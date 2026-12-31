@@ -8,6 +8,15 @@
 # Read from the others, so not here: it_load_kw, spares and utility_v (the project), mechanical_kw (mechanical, or assumed).
 discipline: electrical
 
+# Units from the catalogs in catalog/equipment/. A project may name the one it wants (equipment, in its project.yaml).
+# Otherwise it is the smallest that meets `needs` with no more than `most` of them running, or the biggest there is.
+# Each gives inputs named after it, such as generator_kw and generator_length_m.
+equipment:
+  - {name: generator, catalog: generators, needs: total_kw, most: 20}
+  - {name: transformer, catalog: transformers, needs: block_kw, most: 1}
+  - {name: switchgear, catalog: switchgear, needs: block_a, most: 1}
+  - {name: ups, catalog: ups, needs: it_per_block_kw, most: 2}
+
 inputs:
   - {name: watts_per_kilowatt, value: 1000, units: W/kW, category: constant, source: SI definition, assumption: "named, so no bare 1000 hides a unit conversion inside a formula"}
   - {name: root_three, value: 1.7320508075688772, category: constant, source: mathematics, assumption: three-phase power}
@@ -15,18 +24,9 @@ inputs:
   - {name: ups_loss_share, value: 0.04, category: criterion, assumption: "of what a UPS passes, turned to heat in the room", source: "TBD: UPS maker"}
   - {name: other_share, value: 0.01, category: criterion, assumption: "lights, offices and controls, as a share of the IT load", source: "TBD: electrical engineer"}
   # a block
-  - {name: block_kw, value: 2500, units: kW, category: criterion, assumption: "one transformer or one generator at full load, power factor 1", source: "MTU 20V4000 DS2800, 2500 kWe data center continuous at 100% load factor"}
   - {name: service_v, value: 480 V, units: V, category: criterion, assumption: between phases, source: "TBD: electrical engineer"}
-  - {name: generator_length_m, value: 546 in, units: m, category: criterion, assumption: with its sound enclosure, source: "TBD: generator maker; Cat's enclosure for the 3516C, a similar set"}
-  - {name: generator_width_m, value: 122 in, units: m, category: criterion, source: "MTU 20V4000 DS2800 data sheet, open set; the enclosure is TBD"}
-  - {name: generator_height_m, value: 166.6 in, units: m, category: criterion, assumption: with its sound enclosure, source: "TBD: generator maker; Cat's enclosure for the 3516C, a similar set"}
-  - {name: generator_weight_kg, value: 62056 lb, units: kg, category: criterion, assumption: "without fuel tank or enclosure", source: MTU 20V4000 DS2800 data sheet}
-  - {name: transformer_length_m, value: 118 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
-  - {name: transformer_width_m, value: 96 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
-  - {name: transformer_height_m, value: 100 in, units: m, category: criterion, source: "TBD: transformer maker; a listed 2500 kVA Prolec GE pad-mounted unit"}
-  - {name: switchgear_length_m, value: 14 ft, units: m, category: criterion, assumption: "a lineup of five sections in a weatherproof enclosure", source: "TBD: switchgear maker"}
-  - {name: switchgear_width_m, value: 10 ft, units: m, category: criterion, assumption: "72 in deep gear, with room to work in front of it", source: "TBD: switchgear maker"}
-  - {name: switchgear_height_m, value: 10 ft, units: m, category: criterion, source: "TBD: switchgear maker"}
+  - {name: enclosure_adds_length_m, value: 240.2 in, units: m, category: criterion, assumption: "what a sound enclosure adds to a generator set", source: "TBD: generator maker; from Cat's enclosure for the 3516C, a similar set"}
+  - {name: enclosure_adds_height_m, value: 26.1 in, units: m, category: criterion, assumption: "what a sound enclosure adds to a generator set", source: "TBD: generator maker; from Cat's enclosure for the 3516C, a similar set"}
   - {name: yard_gap_m, value: 8 ft, units: m, category: criterion, assumption: "between units, for air, service and separation", source: "TBD: electrical engineer with fire protection engineer"}
   # its duct bank
   - {name: conduit_a, value: 380, units: A, category: criterion, assumption: "one set of 500 kcmil copper conductors in a 4 in conduit", source: "NEC Table 310.16, 75 °C column"}
@@ -36,11 +36,6 @@ inputs:
   - {name: conduit_gap_m, value: 3 in, units: m, category: criterion, assumption: between conduits, source: "TBD: electrical engineer"}
   - {name: bank_cover_m, value: 3 in, units: m, category: criterion, assumption: concrete round the conduits, source: "TBD: electrical engineer"}
   # UPS
-  - {name: ups_kw, value: 1200, units: kW, category: criterion, source: ABB MegaFlex UL technical data}
-  - {name: ups_length_m, value: 3300 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
-  - {name: ups_width_m, value: 1000 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
-  - {name: ups_height_m, value: 2200 mm, units: m, category: criterion, source: ABB MegaFlex UL technical data}
-  - {name: ups_weight_kg, value: 8157 lb, units: kg, category: criterion, source: ABB MegaFlex UL technical data}
   - {name: battery_width_m, value: 24 in, units: m, category: criterion, assumption: "lithium cabinets behind their UPS and as long as it", source: "TBD: battery maker"}
   - {name: ups_gap_m, value: 1 ft, units: m, category: criterion, assumption: between units end to end, source: "TBD: UPS maker"}
   - {name: ups_aisle_m, value: 105 in, units: m, category: criterion, assumption: "between two rows that face each other: to work, and to bring a unit in past their pads", source: "TBD: electrical engineer, per NEC 110.26"}
@@ -56,6 +51,7 @@ inputs:
 
 calculations:
   - {name: total_kw, formula: it_load_kw * (1 + ups_loss_share + other_share) + mechanical_kw, units: kW, assumption: "everything running at once, without spares"}
+  - {name: block_kw, formula: generator_kw, units: kW, assumption: "one transformer or one generator at full load, power factor 1"}
   - {name: running_blocks, formula: ceil(total_kw / block_kw), units: pieces}
   - {name: blocks, formula: running_blocks + spares, units: pieces}
   - {name: site_a, formula: total_kw * watts_per_kilowatt / (root_three * utility_v), units: A, assumption: "from the utility, power factor 1"}
@@ -72,6 +68,7 @@ calculations:
 
 examples:
   - {node: total_kw, given: {it_load_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
+  - {node: block_kw, given: {generator_kw: 2500}, expect: 2500, note: a block is as big as its generator}
   - {node: running_blocks, given: {total_kw: 11755, block_kw: 2500}, expect: 5, note: 4.7 rounds up}
   - {node: blocks, given: {running_blocks: 5, spares: 1}, expect: 6, note: 5 + 1}
   - {node: site_a, given: {total_kw: 11755, watts_per_kilowatt: 1000, root_three: 1.7320508, utility_v: 14400}, expect: 471.3, rel: 0.001, note: "11755000 / (1.732 x 14400)"}

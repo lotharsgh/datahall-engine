@@ -1,0 +1,7 @@
+# Power transformers for a site's own substation, transmission voltage to medium voltage. rating: its most, with all fans on.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: substation_transformers
+rated_in: kVA
+units:
+  - {unit: 30/40/50 MVA, maker: Larson Electronics, rating: 50000 kVA, length: 311.02 in, width: 220.47 in, height: 240.16 in, weight: 120700 lb, assumption: "69 kV to 13.8 kV; one for 138 kV is heavier, 137,920 lb", source: "larsonelectronics.com, product 305619; spacepowersupply.com for the 138 kV one"}

@@ -12,3 +12,7 @@ sizes:
   "18": {outside: 18.000 in, inside: 17.250 in}
   "20": {outside: 20.000 in, inside: 19.250 in}
   "24": {outside: 24.000 in, inside: 23.250 in}
+  "30": {outside: 30.000 in, inside: 29.250 in}
+  "36": {outside: 36.000 in, inside: 35.250 in}
+  "42": {outside: 42.000 in, inside: 41.250 in}
+  "48": {outside: 48.000 in, inside: 47.250 in}

@@ -1,0 +1,11 @@
+# Diesel generator sets, 60 Hz. rating: electric power, which they give for as long as the utility is out.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: generators
+rated_in: kW
+units:
+  - {unit: 16V4000 DS2000, maker: mtu, rating: 1825 kW, length: 257 in, width: 105.7 in, height: 122.6 in, weight: 35080 lb, assumption: "data center continuous power; the open set, without enclosure or fuel tank", source: "mtu 16V4000 DS2000 data sheet, 1825 kWe"}
+  - {unit: 16V4000 DS2250, maker: mtu, rating: 2045 kW, length: 254.9 in, width: 99.9 in, height: 135.2 in, weight: 47523 lb, assumption: "data center continuous power; the open set, without enclosure or fuel tank; up to 50 °C", source: "mtu 16V4000 DS2250 data sheet, 2045 kWe"}
+  - {unit: 20V4000 DS2800, maker: mtu, rating: 2500 kW, length: 305.8 in, width: 122 in, height: 140.5 in, weight: 62056 lb, assumption: "data center continuous power; the open set, without enclosure or fuel tank; its length and height are the DS3000 sheet's, the same engine", source: "mtu 20V4000 DS2800 data sheet, 2500 kWe"}
+  - {unit: 20V4000 DS3000, maker: mtu, rating: 2800 kW, length: 288.8 in, width: 120.9 in, height: 141.3 in, weight: 54318 lb, assumption: "data center continuous power; the open set, without enclosure or fuel tank; up to 45 °C", source: "mtu 20V4000 DS3000 data sheet, 2800 kWe"}
+  - {unit: C175-20, maker: Cat, rating: 4000 kW, length: 331.1 in, width: 128.5 in, height: 150.7 in, weight: 66200 lb, assumption: "its most for standby and mission critical duty, the open set at its longest; TBD: what it gives for as long as an outage lasts", source: "cat.com, C175-20 (60 Hz)"}

@@ -143,7 +143,7 @@ class Workflow:
                 raise ValueError(f"there are two {d.discipline} designs; send one file for each discipline")
             self.designs[d.discipline] = d
         usual = {n: project.value(n) for n in self.template.defaults}
-        self.content = {PROJECT: {**project.given, **usual}}
+        self.content = {PROJECT: {**project.given, **usual, "equipment": project.equipment}}
         if g is not None:
             built = _from_the_building(g, project)
             self.content |= {o: built[o] for o in self.template.from_the_building_model if o in built}
@@ -296,7 +296,7 @@ def _about(entry, model):
     """The columns items and runs share."""
     design = next(d for d in model.designs if d.discipline == model.owner[entry.id])
     return {"id": entry.id, "type": entry.type, "discipline": design.discipline, "status": design.status,
-            "source": entry.source or design.source, "assumption": entry.assumption, "note": entry.note, "spare": "yes" if getattr(entry, "spare", False) else ""}
+            "source": entry.source or design.source, "assumption": entry.assumption, "note": entry.note, "model": getattr(entry, "model", ""), "spare": "yes" if getattr(entry, "spare", False) else ""}
 
 
 def _item_row(item, model):

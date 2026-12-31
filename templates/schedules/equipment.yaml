@@ -4,6 +4,7 @@ made_from: items
 columns:
   - {name: id, label: Mark}
   - {name: type, label: Type}
+  - {name: model, label: Model}
   - {name: discipline, label: Discipline}
   - {name: room, label: Room}
   - {name: length, label: Length, is: length}

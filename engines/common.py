@@ -1,30 +1,71 @@
 """What the stand-in engines share: running their rules, and setting equipment out in rows."""
 from graph_engine import Graph
-from rules import RuleFile
+from equipment import choose, named
+from rules import RuleFile, Strict
 from units import load_settings, read_yaml, shower
 
 
-def sizing(rules_file, discipline, read):
+class Pick(Strict):
+    """One kind of unit that comes from a catalog."""
+    name: str                                        # what the rules call it: "chiller" gives chiller_kw, chiller_length_m and so on
+    catalog: str                                     # catalog/equipment/<this>.yaml
+    needs: str                                       # the node all of them together must meet
+    most: int                                        # how many to have running at most, while a bigger one can be had
+
+
+class EngineRules(RuleFile):
+    """An engine's rule file: the form of the files in rules/, and the units it takes from the catalogs."""
+    equipment: list[Pick] = []
+
+
+def sizing(rules_file, discipline, read, wanted=None):
     """An engine's rules on what it read from the others.
 
     Args:
         rules_file: Its YAML file, in the form of the files in rules/.
         discipline: Whose rules they are.
         read: {name: (value, unit, who it came from)}.
+        wanted: {kind of unit: its name in the catalog}, the ones the project names.
 
     Returns:
-        A Graph, so every number can be traced as in the building's.
+        A Graph, so every number can be traced as in the building's. Its `picked` is {kind: equipment.Unit}.
+
+    Raises:
+        ValueError: If the project names a unit that isn't in its catalog.
     """
-    g, rules = Graph(), RuleFile.model_validate(read_yaml(rules_file))
+    g, rules = Graph(), EngineRules.model_validate(read_yaml(rules_file))
     for name, (value, units, source) in read.items():
         g.add(name, value=value, units=units, category="requirement", source=source, discipline=discipline)
     for i in rules.inputs:
         g.add(i.name, value=i.value, units=i.units, category=i.category, source=i.source, assumption=i.assumption, discipline=discipline)
     for c in rules.calculations:
         g.add(c.name, c.formula, units=c.units, assumption=c.assumption, source=c.source, discipline=discipline)
+    g.picked = {}
+    for p in rules.equipment:                        # any unit will do until everything it needs is there
+        _use(g, p, choose(p.catalog, 0, p.most), discipline)
     g.order()
+    for p in rules.equipment:                        # in the file's order: each may depend on the ones before it
+        name = (wanted or {}).get(p.name)
+        _use(g, p, named(p.catalog, name) if name else choose(p.catalog, g.get(p.needs), p.most), discipline)
     g.show = shower(load_settings().display)
     return g
+
+
+def _use(g, pick, unit, discipline):
+    """Give the rules a catalog unit's numbers."""
+    for key, value in unit.values.items():
+        name = f"{pick.name}_{key}"
+        if name not in g.nodes:
+            g.add(name, value=value, units=unit.units[key], category="criterion", discipline=discipline)
+        g.set(name, value)
+        g.nodes[name].source, g.nodes[name].assumption = f"{unit.title}: {unit.source}", unit.assumption
+    g.picked[pick.name] = unit
+
+
+def says(g, kind):
+    """What a design says about a unit from a catalog: which one it is, and its weight when its maker gives one."""
+    unit = g.picked[kind]
+    return ({"weight": unit.values["weight_kg"]} if "weight_kg" in unit.values else {}) | {"model": unit.title}
 
 
 def size(v, unit):

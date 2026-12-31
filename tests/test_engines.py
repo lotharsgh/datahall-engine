@@ -14,12 +14,11 @@ import engines
 import solids
 from coordination import BIGGEST, Joined, parse_design, read_design
 from engines import design_text, electrical, mechanical, run
-from engines.common import sizing
+from engines.common import EngineRules, sizing
 from engines.pump_room import jog
 from engines.piping import Stand, _steps, aisle_for, buried, moved, two_rows
 from graph_engine import evaluate
 from project import Project, load_schedules, load_template
-from rules import RuleFile
 from sample_design import drawn, sample_graph, studio_page
 from site_plan import SitePlan, load_site
 from test_site import SITE
@@ -30,8 +29,10 @@ from view import in_words, scene
 from workflow import Workflow, inputs_text, report, schedule_rows
 
 ROOT = Path(__file__).parent.parent
-GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "location": "here"}
-RULES = RuleFile.model_validate(read_yaml(mechanical.RULES))
+GIVEN = {"project": "Test hall", "source": "the client", "it_load": 10000, "location": "here",
+         "equipment": {"chiller": "TCAA220", "dry_cooler": "LVZ140", "generator": "20V4000 DS2800", "transformer": "Prolec GE 2500",
+                       "switchgear": "LV 4000 A", "ups": "MegaFlex 1200", "pump": "1500 gpm"}}
+RULES = EngineRules.model_validate(read_yaml(mechanical.RULES))
 READ = {"air_load_kw": (3000, "kW", "t"), "liquid_load_kw": (7000, "kW", "t"), "electrical_heat_kw": (500, "kW", "t"), "spares": (1, "pieces", "t")}
 
 
@@ -274,14 +275,14 @@ def test_a_route_keeps_no_place_for_pipes_that_are_not_coming(tmp_path):
 
 @pytest.mark.parametrize("load, each, loops", [(4000, 2, 2), (8000, 2, 4), (11000, 3, 4), (14000, 4, 4)])
 def test_loops_take_more_chillers_when_there_would_be_too_many(load, each, loops):
-    v = sizing(mechanical.RULES, "mechanical", READ | {"air_load_kw": (load - 500, "kW", "t")}).get
+    v = sizing(mechanical.RULES, "mechanical", READ | {"air_load_kw": (load - 500, "kW", "t")}, {"chiller": "TCAA220"}).get
     assert (v("chillers_in_loop"), v("chilled_loops")) == (each, loops)
 
 
 def test_dry_coolers_stand_on_both_sides_when_one_does_not_hold_them(tmp_path):
     def roomy(d):
         d["yards"][1] |= {"length": "120 ft", "width": "100 ft"}
-    g, project = building(tmp_path, roomy, it_load_kw=12500, liquid_cooled_share=1.0), this(it_load="12.5 MW")
+    g, project = building(tmp_path, roomy, it_load_kw=13000, liquid_cooled_share=1.0), this(it_load="13 MW")
     m, = alone(project, g)
     coolers = [i for i in m.items if i.type == "dry cooler"]
     assert len(coolers) == 8 and len({round(i.position.x, 3) for i in coolers}) == 2
@@ -478,7 +479,7 @@ def test_power_is_waited_for_not_called_missing(tmp_path):
     who, kind, n, kw = model.waiting()[0]
     assert (who, kind, n) == ("electrical", "power", 17)
     flow = 4 * 1750 / 41860 + 3 * 3500 / 41860                                                               # m³/s of all the pumps, the spares included
-    assert kw == pytest.approx(5 * 40 + 5 * 250 + flow * 250 / 0.75, abs=0.1)
+    assert kw == pytest.approx(5 * 42.2 + 5 * 250 + flow * 250 / 0.75, abs=0.1)
     assert "not supplied" not in {f.check for f in model.findings()}
     assert "## Waiting" in report(this(), [m], g)
 
@@ -556,10 +557,10 @@ def test_hovering_says_what_a_unit_is_and_what_is_wrong_with_it(tmp_path):
     layers = {l["name"]: l for l in scene(g, model)["layers"]}
     assert all(len(l["tips"]) == len(l["boxes"]) for l in layers.values() if "tips" in l)
     tips = {t[0].split()[0]: t for l in layers.values() for t in [*l.get("tips", []), *l.get("tube_tips", [])]}
-    assert tips["CH-1"][0] == "CH-1 (chiller): gives 1,000 kW (284 tons) of cooling, needs 250 kW of power"
+    assert tips["CH-1"][0] == "CH-1 (chiller, Trane TCAA220): gives 1,000 kW (284 tons) of cooling, needs 250 kW of power"
     assert tips["VFD-CHWP-1"][0] == "VFD-CHWP-1 (pump drive): drive for CHWP-1" and tips["CHWS-1"][0] == "CHWS-1 (chilled water supply)"
     spare = next(i.id for i in model.items if i.type == "chiller" and i.spare)
-    assert tips[spare][0].startswith(f"{spare} (chiller, spare)")
+    assert tips[spare][0].startswith(f"{spare} (chiller, Trane TCAA220, spare)")
     wrong = {i for f in model.findings() for i in f.ids}
     assert {key for key, t in tips.items() if t[1]} == wrong & set(tips) and any("outside" in tips[key][1] for key in wrong if key in tips)
 
@@ -614,7 +615,7 @@ def run_page(monkeypatch, tmp_path):
 
 def test_the_studio_runs_the_stand_in_and_says_what_no_longer_fits(run_page):
     words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption])
-    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "6 generators" in words() and "11,743 kW running" in words() and "outside its yard" not in words()
+    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "6 generators" in words() and "11,752 kW running" in words() and "outside its yard" not in words()
     assert len(drawn(run_page, "chiller")) == 5
     run_page.slider(key="it_load_kw").set_value(20000).run()
     assert not run_page.exception
@@ -643,7 +644,7 @@ def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, 
 
 # ---------------------------------------------------------------- electrical, and the two together
 
-ELECTRICAL = RuleFile.model_validate(read_yaml(electrical.RULES))
+ELECTRICAL = EngineRules.model_validate(read_yaml(electrical.RULES))
 LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "mechanical_kw": (1255, "kW", "t")}
 
 
@@ -671,7 +672,7 @@ def test_power_comes_in_blocks_with_a_spare(both):
     _, _, e, _ = both
     assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "panel": 6}
     assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12"}
-    assert e.assumption == "11,743 kW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
+    assert e.assumption == "11,752 kW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
 
 
 def test_the_two_engines_settle_on_each_others_results(both):

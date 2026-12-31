@@ -167,6 +167,7 @@ class Project:
         inputs: {input name: ProjectInput}, everything the template asks for.
         given: {input name: value}, in the engine's internal units.
         changes: {default name: Change}.
+        equipment: {kind of unit: its name in the catalog}, the ones this project has chosen.
     """
 
     def __init__(self, data, template, file="project.yaml"):
@@ -184,6 +185,10 @@ class Project:
             listed = [Change.model_validate(c) for c in data.pop("changes", None) or []]
         except ValidationError as e:
             raise ValueError(f"{file}: changes: {first_problem(e)}") from e
+        wants = data.pop("equipment", None) or {}
+        if not isinstance(wants, dict) or not all(isinstance(t, str) for pair in wants.items() for t in pair):
+            raise ValueError(f"{file}: equipment: give a kind of unit and its name in the catalog, such as chiller: TCAA220")
+        self.equipment = dict(wants)
         self.inputs = inputs = {i.name: i for group in template.project_inputs.values() for i in group}
         for name in data:
             if name not in inputs:

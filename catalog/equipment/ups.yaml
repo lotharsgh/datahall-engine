@@ -1,0 +1,11 @@
+# UPS units, 480 V. length: along the front; width: front to back.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: ups
+rated_in: kW
+units:
+  - {unit: MegaFlex 1000, maker: ABB, rating: 1000 kW, length: 3300 mm, width: 1000 mm, height: 2200 mm, weight: 8157 lb, source: ABB MegaFlex UL technical data}
+  - {unit: MegaFlex 1200, maker: ABB, rating: 1200 kW, length: 3300 mm, width: 1000 mm, height: 2200 mm, weight: 8157 lb, source: ABB MegaFlex UL technical data}
+  - {unit: MegaFlex 1600, maker: ABB, rating: 1600 kW, length: 3300 mm, width: 1000 mm, height: 2200 mm, weight: 9480 lb, source: "ABB MegaFlex technical data sheet 4NWD005510, rev. H"}
+  - {unit: Trinergy 2000, maker: Vertiv, rating: 2000 kW, length: 224.84 in, width: 41.26 in, height: 79.25 in, weight: 12024 lb, source: "vertiv.com, Trinergy UPS, 480 V UL"}
+  - {unit: Trinergy 2500, maker: Vertiv, rating: 2500 kW, length: 251.65 in, width: 41.26 in, height: 79.25 in, weight: 13206 lb, source: "vertiv.com, Trinergy UPS, 480 V UL"}

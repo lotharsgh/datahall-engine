@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import door_fronts, grown, size, sizing, span
+from engines.common import door_fronts, grown, says, size, sizing, span
 from engines.piping import aisle_for, buried, moved, strip_for, two_rows
 from engines.pump_room import Room, Wall, hang_drives, move_row, room_pipes, stand_pumps
 from rooms import SIDES
@@ -97,13 +97,14 @@ def design(data):
     if name is None:
         raise ValueError("mechanical stand-in: the site layout has no route for chilled water supply")
     route = site["routes"][name]
-    v, yard = sizing(RULES, "mechanical", reads(inputs)).get, site["yards"][route["from"]]
+    g = sizing(RULES, "mechanical", reads(inputs), inputs["project_inputs"].get("equipment"))
+    v, yard = g.get, site["yards"][route["from"]]
     spares = inputs["project_inputs"]["spares"]
 
     # The yard: dry coolers on one side of an aisle and chillers on the other, with the aisle pointing at the building.
     stands, items = {}, []
-    kinds = [("DC", "dry_cooler", {"gives": {"cooling": v("dry_cooler_kw")}, "needs": {"power": v("dry_cooler_power_kw")}}),
-             ("CH", "chiller", {"weight": v("chiller_weight_kg"), "gives": {"cooling": v("chiller_kw")}, "needs": {"power": v("chiller_power_kw")}})]
+    kinds = [(mark, kind, says(g, kind) | {"gives": {"cooling": v(f"{kind}_kw")}, "needs": {"power": v(f"{kind}_power_kw")}})
+             for mark, kind in (("DC", "dry_cooler"), ("CH", "chiller"))]
     ground = Ground(yard, SIDES[yard["side"]])
     mains = main_sizes(v, route)
     center, whole = lies(ground, route, mains)

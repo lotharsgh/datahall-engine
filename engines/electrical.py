@@ -11,7 +11,7 @@ Run with:  python -m engines electrical inputs.yaml [design.yaml]
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, door_fronts, grown, ranks, row, size, sizing, slots, span
+from engines.common import along_walls, door_fronts, grown, ranks, row, says, size, sizing, slots, span
 from rooms import SIDES
 from units import read_yaml
 
@@ -78,21 +78,23 @@ def design(data):
         mechanical, whose = inputs["mechanical_equipment"]["assumed"]["power"], "assumed until mechanical sends its design"
     else:
         mechanical, whose = sum(kw for _, kw in running), "mechanical design"
-    v = sizing(RULES, "electrical", {
+    g = sizing(RULES, "electrical", {
         "it_load_kw": (project["it_load"], "kW", "project"), "spares": (project["spares"], "pieces", "project"),
-        "utility_v": (project["utility_voltage"], "V", "project"), "mechanical_kw": (mechanical, "kW", whose)}).get
+        "utility_v": (project["utility_voltage"], "V", "project"), "mechanical_kw": (mechanical, "kW", whose)}, project.get("equipment"))
+    v = g.get
     blocks, live = v("blocks"), v("running_blocks")
 
     # The yard: each block's switchgear nearest the building, then its transformer, then its generator.
     yard, side = site["yards"][route["from"]], SIDES[site["yards"][route["from"]]["side"]]
     generator, transformer, switchgear = (size(v, unit) for unit in ("generator", "transformer", "switchgear"))
+    generator = [generator[0] + v("enclosure_adds_length_m"), generator[1], generator[2] + v("enclosure_adds_height_m")]
     pitch, gap = max(u[1] for u in (generator, transformer, switchgear)) + v("yard_gap_m"), v("yard_gap_m")
     near = ranks(yard, side, [switchgear[0], transformer[0], generator[0]], gap)
     full, place = {"power": v("block_kw")}, {"room": route["from"]}
-    ranked = [row(yard, side[0], near[0], "SG", "switchgear", blocks, switchgear, gap, pitch, gives=full, needs=full, **place),
-              row(yard, side[0], near[1], "TX", "transformer", blocks, transformer, gap, pitch, gives=full, **place),
+    ranked = [row(yard, side[0], near[0], "SG", "switchgear", blocks, switchgear, gap, pitch, gives=full, needs=full, **says(g, "switchgear"), **place),
+              row(yard, side[0], near[1], "TX", "transformer", blocks, transformer, gap, pitch, gives=full, **says(g, "transformer"), **place),
               row(yard, side[0], near[2], "GEN", "generator", blocks, generator, gap, pitch, gives=full,
-                  weight=v("generator_weight_kg"), **place)]
+                  **says(g, "generator"), **place)]
 
     # The UPS room: two rows that face each other across an aisle, each unit's batteries behind it, clear of the doors.
     room, each = rooms[UPS_ROOM], v("ups_per_block")
@@ -119,7 +121,7 @@ def design(data):
     for line, count in enumerate((half, total - half)):
         for at in slots(begin, begin + long, ups[0], v("ups_gap_m"), blocked[line], count):
             back, face = (starts[0], starts[0] + battery) if line == 0 else (starts[1] + ups[1], starts[1])
-            units.append(stand("UPS", "ups", len(units) + 1, face, at, ups[1], weight=v("ups_weight_kg"), gives={"power": v("ups_kw")}, needs=heat))
+            units.append(stand("UPS", "ups", len(units) + 1, face, at, ups[1], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat))
             cells.append(stand("BAT", "battery", len(cells) + 1, back, at, battery))
 
     # The electrical room: a distribution board for each block, along the walls away from where the duct banks come up.

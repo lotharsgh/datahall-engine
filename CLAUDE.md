@@ -173,6 +173,15 @@ runs:                            # pipes, duct banks, busway
 - **Say it isn't for design**, in `source`, and mark a guess `TBD: <who confirms it>`.
 - A new kind of item or run also needs a style under `equipment` in `standards/drawing.yaml`.
 
+### Equipment catalogs
+
+`catalog/equipment/` has one file for each kind of unit, read by `equipment.py`; tests are in `tests/test_equipment.py`.
+
+- **A unit's size, weight, rating and power are in its catalog only.** An engine's rule file says under `equipment:` which catalog a kind comes from, what all of them together must meet (`needs`) and how many to have running at most (`most`). The unit's numbers become inputs named after the kind, such as `chiller_kw` and `chiller_length_m`.
+- A project may name a unit under `equipment:` in its `project.yaml`. Otherwise the smallest that does with no more than `most` is taken, or the biggest there is.
+- **Every line has a maker's page as its source.** A number no maker gives starts its source or assumption with TBD and says how it was estimated. Never fill one in without saying so.
+- A rating holds at its maker's conditions. Say which in `assumption`.
+
 ## House rules for rule files
 
 - **Names** are lowercase with underscores and end in their unit where there is one: `hall_width_m`, `floor_load_kpa`, `it_load_kw`.

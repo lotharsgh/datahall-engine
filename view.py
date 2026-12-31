@@ -519,7 +519,7 @@ def _tip(model, key, reasons):
     """What hovering a unit or run says: (before its size, after it)."""
     entry, us = model.entries[key], load_settings().display.system == "us"
     kind = entry.type.upper() if DRAWING.equipment[entry.type].label.isupper() else entry.type
-    head = f"{key} ({kind}{', spare' if getattr(entry, 'spare', False) else ''})"
+    head = f"{key} ({kind}{f', {entry.model}' if getattr(entry, 'model', '') else ''}{', spare' if getattr(entry, 'spare', False) else ''})"
     does = []
     for says in ("gives", "needs"):
         for what, kw in (getattr(entry, says).amounts() if hasattr(entry, says) else {}).items():

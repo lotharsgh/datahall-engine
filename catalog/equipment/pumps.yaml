@@ -1,0 +1,9 @@
+# Pumps with their motors on one base. rating: the most flow. length: along the shaft. Sizes are our estimates.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: pumps
+rated_in: m³/s
+units:
+  - {unit: 1500 gpm, maker: TBD, rating: 1500 gallon/minute, length: 6 ft, width: 30 in, height: 4 ft, source: "TBD: pump maker; our estimate of the size. Bell & Gossett's VSX covers flows from 500 to 28,000 gpm"}
+  - {unit: 3000 gpm, maker: TBD, rating: 3000 gallon/minute, length: 8 ft, width: 42 in, height: 5 ft, source: "TBD: pump maker; our estimate of the size. Bell & Gossett's VSX covers flows from 500 to 28,000 gpm"}
+  - {unit: 6000 gpm, maker: TBD, rating: 6000 gallon/minute, length: 10 ft, width: 54 in, height: 6 ft, source: "TBD: pump maker; our estimate of the size. Bell & Gossett's VSX covers flows from 500 to 28,000 gpm"}
