@@ -9,6 +9,7 @@ import window_table as wt
 from door_table import measurement, neighbours, wall_sketch
 from doors import Door
 from openings import clashes, in_wall, opening_problem, overlap_problem
+from project import PROJECT_DIR
 from rules import WINDOW_CATALOG, load_window_catalog, load_window_schedule
 from sample_design import drawn, sample_graph, studio_page
 from schedule_file import save_files, update_entries
@@ -166,7 +167,7 @@ def test_the_projects_own_windows_load_and_survive_a_round_trip():
     again = wt.catalog_from_rows(wt.size_rows(catalog), catalog)
     text = WINDOW_CATALOG.read_text(encoding="utf-8")
     assert update_entries(text, "sizes", again.sizes, WindowSize) == text
-    path = WINDOW_CATALOG.parent.parent / "schedules" / "windows.yaml"
+    path = PROJECT_DIR / "windows.yaml"
     windows, waiting = wt.windows_from_rows(wt.window_rows(listed, g.layout), g.layout, listed, catalog)
     assert waiting == [] and update_entries(path.read_text(encoding="utf-8"), "windows", windows, Window) == path.read_text(encoding="utf-8")
 
@@ -286,7 +287,7 @@ def test_adding_a_window_saving_it_and_undoing(page, tmp_path):
     assert not page.error and len(page.session_state["window_rows"]["windows"]) == 1
     assert page.session_state["window_rows"]["windows"][0]["Sill"] == ""                # untouched: it follows the default
     click(page, "window_save")
-    text = (tmp_path / "schedules" / "windows.yaml").read_text(encoding="utf-8")
+    text = (tmp_path / "place" / "windows.yaml").read_text(encoding="utf-8")
     assert text.startswith("# frozen") and "[kitchen, outside_x1]" in text
     click(page, "window_undo_step")
     assert page.session_state["window_rows"]["windows"] == []
@@ -314,7 +315,7 @@ def test_editing_a_window_to_another_room(page, tmp_path):
     page.text_input(key="add_window_sill:1").set_value("30 in").run()
     click(page, "add_window_save:1")
     click(page, "window_save")
-    path = tmp_path / "schedules" / "windows.yaml"
+    path = tmp_path / "place" / "windows.yaml"
     path.write_text(path.read_text(encoding="utf-8").rstrip() + "   # Ann's\n", encoding="utf-8")
     page.run()
     version = page.session_state["window_version"]

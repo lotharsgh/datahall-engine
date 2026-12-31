@@ -22,7 +22,7 @@ import yaml
 
 from coordination import DESIGNS_DIR, Joined, load_designs
 from doorways import fronts
-from project import PROJECT, load_project, load_schedules
+from project import PROJECT, load_schedules
 from units import load_settings, show
 from site_plan import SitePlan
 from view import design_values, layout_boxes
@@ -382,9 +382,12 @@ def report(project, designs, g):
 if __name__ == "__main__":
     from engines import run
     from graph_engine import build_graph
-    words = sys.argv[1:]
+    words, name = sys.argv[1:], None
+    if words[:1] == ["--project"]:
+        name, words = "".join(words[1:2]), words[2:]
     try:
-        this, building = load_project(), build_graph()
+        building = build_graph(project=name)
+        this = building.project
         if words[:1] == ["--inputs"]:
             sent = load_designs(DESIGNS_DIR, this.template).values()
             others = [d for d in run(this, building, sent) if d.discipline != "".join(words[1:2])]

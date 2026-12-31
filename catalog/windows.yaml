@@ -1,4 +1,4 @@
-# Window sizes to choose from, by type. schedules/windows.yaml uses a type by its name, so changing
+# Window sizes to choose from, by type. a project's windows.yaml uses a type by its name, so changing
 # a size here changes every window of that type. The report lists only the types in use.
 # Width and height are the wall opening. A size may have its own source.
 catalog: windows

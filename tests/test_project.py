@@ -1,11 +1,16 @@
 """The template every project follows, and one project's file."""
+import shutil
 from copy import deepcopy
 
 import pytest
+import yaml
 
 import project
-from project import Project, Template, load_project, load_schedules, load_template
-from rules import load_rules
+from coordination import Joined
+from graph_engine import build_graph
+from project import PROJECT_DIR, Project, Template, load_project, load_schedules, load_template, project_folder, project_folders
+from rules import RULES_DIR, load_rules
+from sample_design import studio_page
 from units import read_yaml
 
 GIVEN = {"project": "Test hall", "source": "the client", "it_load": "8 MW", "kw_per_rack": 80, "liquid_cooled_share": 0.5,
@@ -24,6 +29,79 @@ def test_the_files_in_the_repo_are_valid():
     assert this.given["it_load"] > 0 and all(d.source for d in this.template.defaults.values())
     schedules = load_schedules()
     assert {s for d in this.template.disciplines.values() for s in d.schedules} <= set(schedules)
+
+
+def test_a_project_is_found_by_its_folders_name():
+    assert "sample_10mw" in project_folders() and project_folder("sample_10mw") == PROJECT_DIR
+    for name in ("nowhere", "../rules", ""):
+        with pytest.raises(ValueError, match="there is no project .* \\(there is .*sample_10mw"):
+            project_folder(name)
+
+
+def another_project(tmp_path, monkeypatch, **more):
+    """A second project beside the sample: the same building with its own project.yaml and longer kitchen."""
+    folder = tmp_path / "projects" / "another"
+    shutil.copytree(PROJECT_DIR, folder)
+    (folder / "project.yaml").write_text(yaml.safe_dump({"project": "Another", "source": "the client", "it_load": "2 MW", "location": "there"}), encoding="utf-8")
+    layout = read_yaml(folder / "layout.yaml")
+    next(r for r in layout["rooms"] if r["name"] == "data_hall")["label"] = "Hall A"
+    (folder / "layout.yaml").write_text(yaml.safe_dump(layout | more, sort_keys=False), encoding="utf-8")
+    monkeypatch.setattr(project, "PROJECTS_DIR", tmp_path / "projects")
+    return folder
+
+
+def test_a_second_project_shares_the_rules_and_keeps_its_own_values(tmp_path, monkeypatch):
+    folder = another_project(tmp_path, monkeypatch)
+    g, sample = build_graph(project="another"), build_graph()
+    assert (g.project.name, g.get("it_load_kw"), g.place) == ("Another", 2000, folder)
+    assert g.layout.rooms["data_hall"].label == "Hall A" != sample.layout.rooms["data_hall"].label
+    assert set(g.nodes) == set(sample.nodes) and g.get("racks") < sample.get("racks")                         # the same rules, on other values
+    assert Joined([], g).project is g.project
+
+
+def test_a_layout_holds_only_what_is_the_projects_own(tmp_path, monkeypatch):
+    another_project(tmp_path, monkeypatch, calculations=[])
+    with pytest.raises(ValueError, match="another/layout.yaml: calculations go in rules/, which every project shares"):
+        build_graph(project="another")
+    shutil.rmtree(tmp_path / "projects")
+    another_project(tmp_path, monkeypatch, discipline="plumbing")
+    with pytest.raises(ValueError, match="layout.yaml: no rule file is for 'plumbing'"):
+        build_graph(project="another")
+    shutil.rmtree(tmp_path / "projects")
+    another_project(tmp_path, monkeypatch, rooms="many")
+    with pytest.raises(ValueError, match="(?s)another/layout.yaml: invalid layout.*rooms"):
+        build_graph(project="another")
+
+
+def test_the_studio_offers_the_projects_and_starts_afresh_on_another(tmp_path, monkeypatch):
+    another_project(tmp_path, monkeypatch)
+    shutil.copytree(PROJECT_DIR, tmp_path / "projects" / PROJECT_DIR.name)
+    page = studio_page(monkeypatch, tmp_path)
+    menu = next(s for s in page.selectbox if s.key == "project")
+    assert list(menu.options) == ["Sample data hall", "Another"] and page.asked[-1] == PROJECT_DIR.name      # the sample opens first
+    slider = page.slider[0]
+    start = slider.value
+    page.slider(key=slider.key).set_value(start * 1.1).run()
+    page.session_state["door_rows"] = [{"From": "Kitchen"}]
+    page.selectbox(key="project").select_index(1).run()
+    assert not page.exception and page.asked[-1] == "another"
+    assert page.slider[0].value == start and page.slider[0].key != slider.key and page.session_state["door_rows"] is None
+
+
+def test_one_project_needs_no_menu(tmp_path, monkeypatch):
+    another_project(tmp_path, monkeypatch)
+    page = studio_page(monkeypatch, tmp_path)
+    assert "project" not in [s.key for s in page.selectbox] and page.asked[-1] is None
+
+
+def test_rooms_are_in_one_place(tmp_path):
+    folder = tmp_path / "rules"
+    shutil.copytree(RULES_DIR, folder)
+    path = folder / "architectural.yaml"
+    data = read_yaml(path) | {"rooms": read_yaml(PROJECT_DIR / "layout.yaml")["rooms"]}
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="rooms are listed in rules/ and in layout.yaml; keep one"):
+        load_rules(folder, place=PROJECT_DIR)
 
 
 def test_each_discipline_comes_after_those_it_waits_for():

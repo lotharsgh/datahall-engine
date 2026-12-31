@@ -12,16 +12,17 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 from graph_engine import Graph
 from doors import Access, Door, Exit, Route, access_nodes, access_section
 from openings import clash_nodes
-from project import load_project, load_template
+from project import PROJECT_DIR, PROJECT_FILE, load_project, load_template
 from rooms import SECTION as ROOMS, Layout, Room, RoomRule, Wall, item_node, layout_nodes, rooms_section
 from site_plan import SITE_FILE, load_site
 from units import COUNTS, check_declared, load_settings, read_yaml, shower, to_internal
 from windows import Glazing, Window, WindowCatalog, window_nodes, windows_section
 
 RULES_DIR = Path(__file__).parent / "rules"
-SCHEDULES_DIR = Path(__file__).parent / "schedules"
 WINDOW_CATALOG = Path(__file__).parent / "catalog" / "windows.yaml"
 REBAR_CATALOG = Path(__file__).parent / "catalog" / "rebar_us.yaml"
+LAYOUT_FILE = "layout.yaml"                          # in a project's folder
+PLACED = ("rooms", "walls", "room_rules", "doors", "entrance", "exits", "routes")     # what a layout holds
 
 # Node names: lowercase letters, digits and underscores, starting with a letter.
 NAME = Field(pattern=r"^[a-z][a-z0-9_]*$")
@@ -141,13 +142,28 @@ def load_rule_files(folder=RULES_DIR):
 
 
 class DoorSchedule(Strict):
-    """schedules/doors.yaml: the doors, in a file of their own so the studio can save them."""
+    """doors.yaml: the doors, in a file of their own so the studio can save them."""
     doors: list[Door] = []
 
 
 class WindowSchedule(Strict):
-    """schedules/windows.yaml: the windows."""
+    """windows.yaml: the windows."""
     windows: list[Window] = []
+
+
+def load_layout(folder):
+    """A project's layout.yaml, its rooms and what goes with them, as a RuleFile; None when there is no such file."""
+    path = Path(folder) / LAYOUT_FILE
+    if not path.exists():
+        return None
+    try:
+        rf = RuleFile.model_validate(read_yaml(path) or {})
+    except ValidationError as e:
+        raise ValueError(f"{Path(folder).name}/{path.name}: invalid layout\n{e}") from e
+    extra = sorted(rf.model_fields_set - {"discipline", *PLACED})
+    if extra:
+        raise ValueError(f"{Path(folder).name}/{path.name}: {', '.join(extra)} go in rules/, which every project shares")
+    return rf
 
 
 def _load_schedule(folder, name, schema):
@@ -158,15 +174,15 @@ def _load_schedule(folder, name, schema):
     try:
         return getattr(schema.model_validate(read_yaml(path) or {}), f"{name}s")
     except ValidationError as e:
-        raise ValueError(f"schedules/{path.name}: invalid {name} schedule\n{e}") from e
+        raise ValueError(f"{path.name}: invalid {name} schedule\n{e}") from e
 
 
-def load_door_schedule(folder=SCHEDULES_DIR):
+def load_door_schedule(folder=PROJECT_DIR):
     """Read and validate a folder's doors.yaml: a list of Door, or None when there is no such file."""
     return _load_schedule(folder, "door", DoorSchedule)
 
 
-def load_window_schedule(folder=SCHEDULES_DIR):
+def load_window_schedule(folder=PROJECT_DIR):
     """Read and validate a folder's windows.yaml: a list of Window, or None when there is no such file."""
     return _load_schedule(folder, "window", WindowSchedule)
 
@@ -227,18 +243,19 @@ def set_bar(g, name, size, catalog=None):
     g.bars[name]["size"] = size
 
 
-def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catalog=None, project=None):
+def load_rules(folder=RULES_DIR, doors=None, place=None, windows=None, catalog=None, project=None):
     """Build the design graph from the rule files.
 
     Args:
         folder: The folder of rule files.
         doors: A list of doors.Door to use in place of the listed ones, such as the
             studio's edited table; None for the ones in the files.
-        schedules: The folder of schedule files (doors.yaml); None for schedules/ with
-            the repo's own rules, and for no schedules with any other folder.
+        place: The project's folder, with its layout, doors, windows and site; None for the
+            sample project with the repo's own rules, and for none with any other folder.
         windows: A list of windows.Window to use in place of the listed ones, or None.
         catalog: A windows.WindowCatalog to use in place of catalog/windows.yaml, or None.
-        project: The project.Project whose values the rules run on; None for project.yaml.
+        project: The project.Project whose values the rules run on; None for the one in `place`,
+            or the sample project's.
 
     Returns:
         The Graph.
@@ -250,15 +267,24 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catal
     rebar = load_rebar_catalog()
     defined = {}                                     # node name -> file that defined it
     files = load_rule_files(folder)
-    if schedules is None and Path(folder) == RULES_DIR:
-        schedules = SCHEDULES_DIR
-    listed = load_door_schedule(schedules) if schedules else None
+    if place is None and Path(folder) == RULES_DIR:
+        place = PROJECT_DIR
+    placed = load_layout(place) if place else None
+    if placed and placed.discipline not in {rf.discipline for _, rf in files}:
+        raise ValueError(f"{LAYOUT_FILE}: no rule file is for '{placed.discipline}'")
+    if placed:                                       # the rooms join the rules of the discipline that places them
+        if any(rf.rooms for _, rf in files):
+            raise ValueError(f"rooms are listed in rules/ and in {LAYOUT_FILE}; keep one")
+        files = [(path, rf.model_copy(update={k: getattr(placed, k) for k in PLACED}) if rf.discipline == placed.discipline else rf) for path, rf in files]
+    if project is None and place and (Path(place) / PROJECT_FILE).exists():
+        project = load_project(Path(place) / PROJECT_FILE)
+    listed = load_door_schedule(place) if place else None
     if windows is None:
-        windows = load_window_schedule(schedules) if schedules else None
+        windows = load_window_schedule(place) if place else None
     for path, rf in files:
         if rf.rooms:
             if rf.doors and listed is not None:
-                raise ValueError(f"{path.name}: doors are listed here and in schedules/doors.yaml; keep one")
+                raise ValueError(f"{path.name}: doors are listed here and in doors.yaml; keep one")
             use = doors if doors is not None else listed
             rf = rf if use is None else rf.model_copy(update={"doors": use})
         try:
@@ -298,8 +324,9 @@ def load_rules(folder=RULES_DIR, doors=None, schedules=None, windows=None, catal
         except SyntaxError as e:
             raise ValueError(f"{path.name}: formula syntax error: {e.text}") from e
     g.project = project
-    if schedules and g.layout:
-        g.site = load_site(Path(schedules) / SITE_FILE, g.layout.rooms, project.template if project else load_template())
+    g.place = Path(place) if place else None
+    if place and g.layout:
+        g.site = load_site(Path(place) / SITE_FILE, g.layout.rooms, project.template if project else load_template())
     g.order()        # fails now, naming the formula, if any rule uses an unknown node
     g.bar_list = _checked_bar_list(g, [(path.name, item) for path, rf in files for item in rf.bar_list])
     if g.bar_list:

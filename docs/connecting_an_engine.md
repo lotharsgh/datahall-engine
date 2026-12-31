@@ -57,7 +57,7 @@ Upload it in the studio, under **Engines** in the sidebar, or put it in `designs
 | It comes from | What it takes |
 | --- | --- |
 | Your own engine | Nothing. It stays there |
-| The client or the project | One line under `project_inputs` in `templates/template.yaml`, and the value in `project.yaml` |
+| The client or the project | One line under `project_inputs` in `templates/template.yaml`, and the value in the project's `project.yaml` |
 | Another discipline's equipment or runs | Their kind under `made_of`, and a line under what you read |
 | Another discipline, as a new kind of data | A small addition to the platform, once, for every project |
 

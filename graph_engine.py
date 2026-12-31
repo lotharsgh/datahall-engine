@@ -272,6 +272,7 @@ class Graph:
         self.access = None
         self.site = None
         self.project = None
+        self.place = None                            # the project's folder
         self.glazing = None
         self.openings = {}
         self.schedules = []
@@ -559,22 +560,24 @@ class Graph:
         print(f"wrote {path}")
 
 
-def build_graph(doors=None, windows=None, catalog=None):
-    """The data hall design, loaded from the rule files in rules/, shown per settings.yaml.
+def build_graph(doors=None, windows=None, catalog=None, project=None):
+    """One project's design, from the rule files in rules/ and its folder in projects/, shown per settings.yaml.
 
     Args:
         doors, windows, catalog: Doors, windows and window sizes to use in place of
             the files' (see rules.load_rules), or None.
+        project: The name of its folder in projects/; None for the sample project.
 
     Returns:
         A Graph with every rule file's nodes, its `show` set from the display settings.
 
     Raises:
-        ValueError: If a rule file or the settings file is invalid, or two
-            files define the same name.
+        ValueError: If there is no such project, a rule file or the settings file is
+            invalid, or two files define the same name.
     """
+    from project import project_folder
     from rules import load_rules        # imported here: rules.py imports Graph from this file
-    return load_rules(doors=doors, windows=windows, catalog=catalog)
+    return load_rules(doors=doors, place=project_folder(project) if project else None, windows=windows, catalog=catalog)
 
 
 

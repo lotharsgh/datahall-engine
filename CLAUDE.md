@@ -43,7 +43,7 @@ examples:        # worked examples: one per calculation or check, at least
 
 Two optional lists for reinforcing steel (see `rules/structural.yaml`): `bars:` picks a size per area from `catalog/rebar_us.yaml` (making `<name>_dia_m` and `<name>_weight_kg_per_m`), and `bar_list:` declares the bar list's marks, each naming a bar, a shape, and the nodes for its cut length (in m) and count. The loader checks both against the graph.
 
-Three optional lists for the building's layout, in one file only (see `rules/architectural.yaml`, and `rooms.py` for the schema). The architect places every room; another discipline says what its room needs and reads the position, never sets it.
+Three optional lists for the building's layout, in the project's `layout.yaml` or in one rule file, never both (see `projects/sample_10mw/layout.yaml`, and `rooms.py` for the schema). The architect places every room; another discipline says what its room needs and reads the position, never sets it.
 
 ```yaml
 rooms:
@@ -64,7 +64,7 @@ room_rules:                  # distances between inside faces
 
 Each room makes `<name>_x_m`, `_y_m`, `_length_m`, `_width_m`, `_height_m`, `_x_end_m`, `_y_end_m` and `_area_m2`, which any formula can use. Place neighbours with `after`, not a fixed distance: the data hall's size follows the racks. These generated formulas need no worked example; `tests/test_rooms.py` covers them.
 
-Doors are in `schedules/doors.yaml`; exits and routes are in the file with the rooms (schema in `doors.py`, tests in `tests/test_doors.py`):
+Doors are in a project's `doors.yaml`; exits and routes are in the file with the rooms (schema in `doors.py`, tests in `tests/test_doors.py`):
 
 ```yaml
 doors:                       # clear openings; optional: name, offset, one_way (first to second only), egress: false
@@ -79,7 +79,7 @@ routes:                      # a load, and the rooms it passes through in order
      width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: 8 ft, source: "TBD: architect"}
 ```
 
-Windows are in `schedules/windows.yaml` and take their size from a type in `catalog/windows.yaml`:
+Windows are in a project's `windows.yaml` and take their size from a type in `catalog/windows.yaml`:
 
 ```yaml
 windows:                     # optional: sill, offset, name
@@ -96,9 +96,9 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 
 ## The template and the project
 
-`templates/template.yaml` is the same for every project: what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources. `project.yaml` holds one project's own values, and any change to a usual value with its reason. `project.py` reads both; `workflow.py` says who can start, what is assumed, owed and out of date.
+`templates/template.yaml` is the same for every project: what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources. A project's `project.yaml` holds one project's own values, and any change to a usual value with its reason. `project.py` reads both; `workflow.py` says who can start, what is assumed, owed and out of date.
 
-- **A value the project gives is in `project.yaml` only.** A rule file asks for it with `from_project: it_load` in place of a `value`; with both, the value is used when the project says nothing.
+- **A value the project gives is in the project's `project.yaml` only.** A rule file asks for it with `from_project: it_load` in place of a `value`; with both, the value is used when the project says nothing.
 - **Racks are white space's**, in `rules/white_space.yaml`: the rack, its count, aisles and clearances, and its heat by liquid and by air. The hall is the architect's, and `hall_fits_racks_ok` compares the two. A project may not know its rack yet, so those inputs are optional in the template.
 - **What a schedule holds** is in `templates/schedules/`, one file each. `made_from: items`, `buried_runs` or `openings` fills it from the designs, with the columns `_item_row()`, `_run_row()` and `_opening_row()` in `workflow.py` offer; `made_from: rows` checks rows a discipline sends.
 - **A new kind of equipment or run** goes under `made_of` in the template, in the output it belongs to.
@@ -106,7 +106,7 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 
 ## The site
 
-`schedules/site.yaml` is the architect's: yards for outdoor equipment, areas to keep clear, and buried routes. Everywhere else outside is gravel that trucks may drive on, with no edge given. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
+A project's `site.yaml` is the architect's: yards for outdoor equipment, areas to keep clear, and buried routes. Everywhere else outside is gravel that trucks may drive on, with no edge given. `site_plan.py` places them from the building's edges and rooms, so they move with the building.
 
 - **The architect says where, the discipline says how big.** A run names a `route` and gives its own size; `SitePlan.path()` works out where it goes. Don't write coordinates for a run the site layout has a route for.
 - **Services in one route keep their order and working space through every turn**, so they can't cross. They lie in the order their discipline sends them, the first on the left going from the yard to the room; `side_by_side` lists the kinds a route may hold. The mechanical stand-in sends each loop's supply and return as a pair.

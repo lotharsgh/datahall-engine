@@ -24,7 +24,8 @@ from doors import KINDS, Door, door_hand, swing_problems
 from engines import design_text, run
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
-from rules import (RULES_DIR, SCHEDULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_rule_files,
+from project import PROJECT_DIR, PROJECT_FILE, load_project, project_folders
+from rules import (LAYOUT_FILE, RULES_DIR, WINDOW_CATALOG, bar_list_csv, load_rebar_catalog, load_rule_files,
                    load_window_catalog, load_window_schedule, set_bar)
 from site_plan import SITE_FILE
 from studio import load_studio, picked_value, slider_range, studio_title
@@ -66,9 +67,47 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 st.title(TITLE)
+SCHEDULES = {"Room and yard sizes": "room", "Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
+
+
+def state(kind, name, default=None):
+    """What the page remembers for one schedule, such as its rows."""
+    return st.session_state.get(f"{kind}_{name}", default)
+
+
+def keep(kind, **values):
+    """Remember values for one schedule."""
+    for name, value in values.items():
+        st.session_state[f"{kind}_{name}"] = value
+
+
+def pick_project():
+    """The project to show, by its folder's name: a menu when there are several. Another project starts afresh."""
+    folders = project_folders()                    # only a name from this list is used
+    first = PROJECT_DIR.name
+    names = sorted(folders, key=lambda name: (name != first, name))
+    if len(names) < 2:
+        return None
+    picked = st.sidebar.selectbox("Project", names, key="project", format_func=lambda name: load_project(folders[name] / PROJECT_FILE).name)
+    if picked != st.session_state.get("open_project", names[0]):
+        visit = st.session_state.get("visit", 0) + 1
+        for name in [n for n in st.session_state if n != "project"]:       # sliders, schedules, undo and uploads were the last one's
+            del st.session_state[name]
+        st.session_state["open_project"], st.session_state["visit"] = picked, visit
+        for kind in SCHEDULES.values():
+            keep(kind, version=visit * 1000)       # past any number the last project's tables had
+    return picked
+
+
+def fresh(key):
+    """A control's key, a new one after each change of project: the browser remembers a control's value by its key."""
+    visit = st.session_state.get("visit", 0)
+    return f"{key}:{visit}" if visit else key
+
 
 # Streamlit reruns this whole script on every change, so build a fresh graph each time.
-g = graph_engine.build_graph()
+PROJECT = pick_project()
+g = graph_engine.build_graph(project=PROJECT)
 SYSTEM = load_settings().display.system           # sliders in US or SI units, as settings.yaml says
 STUDIO = load_studio()                             # which inputs get controls: standards/studio.yaml
 problems = studio_problems(STUDIO, g)
@@ -86,30 +125,18 @@ def control(c):
     """Draw one control; return the input's value in its internal unit, or a bar's size."""
     if c.bar is not None:
         sizes = list(CATALOG)
-        return st.selectbox(c.label, sizes, index=sizes.index(g.bars[c.bar]["size"]), key=f"bar:{c.bar}")
+        return st.selectbox(c.label, sizes, index=sizes.index(g.bars[c.bar]["size"]), key=fresh(f"bar:{c.bar}"))
     n = g.nodes[c.node]
     if c.choices is not None:
         keys = list(c.choices)
         return st.radio(c.label, keys, index=keys.index(n.value),
-                        format_func=lambda k: f"{k} · {c.choices[k]}", key=c.node)
+                        format_func=lambda k: f"{k} · {c.choices[k]}", key=fresh(c.node))
     lo, hi, step, unit, start = slider_range(c, n.units, baseline[c.node], SYSTEM)
-    picked = st.slider(f"{c.label} ({unit})" if unit not in ("", "%") else c.label, lo, hi, start, step=step, key=c.node, help=c.help)
+    picked = st.slider(f"{c.label} ({unit})" if unit not in ("", "%") else c.label, lo, hi, start, step=step, key=fresh(c.node), help=c.help)
     return picked_value(picked, start, baseline[c.node], unit, n.units)
 
 
 MOST_SHOWN = 6                                       # more problems across disciplines than this are shown by kind
-SCHEDULES = {"Room and yard sizes": "room", "Doors": "door", "Windows": "window"}      # the sidebar's Schedules section: title -> first part of its state's names
-
-
-def state(kind, name, default=None):
-    """What the page remembers for one schedule, such as its rows."""
-    return st.session_state.get(f"{kind}_{name}", default)
-
-
-def keep(kind, **values):
-    """Remember values for one schedule."""
-    for name, value in values.items():
-        st.session_state[f"{kind}_{name}"] = value
 
 
 def show_schedule(title):
@@ -192,7 +219,7 @@ with st.sidebar:
     if g.site:
         with st.expander("Engines"):
             for name in ENGINEERS:
-                file = st.file_uploader(f"{name.capitalize()} design", type=["yaml", "yml"], key=f"upload:{name}",
+                file = st.file_uploader(f"{name.capitalize()} design", type=["yaml", "yml"], key=fresh(f"upload:{name}"),
                                         help="A design from this discipline's own engine, in place of the stand-in's. "
                                              "Only you see it, and it isn't saved.")
                 if file is None:
@@ -241,7 +268,7 @@ def design(**lists):
         **lists: doors, windows and catalog, as graph_engine.build_graph() takes them; and sizes, as sizes.changes() gives them.
     """
     changed = lists.pop("sizes", {})
-    new = sizes.resize(graph_engine.build_graph(**lists), changed)
+    new = sizes.resize(graph_engine.build_graph(project=PROJECT, **lists), changed)
     for name, value in values.items():
         new.set(name, value)
     for name, size in bars.items():                # a bar size sets its diameter and weight nodes
@@ -839,7 +866,7 @@ def read_windows(rows):
 
 def window_files(lists, renamed):
     """The two files a window change can touch."""
-    return [(SCHEDULES_DIR / "windows.yaml", "windows", lists["windows"], Window, renamed),
+    return [(PLACE / "windows.yaml", "windows", lists["windows"], Window, renamed),
             (WINDOW_CATALOG, "sizes", lists["catalog"].sizes, WindowSize)]
 
 
@@ -963,13 +990,15 @@ FILES = g                                          # the design as the project's
 schedules = []
 if g.layout:
     PLACES = places(g.layout)
-    SIZE_FILES = {"rooms": next(path for path, rf in load_rule_files(RULES_DIR) if rf.rooms), "yards": SCHEDULES_DIR / SITE_FILE}
+    PLACE = g.place                                # the project's folder: the files the schedules read and save
+    SIZE_FILES = {"rooms": PLACE / LAYOUT_FILE if (PLACE / LAYOUT_FILE).exists() else next(path for path, rf in load_rule_files(RULES_DIR) if rf.rooms),
+                  "yards": PLACE / SITE_FILE}
     schedules.append(Schedule("Room and yard sizes", "room", sizes.size_rows(g, {n: sizes.listed(p, n) for n, p in SIZE_FILES.items()}),
                               size_schedule, lambda rows: ({"sizes": sizes.changes(rows, schedules[0].listed)}, []), size_files, holds=("sizes",)))
-    FILE_CATALOG, FILE_WINDOWS = load_window_catalog(WINDOW_CATALOG), load_window_schedule(SCHEDULES_DIR) or []
+    FILE_CATALOG, FILE_WINDOWS = load_window_catalog(WINDOW_CATALOG), load_window_schedule(PLACE) or []
     if g.access:
         schedules.append(Schedule("Doors", "door", rows_from_doors(g.access), door_schedule, read_doors,
-                                  lambda lists, renamed: [(SCHEDULES_DIR / "doors.yaml", "doors", lists["doors"], Door, renamed)], holds=("doors",)))
+                                  lambda lists, renamed: [(PLACE / "doors.yaml", "doors", lists["doors"], Door, renamed)], holds=("doors",)))
     schedules.append(Schedule("Windows", "window", {"windows": wt.window_rows(FILE_WINDOWS, g.layout), "sizes": wt.size_rows(FILE_CATALOG)},
                               window_schedule, read_windows, window_files, holds=("windows", "catalog")))
 good, lists = st.session_state.get("good_lists", {}), {}

@@ -1,6 +1,6 @@
 """The site: the ground outside, the yards for outdoor equipment, areas to keep clear, and buried routes.
 
-schedules/site.yaml says where each goes, by the building's edges and rooms, so everything here
+A project's site.yaml says where each goes, by the building's edges and rooms, so everything here
 moves when the building does. A route gives its two ends and what runs in it, side by side; this
 module works out the path. Each service keeps its place and its space through every turn, so the
 services in one route can't cross.
@@ -89,7 +89,7 @@ class Route(Strict):
 
 
 class Site(Strict):
-    """schedules/site.yaml."""
+    """site.yaml."""
     source: str = Field(min_length=1)
     gravel: Gravel | None = None
     yards: list[Yard] = []

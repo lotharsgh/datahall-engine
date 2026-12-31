@@ -374,13 +374,13 @@ class Joined:
         Args:
             designs: Design objects.
             g: The building's Graph, for its rooms and footings; None checks the designs alone.
-            project: The Project whose ground level and distances they keep to; None for project.yaml.
+            project: The Project whose ground level and distances they keep to; None for the building's own.
 
         Raises:
             ValueError: If two entries have the same id, or there are too many.
         """
         self.g, self.entries, self.owner = g, {}, {}
-        self.project = project or load_project()
+        self.project = project or (g.project if g else None) or load_project()
         self.ground = self.project.value("ground_level")
         self.designs = list(designs)
         for d in self.designs:

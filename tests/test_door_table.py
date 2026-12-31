@@ -8,7 +8,8 @@ import graph_engine
 from door_table import (COLUMNS, LENGTH, MOST_DOORS, doors_from_rows, entry_problem, follow, length_or_none, measurement,
                         neighbours, new_row, places, rows_from_doors, table_rows, wall_sketch)
 from doors import Door, door_problem
-from rules import SCHEDULES_DIR, load_door_schedule, load_rules
+from project import PROJECT_DIR
+from rules import load_door_schedule, load_rules
 from sample_design import drawn, sample_graph, studio_page
 from schedule_file import save_files, saving_allowed, update_entries
 from units import to_internal
@@ -380,7 +381,7 @@ def test_saving_keeps_windows_line_endings(tmp_path):
 
 
 def test_the_projects_own_file_survives_a_table_round_trip():
-    text = (SCHEDULES_DIR / "doors.yaml").read_bytes().decode("utf-8").replace("\r\n", "\n")
+    text = (PROJECT_DIR / "doors.yaml").read_bytes().decode("utf-8").replace("\r\n", "\n")
     access = graph_engine.build_graph().access
     assert update_schedule(text, doors_from_rows(rows_from_doors(access), access)[0]) == text
 
@@ -399,11 +400,11 @@ def test_doors_belong_in_one_place(tmp_path):
         "length: 5, width: 4, source: t}\ndoors:\n  - {between: [a, outside_x0], width: 1, height: 2, source: t}\n", encoding="utf-8")
     (tmp_path / "doors.yaml").write_text("doors: []\n", encoding="utf-8")
     with pytest.raises(ValueError, match="keep one"):
-        load_rules(tmp_path / "rules", schedules=tmp_path)
+        load_rules(tmp_path / "rules", place=tmp_path)
 
 
 def test_a_bad_schedule_file_is_named(tmp_path):
-    with pytest.raises(ValueError, match="(?s)schedules/doors.yaml.*width"):
+    with pytest.raises(ValueError, match="(?s)doors.yaml.*width"):
         listed("doors:\n  - {between: [a, b], height: 2, source: t}\n", tmp_path)
     assert load_door_schedule(tmp_path / "nowhere") is None
 
@@ -552,12 +553,12 @@ def test_undo_redo_and_undo_all_step_through_the_changes(run_page):
 
 
 def test_save_to_project_writes_the_file_and_undo_still_works(run_page, tmp_path):
-    folder = tmp_path / "schedules"
+    folder = tmp_path / "place"
     page = press_add(fill(run_page(adding=True, can_save=True), "Kitchen", "Outside (x1 side)"))
     count = len(load_door_schedule(folder))
     page.button(key="door_save").click().run()
     assert not page.exception and not page.error
-    assert "Saved to schedules/doors.yaml" in page.success[0].value
+    assert "Saved to place/doors.yaml" in page.success[0].value
     assert load_door_schedule(folder)[-1].between == ("kitchen", "outside_x1")
     assert page.session_state["door_rows"] is None                                      # the file is the new starting point
     page.button(key="door_undo_step").click().run()
@@ -574,9 +575,9 @@ def test_a_kitchen_without_a_door_is_open(run_page, tmp_path):
     press(page, f"add_save:{tag}")
     assert not page.error
     press(page, "door_save")
-    door = next(d for d in load_door_schedule(tmp_path / "schedules") if "kitchen" in d.between)
+    door = next(d for d in load_door_schedule(tmp_path / "place") if "kitchen" in d.between)
     assert (door.kind, door.width, door.height) == ("open", None, None)
-    assert "kind: open" in (tmp_path / "schedules" / "doors.yaml").read_text(encoding="utf-8")
+    assert "kind: open" in (tmp_path / "place" / "doors.yaml").read_text(encoding="utf-8")
 
 
 def test_the_page_says_the_hand_and_what_a_door_would_hit(run_page):
@@ -700,7 +701,7 @@ def test_the_source_of_a_door_can_be_edited(run_page):
 
 def test_editing_a_door_starts_from_its_values_and_replaces_it(run_page, tmp_path):
     page = run_page(can_save=True)
-    before = load_door_schedule(tmp_path / "schedules")
+    before = load_door_schedule(tmp_path / "place")
     tag = edit_row(page, "Corridor to Kitchen")
     assert page.selectbox(key=f"add_from:{tag}").value == "Corridor" and page.text_input(key=f"add_width:{tag}").value == "3 ft"
     page.selectbox(key=f"add_from:{tag}").set_value("Restrooms").run()
@@ -712,7 +713,7 @@ def test_editing_a_door_starts_from_its_values_and_replaces_it(run_page, tmp_pat
     assert len(rows) == len(before) and (rows[at]["From"], rows[at]["To"], rows[at]["Width"]) == ("Restrooms", "Kitchen", "3 ft")
     page.button(key="door_save").click().run()
     assert not page.exception and not page.error
-    after = load_door_schedule(tmp_path / "schedules")
+    after = load_door_schedule(tmp_path / "place")
     assert after[at].between == ("restrooms", "kitchen") and after[:at] + after[at + 1:] == before[:at] + before[at + 1:]
 
 

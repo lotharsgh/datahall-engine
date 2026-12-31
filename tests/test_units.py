@@ -2,6 +2,7 @@
 import pytest
 
 import graph_engine
+from project import PROJECT_DIR
 import rules
 import units
 
@@ -293,7 +294,7 @@ def test_a_bad_bar_list_line_is_rejected(tmp_path, line, why):
     path.write_text(path.read_text(encoding="utf-8").replace("\nexamples:\n", f"\n  - {line}\n\nexamples:\n", 1),
                     encoding="utf-8")
     with pytest.raises(ValueError, match=why):
-        rules.load_rules(folder, schedules=rules.SCHEDULES_DIR)
+        rules.load_rules(folder, place=PROJECT_DIR)
 
 
 def test_reading_a_yaml_file_again_gives_a_fresh_copy_and_sees_changes(tmp_path):

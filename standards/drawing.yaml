@@ -110,7 +110,7 @@ layers:
     color: "#D3D1C7"
     opacity: 0.3
     outline: {color: "#8A887F", width: 2}
-  yards:                        # the site layout, from schedules/site.yaml
+  yards:                        # the site layout, from a project's site.yaml
     label: Yards
     group: Architectural
     color: "#7FA37A"

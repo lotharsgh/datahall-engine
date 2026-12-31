@@ -1,7 +1,7 @@
 """Windows: sizes from a catalog, placed in walls like doors.
 
 catalog/windows.yaml lists the sizes there are to choose from, by type (W1, W2, ...), and
-schedules/windows.yaml says which wall each window is in, its type and its sill height.
+A project's windows.yaml says which wall each window is in, its type and its sill height.
 Changing a type's size changes every window of that type. This module writes the formulas
 those lists imply; the sizes and sills are the architect's.
 """

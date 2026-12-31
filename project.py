@@ -17,7 +17,9 @@ from units import read_amount, read_yaml
 ROOT = Path(__file__).parent
 TEMPLATE_FILE = ROOT / "templates" / "template.yaml"
 SCHEDULE_TEMPLATES = ROOT / "templates" / "schedules"
-PROJECT_FILE = ROOT / "project.yaml"
+PROJECTS_DIR = ROOT / "projects"                    # one folder for each project; everything else is shared by all of them
+PROJECT_DIR = PROJECTS_DIR / "sample_10mw"           # the one that opens when none is named
+PROJECT_FILE = "project.yaml"                        # in its folder, beside layout, doors, windows and site
 PROJECT = "project_inputs"                           # what the project file itself sends
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -226,7 +228,20 @@ class Project:
         return float(re.match(r"[\d.]+", words)[0]) / 100 * self.given["it_load"] if words else None
 
 
-def load_project(path=PROJECT_FILE, template=None):
+def project_folders():
+    """Every project there is: {folder name: its Path}, in order."""
+    return {p.parent.name: p.parent for p in sorted(PROJECTS_DIR.glob(f"*/{PROJECT_FILE}"))}
+
+
+def project_folder(name):
+    """One project's folder by its name; ValueError, naming the ones there are, for any other."""
+    folders = project_folders()                      # looked up in the list, never joined to a path
+    if name not in folders:
+        raise ValueError(f"there is no project '{name}' in projects/ (there is {', '.join(folders)})")
+    return folders[name]
+
+
+def load_project(path=PROJECT_DIR / PROJECT_FILE, template=None):
     """Read one project's file.
 
     Args:

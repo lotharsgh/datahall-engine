@@ -5,7 +5,8 @@ import pytest
 import yaml
 
 import sizes
-from rules import RULES_DIR, SCHEDULES_DIR
+from project import PROJECT_DIR
+from rules import RULES_DIR
 from sample_design import drawn, sample_graph, studio_page
 from site_plan import SitePlan
 from test_engines import big_site, building
@@ -68,7 +69,7 @@ def test_saving_changes_only_the_sizes():
 
 
 def test_the_projects_own_files_can_be_changed():
-    for path, name in ((RULES_DIR / "architectural.yaml", "rooms"), (SCHEDULES_DIR / "site.yaml", "yards")):
+    for path, name in ((PROJECT_DIR / "layout.yaml", "rooms"), (PROJECT_DIR / "site.yaml", "yards")):
         text = Path(path).read_text(encoding="utf-8").replace("\r\n", "\n")
         entries = sizes.listed(path, name)
         place, field = next((n, f) for n, e in entries.items() for f in ("width", "length") if sizes._typed(e[f]))
@@ -108,7 +109,7 @@ def test_sizes_are_saved_to_both_files(page, tmp_path):
     sized(page, "electrical", "width").set_value("38 ft").run()
     page.button(key="room_save").click().run()
     assert not page.exception, page.exception
-    site = yaml.safe_load((tmp_path / "schedules" / "site.yaml").read_text(encoding="utf-8"))
+    site = yaml.safe_load((tmp_path / "place" / "site.yaml").read_text(encoding="utf-8"))
     assert next(y for y in site["yards"] if y["name"] == "chillers")["width"] == "120 ft"
     found = [e for p in (tmp_path / "rules").glob("*.yaml") for e in (yaml.safe_load(p.read_text(encoding="utf-8")).get("rooms") or [])]
     assert next(r for r in found if r["name"] == "electrical")["width"] == "38 ft"
