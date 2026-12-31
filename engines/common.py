@@ -10,6 +10,7 @@ class Pick(Strict):
     name: str                                        # what the rules call it: "chiller" gives chiller_kw, chiller_length_m and so on
     catalog: str                                     # catalog/equipment/<this>.yaml
     needs: str                                       # the node all of them together must meet
+    water: str | None = None                         # the node with the water temperature they must make, in °F
     most: int                                        # how many to have running at most, while a bigger one can be had
 
 
@@ -47,7 +48,7 @@ def sizing(rules_file, discipline, read, wanted=None, tried=None):
     g.order()
     for p in rules.equipment:                        # in the file's order: each may depend on the ones before it
         name = (wanted or {}).get(p.name)
-        _use(g, p, named(p.catalog, name) if name else choose(p.catalog, g.get(p.needs), p.most), discipline)
+        _use(g, p, named(p.catalog, name) if name else choose(p.catalog, g.get(p.needs), p.most, g.get(p.water) if p.water else None), discipline)
     g.show = shower(load_settings().display)
     return g
 
@@ -132,6 +133,12 @@ def ranks(yard, side, depths, gap):
 def rooms_for(inputs, purpose):
     """The rooms for one purpose, whatever they are called: [(name, area), ...], in the architect's order."""
     return [(name, room) for name, room in inputs["rooms"].items() if room.get("purpose") == purpose]
+
+
+def both_ways(place, long_is_width, now, later, why, **more):
+    """An entry for a design's `space` from (along, across) now and later. `long_is_width` when along runs along y, as a room's width does."""
+    (a, b), (c, d) = (now[::-1], later[::-1]) if long_is_width else (now, later)
+    return {"place": place, "length": a, "width": b, "later_length": c, "later_width": d, "why": why} | more
 
 
 def fair(total, count):

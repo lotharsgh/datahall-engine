@@ -23,7 +23,7 @@ PROJECT_FILE = "project.yaml"                        # in its folder, beside lay
 PROJECT = "project_inputs"                           # what the project file itself sends
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
-Kind = Literal["text", "length", "weight", "power", "cooling", "share", "count", "current", "voltage", "flow", "speed"]
+Kind = Literal["text", "length", "weight", "power", "cooling", "share", "factor", "count", "current", "voltage", "flow", "speed"]
 
 
 class Strict(BaseModel):

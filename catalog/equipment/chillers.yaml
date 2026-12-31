@@ -1,11 +1,13 @@
 # Air-cooled chillers. rating: cooling; power: electric, at that cooling.
+# coldest_water: a rating given only for water this warm, in °F; colder water means less cooling. Trane gives a range in tons and
+# no water temperature: TBD mechanical engineer with Trane, at the project's.
 # From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
 # every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
 catalog: chillers
 rated_in: kW
 units:
-  - {unit: TCAA220, maker: Trane, rating: 1000 kW, power: 250 kW, length: 325 in, width: 88 in, height: 106 in, weight: 18500 lb, assumption: "about 284 tons, for the warmer water data centers use; power is TBD, taken as 25% of the cooling", source: "Trane TCA-SLB001, 200 to 300 tons for data centers; TCA-SVX001C-EN, June 2026, gives 165 to 240 tons. TBD: which one holds at the project's water temperature"}
-  - {unit: MECH-iC 1232, maker: Mitsubishi Electric, rating: 1205 kW, power: 305 kW, length: 31.2 ft, width: 7.41 ft, height: 8.20 ft, weight: 23589 lb, assumption: "water cooled from 82 to 66 °F on a 108 °F day; less with colder water", source: "mitsubishicritical.com, air-cooled chillers, AHRI 550/590"}
+  - {unit: TCAA220, maker: Trane, rating: 844 kW, power: 211 kW, length: 325 in, width: 88 in, height: 106 in, weight: 18500 lb, assumption: "240 tons, the top of its range; power is TBD, taken as 25% of the cooling", source: "Trane TCA-SVX001C-EN, June 2026, general data"}
+  - {unit: MECH-iC 1232, maker: Mitsubishi Electric, rating: 1205 kW, power: 305 kW, length: 31.2 ft, width: 7.41 ft, height: 8.20 ft, weight: 23589 lb, coldest_water: 66, assumption: "water cooled from 82 to 66 °F on a 108 °F day; less with colder water", source: "mitsubishicritical.com, air-cooled chillers, AHRI 550/590"}
   - {unit: TCAA330, maker: Trane, rating: 1266 kW, power: 317 kW, length: 478 in, width: 88 in, height: 110 in, weight: 32000 lb, assumption: "360 tons, the top of its range; power is TBD, taken as 25% of the cooling", source: "Trane TCA-SVX001C-EN, June 2026, general data"}
   - {unit: TCAA400, maker: Trane, rating: 1477 kW, power: 369 kW, length: 540 in, width: 88 in, height: 106 in, weight: 34000 lb, assumption: "420 tons, the top of its range; power is TBD, taken as 25% of the cooling", source: "Trane TCA-SVX001C-EN, June 2026, general data"}
-  - {unit: MECH-iC 1764, maker: Mitsubishi Electric, rating: 1768 kW, power: 456 kW, length: 38.22 ft, width: 7.41 ft, height: 8.20 ft, weight: 30865 lb, assumption: "water cooled from 82 to 66 °F on a 108 °F day; less with colder water", source: "mitsubishicritical.com, air-cooled chillers, AHRI 550/590"}
+  - {unit: MECH-iC 1764, maker: Mitsubishi Electric, rating: 1768 kW, power: 456 kW, length: 38.22 ft, width: 7.41 ft, height: 8.20 ft, weight: 30865 lb, coldest_water: 66, assumption: "water cooled from 82 to 66 °F on a 108 °F day; less with colder water", source: "mitsubishicritical.com, air-cooled chillers, AHRI 550/590"}

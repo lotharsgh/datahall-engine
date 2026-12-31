@@ -30,10 +30,10 @@ from rules import (LAYOUT_FILE, RULES_DIR, WINDOW_CATALOG, bar_list_csv, load_re
 from site_plan import SITE_FILE
 from studio import load_studio, picked_value, slider_range, studio_title
 from studio import problems as studio_problems
-from units import load_settings
+from units import in_mw, load_settings
 from view import DRAWING, in_words, scene, viewer_html
 from windows import SILL, Window, WindowSize
-from workflow import Workflow, inputs_text, report, standing_table
+from workflow import Workflow, inputs_text, report, space_table, standing_table
 
 
 def secret(name, default):
@@ -244,6 +244,10 @@ with st.sidebar:
 def exchange(g, model, work):
     """What goes to each discipline's engine and what has come back, and the joined report."""
     st.markdown(standing_table(work))
+    space = space_table(model)
+    if space:
+        st.markdown(f"**Space the equipment needs.** Later is with {g.project.value('power_growth'):g} times the power and cooling. The least that works: a room's doors take more.")
+        st.markdown(space)
     for d in ENGINEERS:
         send, back = st.columns(2)
         if work.waiting(d):
@@ -955,8 +959,8 @@ def results(g, model, work, stopped):
     cols[2].metric("Hall", f"{g.shown(g.get('hall_length_m'), 'm')} x {g.shown(g.get('hall_width_m'), 'm')}")
     cols[3].metric("Building", f"{g.shown(g.get('slab_length_m'), 'm')} x {g.shown(g.get('slab_width_m'), 'm')}")
     cols[4].metric("Hall floor load", g.shown(g.get("floor_load_kpa"), "kPa"))
-    cols[5].metric("Facility power", f"{g.get('facility_kw'):,.0f} kW")
-    st.caption(f"Rack heat: {g.get('liquid_load_kw'):,.0f} kW by liquid, {g.get('air_load_kw'):,.0f} kW by air")
+    cols[5].metric("Facility power", in_mw(g.get("facility_kw")))
+    st.caption(f"Rack heat: {in_mw(g.get('liquid_load_kw'))} by liquid, {in_mw(g.get('air_load_kw'))} by air")
 
     # Checks
     failing = g.violations()
@@ -978,7 +982,7 @@ def results(g, model, work, stopped):
         names = {kind: in_words(style.label) for kind, style in DRAWING.equipment.items()}
         st.caption(f"{d.source}. {', '.join(f'{n} {names[kind]}' for kind, n in kinds.items())}{'. ' * bool(d.assumption)}{d.assumption}")
     for who, kind, n, kw in model.waiting() if model else []:
-        st.caption(f"Waiting for {who}: {n} items, spares included, need {kw:,.0f} kW of {kind}")
+        st.caption(f"Waiting for {who}: {n} items, spares included, need {in_mw(kw)} of {kind}")
     if not failing and not site and not joined and not late:
         st.markdown(":green[**All checks pass**]")
 

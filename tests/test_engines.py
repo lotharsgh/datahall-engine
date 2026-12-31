@@ -537,7 +537,7 @@ def test_the_drawing_shows_each_kind_in_its_disciplines_section(tmp_path):
     layers = {l["name"]: l for l in s["layers"]}
     assert s["groups"][-1] == "Mechanical" and layers["pump"]["group"] == "Mechanical"
     assert [len(layers[n]["boxes"]) for n in ("dry_cooler", "chiller", "pump", "chilled_water_return")][:3] == [5, 5, 7]
-    assert [n["label"] for n in layers["chiller"]["names"]] == [f"CH-{n}" for n in range(1, 6)] and layers["chiller"]["names"][0]["size"] == "1,000 kW"
+    assert [n["label"] for n in layers["chiller"]["names"]] == [f"CH-{n}" for n in range(1, 6)] and layers["chiller"]["names"][0]["size"] == "1 MW"
     assert len(layers["routes"]["boxes"]) == 2                                                               # only the duct bank still waits
     assert not any(l["failed"] for l in s["layers"]) and len(layers["pump_drive"]["boxes"]) == 7
     back, runs = layers["chilled_water_return"], [r for r in m.runs if r.type == "chilled water return"]     # round: a cylinder for each leg
@@ -557,8 +557,8 @@ def test_hovering_says_what_a_unit_is_and_what_is_wrong_with_it(tmp_path):
     layers = {l["name"]: l for l in scene(g, model)["layers"]}
     assert all(len(l["tips"]) == len(l["boxes"]) for l in layers.values() if "tips" in l)
     tips = {t[0].split()[0]: t for l in layers.values() for t in [*l.get("tips", []), *l.get("tube_tips", [])]}
-    assert tips["CH-1"][0] == "CH-1 (chiller, Trane TCAA220): gives 1,000 kW (284 tons) of cooling, needs 250 kW of power"
-    assert tips["VFD-CHWP-1"][0] == "VFD-CHWP-1 (pump drive): drive for CHWP-1" and tips["CHWS-1"][0] == "CHWS-1 (chilled water supply)"
+    assert tips["CH-1"][0] == "CH-1 (chiller, Trane TCAA220): gives 1 MW (284 tons) of cooling, needs 250 kW of power"
+    assert tips["VFD-CHWP-1"][0] == "VFD-CHWP-1 (pump drive, 50 hp): drive for CHWP-1" and tips["CHWS-1"][0] == "CHWS-1 (chilled water supply)"
     spare = next(i.id for i in model.items if i.type == "chiller" and i.spare)
     assert tips[spare][0].startswith(f"{spare} (chiller, Trane TCAA220, spare)")
     wrong = {i for f in model.findings() for i in f.ids}
@@ -615,9 +615,9 @@ def run_page(monkeypatch, tmp_path):
 
 def test_the_studio_runs_the_stand_in_and_says_what_no_longer_fits(run_page):
     words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption])
-    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "6 generators" in words() and "11,752 kW running" in words() and "outside its yard" not in words()
+    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "6 generators" in words() and "11.8 MW running" in words() and "outside its yard" not in words()
     assert len(drawn(run_page, "chiller")) == 5
-    run_page.slider(key="it_load_kw").set_value(20000).run()
+    run_page.slider(key="it_load_kw").set_value(20).run()
     assert not run_page.exception
     assert "8 dry coolers" in words() and "outside its yard" in words() and "more like it" in words()
     assert len(drawn(run_page, "dry_cooler")) + len(drawn(run_page, "dry_cooler_failing") or []) == 8 and drawn(run_page, "chiller_failing")
@@ -672,7 +672,7 @@ def test_power_comes_in_blocks_with_a_spare(both):
     _, _, e, _ = both
     assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "panel": 6}
     assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12"}
-    assert e.assumption == "11,752 kW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
+    assert e.assumption == "11.8 MW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
 
 
 def test_the_two_engines_settle_on_each_others_results(both):
@@ -728,7 +728,7 @@ def test_electrical_alone_works_from_the_assumed_cooling_power(tmp_path):
     g = building(tmp_path)
     with patch.object(engines, "ENGINES", {"electrical": electrical.design}):
         e, = run(this(), g)
-    assert e.assumption.startswith("13,500 kW running") and {f.end for f in e.feeds} & {"CH-1"} == set()     # 30% assumed: 3,000 kW
+    assert e.assumption.startswith("13.5 MW running") and {f.end for f in e.feeds} & {"CH-1"} == set()     # 30% assumed: 3,000 kW
 
 
 def test_what_stops_the_electrical_engine_is_said(tmp_path):

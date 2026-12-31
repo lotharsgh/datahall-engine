@@ -149,7 +149,7 @@ def read_amount(value, kind):
 
     Args:
         value: A number in the internal unit, or text such as "12 in".
-        kind: A key of AMOUNTS, "share" (0 to 1), "count" (a whole number) or "text".
+        kind: A key of AMOUNTS, "share" (0 to 1), "factor" (1 to 10), "count" (a whole number) or "text".
 
     Returns:
         A number in the internal unit, or the text itself.
@@ -167,6 +167,10 @@ def read_amount(value, kind):
             wanted = "a number from 0 to 1" if kind == "share" else "a whole number, 0 or more"
             raise ValueError(f"can't read '{str(value)[:40]}'; write {wanted}")
         return value
+    if kind == "factor":
+        if not number or not 1 <= value <= 10:
+            raise ValueError(f"can't read '{str(value)[:40]}'; write a number from 1 to 10")
+        return value
     if number and abs(value) < 1e9:
         return float(value)
     internal, known = AMOUNTS[kind]
@@ -175,6 +179,11 @@ def read_amount(value, kind):
         raise ValueError(f"can't read '{str(value)[:40]}' as a {kind}; write a number and one of {', '.join(sorted(known))}")
     counted = {"tons": TON, "gpm": GPM}
     return float(found[1]) * counted[found[2]] if found[2] in counted else to_internal(f"{found[1]} {found[2]}", internal)
+
+
+def in_mw(kw):
+    """Power or cooling in words: MW from 1 MW up, to three figures, and kW below that."""
+    return f"{kw:,.0f} kW" if abs(kw) < 999.5 else f"{float(f'{kw / 1000:.3g}'):g} MW"
 
 
 def amount(kind):

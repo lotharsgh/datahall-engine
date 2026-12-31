@@ -12,7 +12,7 @@ sections:
   - title: Project
     expanded: true
     controls:
-      - {node: it_load_kw, label: IT load, si: [1000, 200000, 500, kW], us: [1000, 200000, 500, kW]}
+      - {node: it_load_kw, label: IT load, si: [1, 200, 0.5, MW], us: [1, 200, 0.5, MW]}
 
   - title: White space
     controls:

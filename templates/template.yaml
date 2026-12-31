@@ -99,6 +99,8 @@ buried:                         # what a kind of run keeps to below ground, by t
 
 defaults:                       # the usual values; a project changes one by name and says why
   spares: {value: 1, is: count, assumption: "extra units of each kind of plant; 1 is N+1", source: "TBD: owner"}
+  hall_growth: {value: 1.5, is: factor, assumption: "how much bigger the data hall may become; keep that much ground clear beside it", source: owner}
+  power_growth: {value: 2.2, is: factor, assumption: "how much more power and cooling later racks may take in the same hall; the yards and rooms should be able to grow for it", source: "owner; from the racks NVIDIA has announced"}
   ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
   utility_voltage: {value: 14.4 kV, is: voltage, assumption: "between phases, from the utility", source: "TBD: utility company"}
   door_clear: {value: 3 ft, is: length, assumption: "floor kept clear in front of a door, or its swing when that is more", source: "TBD: architect"}

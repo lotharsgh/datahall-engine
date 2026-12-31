@@ -89,6 +89,9 @@ def _site(g, project):
                                 "working_space": r.working_space, "assumed_width": r.assumed_width, "leaves": leaves(r), "comes_up": comes_up(r)} for r in plan.site.routes}}
 
 
+ROUNDING = 0.002                                     # m: how much a size may fall short and still be called enough
+
+
 def _from_the_building(g, project):
     """What the building model sends: {output: its content}."""
     values = design_values(g)
@@ -358,6 +361,38 @@ def inputs_text(data):
     return head + yaml.safe_dump(plain(data), sort_keys=False, allow_unicode=True)
 
 
+def space_table(model):
+    """What each discipline's equipment needs of the yards and rooms, now and when the project has grown, as a Markdown table; "" for nothing.
+
+    What stands in a place now without going past its edges shows that it is big enough, whatever its engine reckons.
+    """
+    g, project = model.g, model.project
+    if g is None or not g.layout:
+        return ""
+    yards = {y.name: (y.label, y.length, y.width, None) for y in g.site.yards} if g.site else {}
+    rooms = {n: (r.label, g.get(f"{n}_length_m"), g.get(f"{n}_width_m"), g.get(f"{n}_height_m")) for n, r in g.layout.rooms.items()}
+    places, rows = rooms | yards, []
+    by = lambda a, b, h=None: f"{g.shown(a, 'm')} x {g.shown(b, 'm')}" + (f", {g.shown(h, 'm')} high" if h else "")
+    fits = lambda has, need: all(n is None or n <= h + ROUNDING for h, n in zip(has, need))
+    past = {getattr(model.entries.get(i), "room", None) for f in model.findings() if f.check in ("outside its yard", "outside its room") for i in f.ids}
+    for d in model.designs:
+        for s in d.space:
+            if s.place not in places:
+                continue
+            label, *has = places[s.place]
+            now, later = (s.length, s.width, s.height), (s.later_length or s.length, s.later_width or s.width)
+            if s.place not in past:
+                now = [min(h, n) if h and n else n for h, n in zip(has, now)]
+            verdict = "too small now" if not fits(has, now) else "fits now, no room to grow" if not fits(has, later) else "fits, with room to grow"
+            rows.append([label, d.discipline, by(*has[:2], has[2] if s.height else None), by(*now), by(*later), verdict, s.why])
+    racks, grown = next((n for n, r in g.layout.rooms.items() if r.purpose == "racks"), None), project.value("hall_growth")
+    if rows and racks:
+        label, long, wide, _ = rooms[racks]
+        rows.append([label, "white_space", by(long, wide), by(g.get("hall_length_m"), g.get("hall_width_m")), by(long, wide * grown), "keep the ground beside it clear",
+                     f"{grown:g} times the floor, or the same shape turned the other way"])
+    return table(["Place", "Discipline", "Has", "Needs now", "Needs later", "Verdict", "For"], rows) if rows else ""
+
+
 def report(project, designs, g):
     """Everything about the joined designs as Markdown: who can start, the schedules, and what is wrong."""
     work, model = Workflow(project, designs, g), Joined(designs, g, project)
@@ -367,6 +402,9 @@ def report(project, designs, g):
         rows = schedule_rows(template, model, sent)
         if rows:
             parts += [f"## {template.title}", schedule_table(template, rows)]
+    space = space_table(model)
+    if space:
+        parts += ["## Space the equipment needs", f"Later is with {project.value('power_growth'):g} times the power and cooling. The least that works: a room's doors take more.", space]
     layout = model.plan.problems() if model.plan else []
     if layout:
         parts += ["## The site layout itself", "\n".join(f"- FAIL {p}" for p in layout)]

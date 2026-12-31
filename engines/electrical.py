@@ -12,12 +12,13 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, door_fronts, fair, grown, ranks, rooms_for, row, says, size, sizing, slots, span
+from engines.common import along_walls, both_ways, door_fronts, fair, grown, ranks, rooms_for, row, says, size, sizing, slots, span
 from rooms import SIDES
-from units import read_yaml
+from units import in_mw, read_yaml
 
 RULES = Path(__file__).with_suffix(".yaml")
 TRIES = 10                                           # the most blocks to add when loads don't divide evenly
+BESIDE_BANKS = 0.6                                   # m: between the outer duct banks and the side walls, clear of the footings
 BREAKERS = Path(__file__).parent.parent / "catalog" / "breakers_us.yaml"
 SOURCE = "Electrical stand-in engine: simplified, not for design"
 
@@ -130,6 +131,66 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
     return units, cells
 
 
+def blocks_in_yard(v):
+    """(length, width, height) of a generator in its enclosure, a transformer and a switchgear lineup."""
+    generator, transformer, switchgear = (size(v, unit) for unit in ("generator", "transformer", "switchgear"))
+    return [generator[0] + v("enclosure_adds_length_m"), generator[1], generator[2] + v("enclosure_adds_height_m")], transformer, switchgear
+
+
+def yard_rows(v):
+    """How the blocks stand: from one to the next, the space between units, how deep each rank is, and the lane between rows."""
+    generator, transformer, switchgear = blocks_in_yard(v)
+    return max(u[1] for u in (generator, transformer, switchgear)) + v("yard_gap_m"), v("yard_gap_m"), [switchgear[0], transformer[0], generator[0]], v("yard_row_gap_m")
+
+
+def grown_rules(read, g, by, extra):
+    """The rules for so many times the load, with the units there are now, and `extra` blocks for loads that don't divide evenly."""
+    more = {name: (value * (by if name in ("it_load_kw", "mechanical_kw") else 1), unit, source) for name, (value, unit, source) in read.items()}
+    return sizing(RULES, "electrical", more, {kind: unit.name for kind, unit in g.picked.items()}, {"more_blocks": g.get("more_blocks") + extra})
+
+
+def space_for(v, later, least, inputs, route, yard, counts, homes):
+    """The least room the blocks need in the yard and the rooms, now and grown: entries for the design's `space`.
+
+    Args:
+        v, later: The rules' values now, and for the load the project may grow to.
+        least: As later, with no block to spare for loads that don't divide evenly: fewer blocks may have more UPS units each.
+        route: The duct banks', with the yard's name and the electrical room's.
+        counts: How many blocks stand in each row of the yard; more blocks take more rows of as many.
+        homes: The UPS rooms.
+    """
+    pitch, gap, depths, lane = yard_rows(v)
+    deep = lambda rows: rows * (sum(depths) + 2 * gap) + (rows - 1) * lane + 2 * yard["clear_around"]
+    long = max(counts) * pitch - gap + 2 * yard["clear_around"]
+    found = [{"place": route["from"], "length": long, "width": deep(len(counts)), "later_length": long, "later_width": deep(max(len(counts), math.ceil(later("blocks") / max(counts)))),
+              "why": f"{v('blocks'):.0f} blocks in {len(counts)} row{'s' * (len(counts) > 1)}, later {later('blocks'):.0f}"}]
+
+    project, home, entry = inputs["project_inputs"], inputs["rooms"][route["to"]], SIDES[route["enters"]]
+    apart = max(route["working_space"], project["duct_bank_spacing"])
+    comes_up = abs(route["comes_up"][entry[0]] - (span(home, entry[0])[0] + entry[1] * span(home, entry[0])[1]))
+    def electrical(v):
+        """(along the wall the duct banks come in by, in from it): the banks side by side, and the boards on the far wall."""
+        banks, boards = v("blocks") * v("bank_width_m") + (v("blocks") - 1) * apart + 2 * BESIDE_BANKS, v("blocks") * (v("board_width_m") + v("board_gap_m")) + 2 * v("board_wall_gap_m")
+        return max(banks, boards), comes_up + v("bank_width_m") / 2 + v("board_front_m") + v("board_length_m") + v("board_wall_gap_m")
+    found.append(both_ways(route["to"], entry[0] == "x", electrical(v), electrical(later), "the duct banks side by side and a row of boards facing them; doors take more"))
+
+    if homes:                                        # all of them in the first room, in as many pairs of rows as it has now
+        name, room = homes[0]
+        thick, short = v("battery_width_m") + v("ups_width_m"), min(room["length"], room["width"])
+        pair = 2 * thick + v("ups_aisle_m")
+        long, holds = max(room["length"], room["width"]), max(1, int((short + v("ups_back_m") + 1e-6) // (pair + v("ups_back_m"))))
+        row = max(1, int((long + v("ups_gap_m") + 1e-6) // (v("ups_length_m") + v("ups_gap_m"))))
+        pairs = min(holds, max(1, math.ceil(v("blocks") * v("ups_per_block") / (2 * row))))                   # as many as it uses now
+        def ups(v):
+            """(down the room, across it)."""
+            each = math.ceil(v("blocks") * v("ups_per_block") / (2 * pairs))
+            wide = pairs * (pair + v("ups_back_m")) - v("ups_back_m")
+            return max(each * (v("ups_length_m") + v("ups_gap_m")) - v("ups_gap_m"), wide), wide             # never shorter than wide, or the rows would run the other way
+        found.append(both_ways(name, room["length"] <= room["width"], ups(v), max(ups(later), ups(least)),
+                               f"{v('blocks') * v('ups_per_block'):.0f} UPS units with their batteries in {2 * pairs} rows, later {later('blocks') * later('ups_per_block'):.0f}; doors take more"))
+    return found
+
+
 def design(data):
     """The electrical design, as plain data in the shared form.
 
@@ -172,10 +233,8 @@ def design(data):
 
     # The yard: each block's switchgear nearest the building, then its transformer, then its generator.
     yard, side = site["yards"][route["from"]], SIDES[site["yards"][route["from"]]["side"]]
-    generator, transformer, switchgear = (size(v, unit) for unit in ("generator", "transformer", "switchgear"))
-    generator = [generator[0] + v("enclosure_adds_length_m"), generator[1], generator[2] + v("enclosure_adds_height_m")]
-    pitch, gap = max(u[1] for u in (generator, transformer, switchgear)) + v("yard_gap_m"), v("yard_gap_m")
-    depths, lane = [switchgear[0], transformer[0], generator[0]], v("yard_row_gap_m")
+    generator, transformer, switchgear = blocks_in_yard(v)
+    pitch, gap, depths, lane = yard_rows(v)
     across, along = (span(yard, k)[1] - 2 * yard["clear_around"] for k in (side[0], "y" if side[0] == "x" else "x"))
     holds, deep = max(1, int((along + gap + 1e-6) // pitch)), max(1, int((across + lane + 1e-6) // (sum(depths) + 2 * gap + lane)))
     counts = fair(blocks, min(math.ceil(blocks / holds), deep))                             # more rows of blocks only when one is too long and there is depth for them
@@ -236,5 +295,6 @@ def design(data):
     runs = [{"id": f"BANK-{n + 1}", "type": "duct bank", "from": f"SG-{n + 1}", "to": route["to"], "route": name, "width": v("bank_width_m"),
              "height": v("bank_height_m"), "assumption": f"{v('conduits')} conduits, 4 in"} for n in range(blocks)]
     return {"discipline": "electrical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "assumption": f"{v('total_kw'):,.0f} kW running; {v('site_a'):,.0f} A from the utility at {project['utility_voltage'] / 1000:g} kV",
-            "items": [i for rank in ranked for i in rank] + units + cells + boards, "runs": runs, "feeds": feeds, "schedules": {"panel": rows}} | ({"problems": problems} if problems else {})
+            "assumption": f"{in_mw(v('total_kw'))} running; {v('site_a'):,.0f} A from the utility at {project['utility_voltage'] / 1000:g} kV",
+            "items": [i for rank in ranked for i in rank] + units + cells + boards, "runs": runs, "feeds": feeds, "schedules": {"panel": rows},
+            "space": space_for(v, *(grown_rules(read, g, project["power_growth"], more).get for more in (1, 0)), inputs, route, yard, counts, homes)} | ({"problems": problems} if problems else {})

@@ -4,8 +4,10 @@ import pytest
 from coordination import Joined, read_design
 from engines import run
 from engines.common import fair
+from equipment import catalog, choose
 from engines.pump_room import easy
 from plain_hall import hall
+from workflow import space_table
 
 ROOMY = {"electrical": (80, 90), "mechanical": (400, 90), "ups": (14, 400), "power_yard": (900, 150), "cooling_yard": (400, 600)}
 SHALLOW = {"power_yard": (70, 150), "cooling_yard": (260, 50)}
@@ -90,3 +92,41 @@ def test_shares_are_as_even_as_can_be():
 
 def test_pipes_side_by_side_all_take_45s_or_none_does():
     assert easy([(0, 1), (2, 2.5)], 1, 2) and not easy([(0, 1.5), (2, 2.5)], 1, 2)
+
+
+PLACES = {"switch_room": "electrical", "plant": "mechanical", "ups_hall": "ups", "engines": "power_yard", "coolers": "cooling_yard"}
+CATALOGS = {"chiller": "chillers", "dry cooler": "dry_coolers", "generator": "generators", "transformer": "transformers", "switchgear": "switchgear", "ups": "ups", "pump": "pumps"}
+
+
+def asked_for(found, later=False):
+    """The sizes the engines ask for, as plain_hall.hall() takes them. The plant and the switch room are side by side, so they are as deep as each other."""
+    sizes = {PLACES[s.place]: ((s.later_length if later else s.length) + 0.01, (s.later_width if later else s.width) + 0.01) for d in found.values() for s in d.space}
+    deep = max(sizes[k][1] for k in ("electrical", "mechanical"))
+    return sizes | {k: (sizes[k][0], deep) for k in ("electrical", "mechanical")}
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("it_load, liquid", [(1000, 0.85), (10000, 0.3), (30000, 1.0), (56000, 0.85)])
+def test_the_space_the_engines_ask_for_is_enough_now_and_grown(tmp_path, it_load, liquid):
+    found, _ = joined(tmp_path / "roomy", it_load, liquid=liquid)
+    _, exact = joined(tmp_path / "exact", it_load, liquid=liquid, **asked_for(found))
+    assert [f.message for f in exact.findings()] == []
+    used = {i.type: i.model for d in found.values() for i in d.items}
+    same = {kind.replace(" ", "_"): next(u.name for u in catalog(name) if u.title == used[kind]) for kind, name in CATALOGS.items()}
+    _, grown = joined(tmp_path / "grown", it_load * 2.2, liquid=liquid, equipment=same, **asked_for(found, later=True))
+    assert [f.message for f in grown.findings()] == []
+
+
+def test_the_report_says_what_fits_and_what_can_grow(tmp_path):
+    project, g = hall(tmp_path / "hall", 5000, ups=(6.5, 30), electrical=(4, 45))
+    rows = {line.split(" | ")[0].strip("| "): line for line in space_table(Joined(run(project, g), g, project)).splitlines()}
+    assert "fits, with room to grow" in rows["coolers"] and "no room to grow" in rows["Ups hall"] and "too small now" not in "".join(rows.values())
+    assert "1.5 times the floor" in rows["Data hall"]
+    project, g = hall(tmp_path / "tight", 5000, power_yard=(20, 20))
+    assert "too small now" in next(line for line in space_table(Joined(run(project, g), g, project)).splitlines() if line.startswith("| engines"))
+
+
+def test_a_chiller_rated_only_for_warm_water_is_not_chosen_for_cold(tmp_path):
+    assert choose("chillers", 20000, 12).coldest_water == 66 and choose("chillers", 20000, 12, water=45).coldest_water is None
+    found, model = joined(tmp_path / "hall", 5000, equipment={"chiller": "MECH-iC 1232"})
+    assert "rated for water no colder than 66 °F" in found["mechanical"].problems[0] and "not worked out" in {f.check for f in model.findings()}

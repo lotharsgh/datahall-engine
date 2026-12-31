@@ -134,6 +134,8 @@ An engine for one discipline writes one file, in the form every discipline share
 discipline: mechanical
 source: who or what made it      # required; an entry can give its own
 status: preliminary              # or confirmed
+space:                           # optional: the least room it needs in a yard or a room, now and grown
+  - {place: chiller_yard, length: 115 ft, width: 110 ft, later_length: 118 ft, later_width: 178 ft, why: 11 units}
 problems: []                     # optional: what the engine could not work out, a sentence each
 items:                           # equipment, as upright boxes standing on the floor
   - id: CH-1                     # unique across every discipline's file
@@ -170,6 +172,7 @@ runs:                            # pipes, duct banks, busway
 - **Its numbers are in its YAML file**, in the same form as `rules/`: every input with a source, every calculation with a worked example. No engineering value in the Python.
 - **Say what feeds what** in `feeds`, down to each unit: `{from: SG-1, to: UPS-1, power: 1040 kW}`. That is how the platform knows everything that needs power or cooling gets it, before any path is drawn. Mark a standby unit `spare: true`; it is left out of the load.
 - **It is for any building.** Find a room with `rooms_for(inputs, "ups")`, by the `purpose` the architect gives it in `layout.yaml`, never by its name. Choose how many units, loops and rows from the load and the space. `tests/test_any_size.py` runs every engine from 1 to 200 MW on the plain buildings in `tests/plain_hall.py`; add a new engine there.
+- **It says the least room it needs** in the design's `space`: a line for each yard and room, now and grown by the project's `power_growth`. A room's length is along x; a yard's is along the building. `test_the_space_the_engines_ask_for_is_enough_now_and_grown` builds to those sizes.
 - **What it can't work out goes in the design's `problems`**, a sentence each, and the platform shows it as "not worked out". A ValueError from an engine becomes one too, so the other disciplines go on.
 - **It never checks its own fit.** It lays equipment out where the architect said, and the platform's checks say when that no longer works.
 - `engines.run()` runs them in turn until nothing changes, because two engines may read each other.

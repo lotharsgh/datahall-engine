@@ -1,5 +1,11 @@
 """Which tests a run includes: the quick ones, or with --all the studio page tests too."""
 
+from dataclasses import replace
+
+import pytest
+
+import equipment
+
 PAGE_FIXTURES = {"run_page", "page"}                 # a test that asks for one of these runs the whole studio page
 
 
@@ -21,6 +27,22 @@ def pytest_collection_modifyitems(config, items):
     if slow:
         config.hook.pytest_deselected(items=slow)
         items[:] = [i for i in items if i not in slow]
+
+
+OWN_CATALOGS = {"test_equipment", "test_any_size", "test_project"}             # tests of the real catalogs
+
+
+@pytest.fixture(scope="module", autouse=True)
+def frozen_chiller(request):
+    """A 1,000 kW chiller in place of the maker's, so a change to the catalog doesn't change what the engines' tests expect."""
+    if request.module.__name__.split(".")[-1] in OWN_CATALOGS:
+        yield
+        return
+    real = equipment.catalog
+    size = lambda u: replace(u, rating=1000.0, values=u.values | {"kw": 1000.0, "power_kw": 250.0}) if u.name == "TCAA220" else u
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(equipment, "catalog", lambda name, *folder: tuple(size(u) for u in real(name, *folder)))
+        yield
 
 
 def pytest_terminal_summary(terminalreporter, config):

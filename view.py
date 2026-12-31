@@ -13,7 +13,7 @@ import graph_engine
 from doors import door_boxes, open_boxes, swing_lines
 from site_plan import SitePlan, path_boxes
 from windows import window_boxes
-from units import load_settings
+from units import in_mw, load_settings
 from standards import load_drawing
 from symbols import name_box, symbol
 
@@ -524,7 +524,7 @@ def _tip(model, key, reasons):
     for says in ("gives", "needs"):
         for what, kw in (getattr(entry, says).amounts() if hasattr(entry, says) else {}).items():
             tons = f" ({kw / KW_PER_TON:,.0f} tons)" if us and what == "cooling" and says == "gives" else ""
-            does.append(f"{says} {kw:,.0f} kW{tons} of {what}")
+            does.append(f"{says} {in_mw(kw)}{tons} of {what}")
     if hasattr(entry, "gives") and not entry.gives.amounts() and entry.assumption:
         does.insert(0, entry.assumption)
     return head + (f": {', '.join(does)}" if does else ""), "".join(f"\n{r}" for r in reasons[:3]) + (f"\nand {len(reasons) - 3} more" if len(reasons) > 3 else "")
@@ -569,7 +569,7 @@ def equipment_layers(model):
         box = (*entry.corner(model.ground), *entry.sides())
         layer["boxes"].append(box)
         layer["tips"].append(tip)
-        gives = [f"{v:,.0f} kW" for v in entry.gives.amounts().values()]
+        gives = [in_mw(v) for v in entry.gives.amounts().values()]
         layer["names"].append({"label": key, "size": gives[0] if gives else entry.assumption or " ", "box": name_box(box)})
         if style.symbol:
             marks.setdefault(group, []).extend(symbol(style.symbol, box))

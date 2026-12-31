@@ -15,7 +15,7 @@ from dataclasses import dataclass, field, replace
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import door_fronts, grown, rooms_for, says, size, sizing, span
+from engines.common import both_ways, door_fronts, grown, rooms_for, says, size, sizing, span
 from engines.piping import aisle_for, buried, moved, strip_for, two_rows
 from engines.pump_room import Room, Wall, hang_drives, headroom, move_row, room_pipes, stand_pumps
 from rooms import SIDES
@@ -24,6 +24,7 @@ from units import read_yaml, to_internal
 RULES = Path(__file__).with_suffix(".yaml")
 PIPES = Path(__file__).parent.parent / "catalog" / "pipe_us.yaml"
 SOURCE = "Mechanical stand-in engine: simplified, not for design"
+ENDLESS = 1e4                                        # m: a yard with no far edge
 SMALLEST_MAIN = 0.2                                  # m inside: smaller ones than this are not worth another loop
 LOOPS = {"chilled": "CHW", "warm": "WW"}             # a loop's name in the rules, and in its pipes' marks
 UNITS = {"warm": ("DC", "dry_cooler"), "chilled": ("CH", "chiller")}                # its units' mark, and their name in the rules
@@ -71,21 +72,27 @@ class Loop:
         return [(f"{self.kind} water {way}", self.number) for way in ("supply", "return")]
 
 
-def reads(inputs):
-    """What sizing() takes from the inputs."""
+def reads(inputs, grown=1):
+    """What sizing() takes from the inputs, or for `grown` times the load."""
     heat, whose = inputs["electrical_equipment"], "electrical design"
     if "assumed" in heat:
         cooling, whose = heat["assumed"]["cooling"], "assumed until electrical sends its design"
     else:
         cooling = sum(i.get("needs", {}).get("cooling", 0.0) for i in heat.get("items", []) if not i.get("spare"))
     loads = inputs["cooling_loads"]
-    return {"air_load_kw": (loads["air"], "kW", "white space"), "liquid_load_kw": (loads["liquid"], "kW", "white space"),
-            "electrical_heat_kw": (cooling, "kW", whose), "spares": (inputs["project_inputs"]["spares"], "pieces", "project")}
+    return {"air_load_kw": (loads["air"] * grown, "kW", "white space"), "liquid_load_kw": (loads["liquid"] * grown, "kW", "white space"),
+            "electrical_heat_kw": (cooling * grown, "kW", whose), "spares": (inputs["project_inputs"]["spares"], "pieces", "project")}
 
 
-def sized(inputs, height):
-    """The rules' Graph with the biggest mains whose pipes pass over the pumps in a room this high; the smallest there are when none do."""
-    most, read, wanted = sizing(RULES, "mechanical", reads(inputs)).get("main_bore_most_m"), reads(inputs), inputs["project_inputs"].get("equipment")
+def sized(inputs, height, wanted=None, grown=1):
+    """The rules' Graph with the biggest mains whose pipes pass over the pumps in a room this high; the smallest there are when none do.
+
+    Args:
+        wanted: {kind: the unit's name}, in place of the ones the project names.
+        grown: How many times the load.
+    """
+    read = reads(inputs, grown)
+    most, wanted = sizing(RULES, "mechanical", read).get("main_bore_most_m"), wanted or inputs["project_inputs"].get("equipment")
     for _, _, inside in reversed([s for s in pipe_sizes() if SMALLEST_MAIN <= s[2] <= most + 1e-6]):
         g = sizing(RULES, "mechanical", read, wanted, {"main_bore_most_m": inside})
         flows = [(k, g.get(f"{k}_flow_m3_per_s")) for k in LOOPS]
@@ -142,11 +149,11 @@ def design(data):
     if loops:
         fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
         theirs, pumps = stand_pumps(v, room, loops, lanes, size(v, "pump"), fronts, spares, LOOPS,
-                                    {"room": route["to"], "bottom": f"{project['pad_height']:.6f} m above floor", "note": "on vibration isolators"})
+                                    {"room": route["to"], "bottom": f"{project['pad_height']:.6f} m above floor", "note": "on vibration isolators"} | says(g, "pump"))
         wall = Wall(v, room, racks[1], max(size_of(l, l.flow) for l in loops))
         move_row(v, room, wall, loops, lanes, theirs, fronts, size_of)
         risers = [{"x": x - w / 2, "y": y - w / 2, "length": w, "width": w} for (x, y), w in ((room.point(lanes[k], comes_up), w) for k, w in mains.items())]
-        drives = hang_drives(v, room, pumps, inputs, [*fronts, *risers], route["to"])
+        drives = [d | says(g, "drive") for d in hang_drives(v, room, pumps, inputs, [*fronts, *risers], route["to"])]
 
     runs, rows = [], []
 
@@ -167,9 +174,55 @@ def design(data):
     if loops:
         yard_pipes(v, ground, route, stands, bays, bay_of, loops, begins, levels(v, route, mains), pipe)
         room_pipes(v, room, route["to"], racks, loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
+    told = [f"{u.title} is rated for water no colder than {u.coldest_water:g} °F, and the chillers must send in {v('coldest_supply'):g} °F" for u in [g.picked["chiller"]]
+            if v("chillers") and u.coldest_water and u.coldest_water > v("coldest_supply")]
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}}
+            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, g, inputs, route, yard, units, bays)} | ({"problems": told} if told else {})
+
+
+def space_for(v, g, inputs, route, yard, units, bays):
+    """The least room the equipment needs in the yard and the pump room, now and grown: entries for the design's `space`.
+
+    Args:
+        v, g: The rules' values, and their Graph.
+        units, bays: As stand_units() gives them.
+    """
+    clear, room, project = yard["clear_around"], inputs["rooms"][route["to"]], inputs["project_inputs"]
+    more = sized(inputs, room["height"], {kind: unit.name for kind, unit in g.picked.items()}, project["power_growth"])
+    ground = Ground(yard, SIDES[yard["side"]])
+    ground.deep = ENDLESS                            # it grows away from the building, in as many bays as it has
+    later, later_bays, _ = stand_units(more.get, ground, route, clear, main_sizes(more.get, route), len(bays))
+
+    def extent(v, units, bays):
+        """(along the building, away from it), with the clear space round them, and by the building as much as its pipes need to step sideways."""
+        mains = main_sizes(v, route)
+        near = max(clear, strip_for(len(mains), max(mains.values()), v("cross_gap_m")))
+        low = min([u.u for u in units] + [middle - aisle / 2 for middle, aisle in bays])
+        high = max([u.u + u.long for u in units] + [middle + aisle / 2 for middle, aisle in bays])
+        return high - low + 2 * clear, max(u.w for u in units) + max(u.wide for u in units) - min(u.w for u in units) + near + clear      # units are spaced for the widest
+    if not units:
+        return []
+    (a, b), (c, d) = extent(v, units, bays), extent(more.get, later, later_bays)
+    tell = lambda v: f"{v('dry_coolers'):.0f} dry coolers and {v('chillers'):.0f} chillers"
+    found = [{"place": route["from"], "length": a, "width": b, "later_length": c, "later_width": d, "why": f"{tell(v)}, later {tell(more.get)}"}]
+
+    axis, end = SIDES[route["enters"]]
+    comes_up = Room(room, route["enters"]).place(route["comes_up"]["x"], route["comes_up"]["y"])[1]
+    def pumps(v):
+        """(along the wall the mains come in by, in from it): a row of pumps, the mains, and the drives on the two side walls."""
+        count, mains = sum(v(f"{k}_pumps") * v(f"{k}_loops") for k in LOOPS), main_sizes(v, route)
+        wide, front = max(mains.values()), v("drive_length_m") + v("drive_front_m")
+        row = count * (v("pump_width_m") + v("pump_gap_m")) + 2 * front
+        lanes = sum(mains.values()) + (len(mains) - 1) * route["working_space"] + 2 * (wide + v("cross_gap_m"))
+        side = math.ceil(count / 2) * (v("drive_width_m") + v("drive_gap_m"))
+        return max(row, lanes), comes_up + wide / 2 + max(v("pump_front_m"), 2 * wide) + v("pump_length_m") + v("pump_wall_gap_m"), side, wide
+    now, then = pumps(v), pumps(more.get)
+    deep = lambda p: max(p[1], p[2] + v("pump_length_m") + v("pump_wall_gap_m") + v("pump_gap_m"))
+    high = room["height"] - headroom(v, room["height"], now[3], project["pad_height"])
+    count = lambda v: sum(v(f"{k}_pumps") * v(f"{k}_loops") for k in LOOPS)
+    return [*found, both_ways(route["to"], axis == "x", (now[0], deep(now)), (then[0], deep(then)),
+                              f"{count(v):.0f} pumps in a row and their drives, later {count(more.get):.0f}; doors take more", height=high)]
 
 
 def bore(v, flow):
@@ -219,7 +272,7 @@ def make_loops(v, items, inputs, racks):
     return [*found, *made["warm"]]
 
 
-def stand_units(v, ground, route, clear, mains):
+def stand_units(v, ground, route, clear, mains, only=None):
     """Stand the dry coolers and chillers in bays: two rows across an aisle, with their own loops' pipes under it.
 
     There is one bay, or as many side by side as it takes for the rows to fit the yard's depth. When no number
@@ -228,6 +281,7 @@ def stand_units(v, ground, route, clear, mains):
     Args:
         clear: Kept free inside the yard's edge.
         mains: As main_sizes() gives them.
+        only: How many bays to have; None to choose.
 
     Returns:
         ([piping.Stand, ...], [(its aisle's middle along u, the aisle's width), ...] for each bay, {(kind, loop's number): its bay}).
@@ -282,6 +336,8 @@ def stand_units(v, ground, route, clear, mains):
         edges = [(clear, u.w, u.w + u.wide, ground.deep - clear) for u in units] + [(ground.start + clear, u.u, u.u + u.long, ground.start + ground.long - clear) for u in units]
         return max((max(low - a, 0.0) + max(b - high, 0.0) for low, a, b, high in edges), default=0.0)
 
+    if only:
+        return one() if only == 1 else several(only)
     tries = [one(), *(several(n) for n in range(2, max(map(len, loops.values()), default=0) + 1))]
     return min(tries, key=lambda t: round(past(t[0]), 3))
 

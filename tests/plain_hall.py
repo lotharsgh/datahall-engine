@@ -27,7 +27,7 @@ def write_hall(folder, sizes, arrangement):
     """
     s = BIG | sizes
     outside, hall = {"after": "outside"}, ("hall_length_m", "hall_width_m")
-    m = lambda what: tuple(f"{v}{M}" for v in s[what])
+    m = lambda what: tuple(f"{v:.4f}{M}" for v in s[what])
     if arrangement == "left":
         rooms = [_room("data_hall", "racks", outside, {"after": ["switch_room", "plant"]}, *hall),
                  _room("switch_room", "electrical", outside, outside, *m("electrical")),
@@ -41,7 +41,7 @@ def write_hall(folder, sizes, arrangement):
                  _room("switch_room", "electrical", {"after": "plant"}, {"align": "plant"}, *m("electrical"))]
         sides = {"power": "outside_x1", "cooling": "outside_y1"}
     yard = lambda name, kind, beside: {"name": name, "label": name, "side": sides[kind], "beside": beside, "from_building": "20 m", "clear_around": "12 ft",
-                                       "length": f"{s[f'{kind}_yard'][0]}{M}", "width": f"{s[f'{kind}_yard'][1]}{M}"}
+                                       "length": f"{s[f'{kind}_yard'][0]:.4f}{M}", "width": f"{s[f'{kind}_yard'][1]:.4f}{M}"}
     route = lambda name, start, end, kind, *holds: {"name": name, "from": start, "to": end, "enters": sides[kind], "from_building": "6 ft", "inside": "4 ft",
                                                     "side_by_side": [*holds], "working_space": "2 ft", "assumed_width": "18 in"}
     site = {"source": "test", "yards": [yard("engines", "power", "switch_room"), yard("coolers", "cooling", "plant") | {"apart": "30 ft"}],
@@ -52,9 +52,9 @@ def write_hall(folder, sizes, arrangement):
         (folder / f"{name}.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
 
 
-def hall(folder, it_load, liquid=0.85, density=130, arrangement="left", **sizes):
-    """(the Project, the building's Graph) for so many kW of compute; every unit is the engine's own choice."""
+def hall(folder, it_load, liquid=0.85, density=130, arrangement="left", equipment=None, **sizes):
+    """(the Project, the building's Graph) for so many kW of compute; every unit is the engine's own choice, but for those in `equipment`."""
     folder.mkdir(exist_ok=True)
     write_hall(folder, sizes, arrangement)
-    project = Project({"project": "Plain", "source": "test", "it_load": it_load, "kw_per_rack": density, "liquid_cooled_share": liquid, "location": "here"}, load_template())
+    project = Project({"project": "Plain", "source": "test", "it_load": it_load, "kw_per_rack": density, "liquid_cooled_share": liquid, "location": "here", "equipment": equipment or {}}, load_template())
     return project, load_rules(RULES_DIR, place=folder, project=project)

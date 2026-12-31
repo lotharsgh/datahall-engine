@@ -28,6 +28,7 @@ class _Listed(BaseModel):
     height: str
     weight: str | None = None
     power: str | None = None                         # what it draws at its rating
+    coldest_water: float | None = None               # °F: its rating holds for water no colder than this
     assumption: str = ""
     source: str = Field(min_length=1)
 
@@ -61,6 +62,7 @@ class Unit:
     units: dict                                      # the same names -> their units
     source: str
     assumption: str
+    coldest_water: float | None = None               # °F
 
     @property
     def title(self):
@@ -95,7 +97,7 @@ def _unit(listed, rated_in):
     for k, value in values.items():
         if not value > 0:
             raise ValueError(f"{listed.unit}: {k} must be more than 0")
-    return Unit(listed.unit, listed.maker, values[RATED[rated_in]], values, {k: unit for k, (_, unit) in amounts.items()}, listed.source, listed.assumption)
+    return Unit(listed.unit, listed.maker, values[RATED[rated_in]], values, {k: unit for k, (_, unit) in amounts.items()}, listed.source, listed.assumption, listed.coldest_water)
 
 
 def named(name, unit):
@@ -106,13 +108,14 @@ def named(name, unit):
     return found
 
 
-def choose(name, need, most):
+def choose(name, need, most, water=None):
     """The smallest unit that meets a need with at most so many of them; the biggest there is when none does.
 
     Args:
         name: The catalog.
         need: What all of them together must give, in the catalog's own rating.
         most: How many of them there should be at most, without spares.
+        water: The water they must make, in °F; ones rated only for warmer water are left out. None when it doesn't matter.
     """
-    units = catalog(name)
+    units = [u for u in catalog(name) if water is None or (u.coldest_water or water) <= water] or catalog(name)
     return next((u for u in units if math.ceil(need / u.rating - TINY) <= most), units[-1])

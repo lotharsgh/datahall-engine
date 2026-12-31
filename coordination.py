@@ -234,6 +234,17 @@ class Feed(Strict):
         return self
 
 
+class Space(Strict):
+    """The least room a discipline's equipment needs in a yard or a room."""
+    place: str = Field(min_length=1, max_length=100)
+    length: Length = Field(gt=0)                     # as the layout and the site give them: a room's along x, a yard's along the building
+    width: Length = Field(gt=0)                      # along y, or away from the building
+    height: Length | None = Field(default=None, gt=0)
+    later_length: Length | None = Field(default=None, gt=0)      # when the project has grown
+    later_width: Length | None = Field(default=None, gt=0)
+    why: Annotated[str, Field(max_length=300)] = ""
+
+
 class Design(Strict):
     """One discipline's file."""
     discipline: Name
@@ -242,6 +253,7 @@ class Design(Strict):
     status: Literal["preliminary", "confirmed"] = "preliminary"
     made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
     problems: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what its engine could not work out, and why
+    space: Annotated[list[Space], Field(max_length=50)] = []         # what it needs of each place
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
     items: list[Item] = []
     runs: list[Run] = []

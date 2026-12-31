@@ -13,7 +13,7 @@ discipline: mechanical
 # Otherwise it is the smallest that meets `needs` with no more than `most` of them running, or the biggest there is.
 # Each gives inputs named after it, such as chiller_kw and chiller_length_m.
 equipment:
-  - {name: chiller, catalog: chillers, needs: chilled_load_kw, most: 12}
+  - {name: chiller, catalog: chillers, needs: chilled_load_kw, most: 12, water: coldest_supply}
   - {name: dry_cooler, catalog: dry_coolers, needs: warm_load_kw, most: 12}
   - {name: pump, catalog: pumps, needs: biggest_flow_m3_per_s, most: 3}
   - {name: drive, catalog: pump_drives, needs: pump_power_kw, most: 1}
@@ -32,6 +32,7 @@ inputs:
   - {name: warm_insulation_m, value: 0 in, units: m, category: criterion, assumption: "none: warm water may lose heat to the ground", source: "TBD: mechanical engineer, from the water's temperature and the depth"}
   # water
   - {name: water_heat_kj_per_m3_k, value: 4186, units: kJ/m³/K, category: constant, assumption: "plain water; glycol carries a little less", source: physical property}
+  - {name: coldest_supply, value: 45, category: criterion, assumption: "°F, the water the chillers send in; 45 to 55 is the range, and the coldest asks the most of them", source: "TBD: mechanical engineer; the owner's range"}
   - {name: chilled_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the chilled water comes back", source: "TBD: mechanical engineer"}
   - {name: warm_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the warm water comes back", source: "TBD: mechanical engineer"}
   - {name: water_speed_m_per_s, value: 2.5, units: m/s, category: criterion, assumption: most allowed in a main, source: "TBD: mechanical engineer"}

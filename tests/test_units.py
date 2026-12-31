@@ -5,6 +5,7 @@ import graph_engine
 from project import PROJECT_DIR
 import rules
 import units
+from units import in_mw, read_amount
 
 
 def test_values_written_in_us_units_convert_to_metres():
@@ -305,3 +306,15 @@ def test_reading_a_yaml_file_again_gives_a_fresh_copy_and_sees_changes(tmp_path)
     assert units.read_yaml(path) == {"a": [1, 2]}                                       # doesn't reach the next
     path.write_text("a: [1, 9]\n", encoding="utf-8")                                    # same length, new text
     assert units.read_yaml(path) == {"a": [1, 9]}
+
+
+@pytest.mark.parametrize("kw, words", [(0, "0 kW"), (250.4, "250 kW"), (999.6, "1 MW"), (1768, "1.77 MW"), (2500, "2.5 MW"), (12203, "12.2 MW"), (200000, "200 MW")])
+def test_big_loads_are_said_in_mw(kw, words):
+    assert in_mw(kw) == words
+
+
+def test_a_factor_is_from_1_to_10():
+    assert read_amount(2.2, "factor") == 2.2
+    for wrong in (0.5, 11, "2", True):
+        with pytest.raises(ValueError, match="a number from 1 to 10"):
+            read_amount(wrong, "factor")
