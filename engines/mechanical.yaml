@@ -15,6 +15,7 @@ discipline: mechanical
 equipment:
   - {name: chiller, catalog: chillers, needs: chilled_load_kw, most: 12, water: coldest_supply}
   - {name: dry_cooler, catalog: dry_coolers, needs: warm_load_kw, most: 12}
+  - {name: cdu, catalog: cdus, needs: warm_load_kw, most: 8}
   - {name: pump, catalog: pumps, needs: biggest_flow_m3_per_s, most: 3}
   - {name: drive, catalog: pump_drives, needs: pump_power_kw, most: 1}
 
@@ -45,6 +46,12 @@ inputs:
   - {name: pump_front_m, value: 3 ft, units: m, category: criterion, assumption: "in front of a pump, to work on it", source: "TBD: mechanical engineer"}
   - {name: pump_wall_gap_m, value: 2 ft, units: m, category: criterion, assumption: from the wall behind them, source: "TBD: mechanical engineer"}
   - {name: pipe_under_busway_m, value: 1 in, units: m, category: criterion, assumption: "from the space the project keeps for busway, under the trusses, down to the highest pipes", source: "TBD: mechanical engineer"}
+  # the cooling units for the racks' liquid (CDUs), in the data hall
+  - {name: rack_rise_k, value: 10, units: K, category: criterion, assumption: "how much warmer the racks' own water comes back", source: "TBD: rack maker"}
+  - {name: cdu_wall_gap_m, value: 4 in, units: m, category: criterion, assumption: "from the wall behind them; worked on from the front", source: "TBD: CDU maker"}
+  - {name: cdu_gap_m, value: 12 in, units: m, category: criterion, assumption: between them, source: "TBD: CDU maker"}
+  - {name: cdu_front_m, value: 42 in, units: m, category: criterion, assumption: "clear floor in front, to work on one", source: "TBD: CDU maker"}
+  - {name: rack_pipe_over_m, value: 4 in, units: m, category: criterion, assumption: "from the top of the racks to the pipes behind them", source: "TBD: mechanical engineer"}
   # the pumps' variable speed drives (VFDs)
   - {name: drive_gap_m, value: 2 in, units: m, category: criterion, assumption: "between drives side by side, for air", source: "TBD: drive maker"}
   - {name: drive_up_m, value: 2 ft, units: m, category: criterion, assumption: "from the floor to its underside", source: "TBD: electrical engineer"}
@@ -53,6 +60,9 @@ inputs:
 calculations:
   - {name: chilled_load_kw, formula: air_load_kw + electrical_heat_kw, units: kW}
   - {name: warm_load_kw, formula: liquid_load_kw, units: kW}
+  - {name: cdu_load_kw, formula: liquid_load_kw, units: kW}
+  - {name: cdus_running, formula: ceil(cdu_load_kw / cdu_kw), units: pieces, assumption: enough for the load}
+  - {name: cdus, formula: (cdu_load_kw > 0) * (cdus_running + spares), units: pieces, assumption: "with the spares"}
   - {name: chillers_running, formula: ceil(chilled_load_kw / chiller_kw), units: pieces, assumption: enough for the load}
   - {name: chillers, formula: (chilled_load_kw > 0) * (chillers_running + spares), units: pieces, assumption: "with the spares"}
   - {name: main_flow_most_m3_per_s, formula: pi_ratio * main_bore_most_m ** 2 / 4 * water_speed_m_per_s, units: m³/s, assumption: what the biggest main carries}
@@ -78,6 +88,9 @@ calculations:
 examples:
   - {node: chilled_load_kw, given: {air_load_kw: 3000, electrical_heat_kw: 500}, expect: 3500, note: 3000 + 500}
   - {node: warm_load_kw, given: {liquid_load_kw: 7000}, expect: 7000, note: all the liquid heat}
+  - {node: cdu_load_kw, given: {liquid_load_kw: 7000}, expect: 7000, note: all the liquid heat}
+  - {node: cdus_running, given: {cdu_load_kw: 7000, cdu_kw: 1350}, expect: 6, note: 5.2 rounds up}
+  - {node: cdus, given: {cdu_load_kw: 7000, cdus_running: 6, spares: 1}, expect: 7, note: "6, and 1 spare"}
   - {node: chillers_running, given: {chilled_load_kw: 3500, chiller_kw: 1000}, expect: 4, note: "3.5 rounds up to 4"}
   - {node: chillers, given: {chilled_load_kw: 3500, chillers_running: 4, spares: 1}, expect: 5, note: "4, and 1 spare"}
   - {node: chillers, given: {chilled_load_kw: 0, chillers_running: 0, spares: 1}, expect: 0, note: "nothing to cool, so no spare either"}

@@ -124,7 +124,7 @@ def test_a_pipe_through_the_racks_is_a_clash_and_one_over_them_is_not(hall):
 def test_a_shortage_in_the_data_hall_is_found(both):  # noqa: F811
     _, m, e, model = both
     assert not [f for f in model.findings() if f.ids == (RACKS,)]
-    feed = next(f for f in m.feeds if f.end == RACKS and f.start == "WWS-1")
+    feed = next(f for f in m.feeds if f.end == RACKS and f.start == "CDU-1")
     less = m.model_copy(update={"feeds": [f.model_copy(update={"cooling": f.cooling / 2}) if f is feed else f for f in m.feeds]})
     short, = (f for f in Joined([less, e], model.g, this()).findings() if f.ids == (RACKS,))
     assert short.check == "not supplied" and "the racks need 10,000 kW of cooling and get" in short.message

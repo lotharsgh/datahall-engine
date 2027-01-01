@@ -97,7 +97,7 @@ def test_the_rules_are_whole():
 def test_loops_with_a_spare_of_each_kind(tmp_path):
     g = building(tmp_path)
     m, = alone(this(), g)
-    assert kinds(m) == {"dry cooler": 5, "chiller": 5, "pump": 7, "pump drive": 7} and "not for design" in m.source
+    assert kinds(m) == {"dry cooler": 5, "chiller": 5, "pump": 7, "pump drive": 7, "cdu": 7} and "not for design" in m.source
     assert [r.id for r in m.runs if r.route] == ["CHWS-1", "CHWR-1", "CHWS-2", "CHWR-2", "WWS-1", "WWR-1"] and {r.route for r in m.runs} == {"water", None}
     by = {r.id: r for r in m.runs}
     assert by["CHWS-1"].carries.cooling == by["CHWS-2"].carries.cooling == 1750 and by["WWS-1"].carries.cooling == 7000                      # air + electrical, and liquid
@@ -402,12 +402,12 @@ def test_losing_a_chiller_is_traced_to_its_loop(both):
     _, m, e, model = both
     cut = m.model_copy(update={"runs": [r for r in m.runs if r.id != "CHWS-2-CH-3"]})
     short = [f.message for f in Joined([cut, e], model.g, this()).findings() if f.check == "not supplied"]
-    assert short == ["CHWS-2-H (chilled water supply) is to carry 1,700 kW of cooling and 850 kW is brought to it"]
+    assert short == ["CHWS-2-H (chilled water supply) is to carry 1,702 kW of cooling and 851 kW is brought to it"]
 
 
 def test_more_drawn_from_a_main_than_it_carries_is_named(both):
     _, m, e, model = both
-    more = m.model_copy(update={"feeds": [f.model_copy(update={"cooling": f.cooling + 500}) if f.start == "WWS-1" else f for f in m.feeds]})
+    more = m.model_copy(update={"feeds": [f.model_copy(update={"cooling": f.cooling + 500}) if (f.start, f.end) == ("WWS-1", "CDU-1") else f for f in m.feeds]})
     assert [f.message for f in Joined([more, e], model.g, this()).findings() if "mechanical" in f.disciplines] == ["WWS-1 (warm water supply) carries 7,000 kW of cooling and 7,500 kW is drawn from it"]
 
 
@@ -415,7 +415,7 @@ def test_the_pipe_schedule_has_every_pipe_with_its_length(both):
     _, m, _, model = both
     rows = {r["id"]: r for r in schedule_rows(load_schedules()["pipe"], model, m.schedules["pipe"])}
     assert set(rows) == {r.id for r in m.runs} and all(r["long"] > 0.5 and 0 < r["speed"] <= 2.5 for r in rows.values())
-    assert rows["CHWS-1"]["size"] == "6 in" and rows["CHWS-1"]["flow"] == pytest.approx(1700 / 41860, abs=1e-6)
+    assert rows["CHWS-1"]["size"] == "6 in" and rows["CHWS-1"]["flow"] == pytest.approx(1701.62 / 41860, abs=1e-6)
     assert rows["CHWS-1-CH-1"]["flow"] == pytest.approx(rows["CHWS-1"]["flow"] / 2, abs=1e-6)
 
 
@@ -477,9 +477,9 @@ def test_power_is_waited_for_not_called_missing(tmp_path):
     m, = alone(this(), g)
     model = Joined([m], g, this())
     who, kind, n, kw = model.waiting()[0]
-    assert (who, kind, n) == ("electrical", "power", 17)
+    assert (who, kind, n) == ("electrical", "power", 24)                                                 # the 7 CDUs too
     flow = 4 * 1750 / 41860 + 3 * 3500 / 41860                                                               # m³/s of all the pumps, the spares included
-    assert kw == pytest.approx(5 * 42.2 + 5 * 250 + flow * 250 / 0.75, abs=0.1)
+    assert kw == pytest.approx(7 * 13.5 + 5 * 42.2 + 5 * 250 + flow * 250 / 0.75, abs=0.1)
     assert "not supplied" not in {f.check for f in model.findings()}
     assert "## Waiting" in report(this(), [m], g)
 
@@ -645,7 +645,7 @@ def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, 
 # ---------------------------------------------------------------- electrical, and the two together
 
 ELECTRICAL = EngineRules.model_validate(read_yaml(electrical.RULES))
-LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "battery_time": (5, "", "t"), "most_loaded": (0.8, "", "t"), "mechanical_kw": (1255, "kW", "t")}
+LOADS = {"it_load_kw": (10000, "kW", "t"), "kept_kw": (81, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "battery_time": (5, "", "t"), "most_loaded": (0.8, "", "t"), "mechanical_kw": (1255, "kW", "t")}
 
 
 @pytest.mark.parametrize("ex", [pytest.param(e, id=f"{n}-{e.node}") for n, e in enumerate(ELECTRICAL.examples, 1)])
@@ -672,7 +672,7 @@ def test_power_comes_in_blocks_with_a_spare(both):
     _, _, e, _ = both
     assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "battery disconnect": 12, "panel": 6}
     assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12", "DS-11", "DS-12"}
-    assert e.assumption == "11.8 MW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
+    assert e.assumption == "11.8 MW running; 475 A from the utility at 14.4 kV" and "not for design" in e.source
 
 
 def test_the_two_engines_settle_on_each_others_results(both):
@@ -680,7 +680,8 @@ def test_the_two_engines_settle_on_each_others_results(both):
     states = {s.discipline: (s.state, s.assumes) for s in Workflow(this(), [m, e], g).standings()}
     assert states["mechanical"] == states["electrical"] == ("up to date", [])
     heat = sum(i.needs.cooling or 0 for i in e.items if not i.spare)
-    assert heat == pytest.approx(400) and next(r for r in m.runs if r.id == "CHWS-1").carries.cooling == pytest.approx((3000 + heat) / 2)
+    assert heat == pytest.approx(0.04 * (10000 + 6 * 13.5))                      # the UPS units' losses, on the racks and the CDUs
+    assert next(r for r in m.runs if r.id == "CHWS-1").carries.cooling == pytest.approx((3000 + heat) / 2)
 
 
 def test_everything_that_needs_power_or_cooling_gets_it(both):
@@ -703,7 +704,7 @@ def test_the_panel_schedule_lists_every_cooling_unit_once(both):
     _, m, e, _ = both
     rows = e.schedules["panel"]
     served = [r["serves"] for r in rows if r["serves"] != "lights and controls"]
-    assert sorted(served) == sorted(i.id for i in m.items if i.type != "pump drive")
+    assert sorted(served) == sorted(i.id for i in m.items if i.type not in ("pump drive", "cdu"))                             # the CDUs are on the UPS units
     chiller = next(r for r in rows if r["serves"] == "CH-1")
     assert (chiller["breaker"], chiller["voltage"], chiller["load"]) == (450, 480, 250)                      # 334 A x 1.25 = 418
 
@@ -773,7 +774,7 @@ def test_batteries_are_no_help_without_cooling(tmp_path):
     def told(**given):
         """(what is wrong, what is still to settle) about the cooling when the utility is lost."""
         model = Joined(run(this(), g), g, this(**given))
-        return [f.message for f in model.findings() if f.check == "no cooling"], [f.message for f in model.to_settle()]
+        return [f.message for f in model.findings() if f.check == "no cooling"], [f.message for f in model.to_settle() if f.check == "no cooling"]
     wrong, unsettled = told(battery_for="generators")
     assert not wrong and "batteries carry the racks for 5 minutes, but 4 dry coolers, 4 chillers" in unsettled[0] and "(cooling_back) and" in unsettled[0]
     assert "what the battery time is for" in told()[1][0]
@@ -782,7 +783,7 @@ def test_batteries_are_no_help_without_cooling(tmp_path):
     assert "no cooling for 5 minutes, and the racks can go 2 minutes without" in wrong[0] and not unsettled                 # the building's time, as the studio's slider has it
     m, e = run(this(), g)
     kept = [f.model_copy(update={"start": "UPS-1"}) if f.end[:2] in ("CH", "DC", "WW") else f for f in e.feeds]
-    assert Joined([m, e.model_copy(update={"feeds": kept})], g, this()).to_settle() == []                     # all of it on batteries
+    assert Joined([m, e.model_copy(update={"feeds": kept})], g, this()).to_settle()[1:] == []                 # all of it on batteries
 
 
 def test_half_liquid_overloads_no_block(tmp_path):

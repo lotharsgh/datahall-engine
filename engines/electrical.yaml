@@ -5,7 +5,7 @@
 # enclosure, all in the yard, with its own duct bank to the building. Inside, each block has its UPS units with their
 # batteries, and one distribution board for the cooling equipment and the rest. One spare block stands by.
 #
-# Read from the others, so not here: it_load_kw, spares, utility_v battery_time in minutes and most_loaded (the project), mechanical_kw (mechanical, or assumed).
+# Read from the others, so not here: it_load_kw, spares, utility_v, battery_time in minutes and most_loaded (the project), mechanical_kw and kept_kw, which may not stop (mechanical, or assumed).
 discipline: electrical
 
 # Units from the catalogs in catalog/equipment/. A project may name the one it wants (equipment, in its project.yaml).
@@ -70,7 +70,8 @@ inputs:
   - {name: more_blocks, value: 0, units: pieces, category: criterion, assumption: "the engine adds blocks when sharing the racks unevenly isn't enough to keep every block within its rating", source: electrical stand-in engine}
 
 calculations:
-  - {name: total_kw, formula: it_load_kw * (1 + ups_loss_share + other_share) + mechanical_kw, units: kW, assumption: "everything running at once, without spares"}
+  - {name: ups_output_kw, formula: it_load_kw + kept_kw, units: kW, assumption: "the racks, and the cooling that may not stop"}
+  - {name: total_kw, formula: ups_output_kw * (1 + ups_loss_share) + it_load_kw * other_share + mechanical_kw, units: kW, assumption: "everything running at once, without spares"}
   - {name: needed_kw, formula: total_kw / most_loaded, units: kW, assumption: "the generators' ratings together, so none is loaded past its share"}
   - {name: block_kw, formula: "min(generator_kw, transformer_kva)", units: kW, assumption: "one transformer or one generator at full load, whichever gives less; power factor 1"}
   - {name: block_load_kw, formula: block_kw * most_loaded, units: kW, assumption: the most to put on one block}
@@ -78,7 +79,7 @@ calculations:
   - {name: blocks, formula: running_blocks + spares, units: pieces}
   - {name: site_a, formula: total_kw * watts_per_kilowatt / (root_three * utility_v), units: A, assumption: "from the utility, power factor 1"}
   - {name: block_a, formula: block_kw * watts_per_kilowatt / (root_three * service_v), units: A, assumption: "one block at full load, power factor 1"}
-  - {name: it_per_block_kw, formula: it_load_kw / running_blocks, units: kW}
+  - {name: it_per_block_kw, formula: ups_output_kw / running_blocks, units: kW}
   - {name: ups_needed_kw, formula: it_per_block_kw / most_loaded, units: kW, assumption: "a block's UPS ratings together"}
   - {name: ups_most_kw, formula: ups_kw * most_loaded, units: kW, assumption: "the most to put on one UPS, also when it takes over from a block that failed"}
   - {name: ups_per_block, formula: ceil(it_per_block_kw / ups_most_kw), units: pieces}
@@ -99,7 +100,8 @@ calculations:
   - {name: bank_height_m, formula: conduit_rows * conduit_m + (conduit_rows - 1) * conduit_gap_m + 2 * bank_cover_m, units: m}
 
 examples:
-  - {node: total_kw, given: {it_load_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
+  - {node: ups_output_kw, given: {it_load_kw: 10000, kept_kw: 81}, expect: 10081, note: 10000 + 81}
+  - {node: total_kw, given: {it_load_kw: 10000, ups_output_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
   - {node: block_kw, given: {generator_kw: 2800, transformer_kva: 2500}, expect: 2500, note: the transformer gives less}
   - {node: needed_kw, given: {total_kw: 11755, most_loaded: 0.8}, expect: 14693.75, note: 11755 / 0.8}
   - {node: block_load_kw, given: {block_kw: 2500, most_loaded: 0.8}, expect: 2000, note: 2500 x 0.8}
@@ -107,7 +109,7 @@ examples:
   - {node: blocks, given: {running_blocks: 5, spares: 1}, expect: 6, note: 5 + 1}
   - {node: site_a, given: {total_kw: 11755, watts_per_kilowatt: 1000, root_three: 1.7320508, utility_v: 14400}, expect: 471.3, rel: 0.001, note: "11755000 / (1.732 x 14400)"}
   - {node: block_a, given: {block_kw: 2500, watts_per_kilowatt: 1000, root_three: 1.7320508, service_v: 480}, expect: 3007, rel: 0.001, note: "2500000 / (1.732 x 480)"}
-  - {node: it_per_block_kw, given: {it_load_kw: 10000, running_blocks: 5}, expect: 2000, note: 10000 / 5}
+  - {node: it_per_block_kw, given: {ups_output_kw: 10000, running_blocks: 5}, expect: 2000, note: 10000 / 5}
   - {node: ups_needed_kw, given: {it_per_block_kw: 2000, most_loaded: 0.8}, expect: 2500, note: 2000 / 0.8}
   - {node: ups_most_kw, given: {ups_kw: 1200, most_loaded: 0.8}, expect: 960, note: 1200 x 0.8}
   - {node: ups_per_block, given: {it_per_block_kw: 2000, ups_most_kw: 960}, expect: 3, note: 2.08 rounds up}

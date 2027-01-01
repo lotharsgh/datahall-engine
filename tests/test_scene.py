@@ -24,14 +24,14 @@ def test_scene_carries_each_layers_panel_group():
 def test_scene_carries_the_hall_size_and_axes():
     s = scene(build_graph())
     assert s["up"] == "z" and s["units"] == "m"
-    assert s["hall"]["length_m"] == 15.0
+    assert s["hall"]["length_m"] == 18.7056              # 12 m of racks, 10 ft and 12 ft
     assert s["hall"]["width_m"] == 35.4                 # rounded to 0.1 mm, no float noise
     assert "250 racks" in s["title"]
 
 
 def test_failing_check_marks_its_layer_in_the_scene():
     g = build_graph()
-    g.set("rack_weight_kg", 3000)                    # slab_ok fails
+    g.set("rack_weight_kg", 4000)                    # slab_ok fails
     slab = next(l for l in scene(g)["layers"] if l["name"] == "slab")
     assert slab["failed"] is True
     assert slab["color"] == DRAWING.fail.color

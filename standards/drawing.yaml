@@ -138,9 +138,12 @@ equipment:                      # each kind of item or run in the disciplines' d
   dry cooler: {label: Dry coolers, color: "#C98A4B", symbol: fans}
   cooling unit: {label: Cooling units, color: "#5B8DB8", symbol: fans}
   pump: {label: Pumps, color: "#6FA8A0", symbol: pump}
+  cdu: {label: Cooling units (CDUs), color: "#3B7EA1"}
   pump drive: {label: Pump drives (VFDs), color: "#C2B280"}
   chilled water supply: {label: Chilled water supply, color: "#1F5FA8"}
   chilled water return: {label: Chilled water return, color: "#7FB0DE"}
+  rack water supply: {label: Racks' water supply, color: "#58B09C"}
+  rack water return: {label: Racks' water return, color: "#2F6F62"}
   warm water supply: {label: Warm water supply, color: "#D9822B"}
   warm water return: {label: Warm water return, color: "#B5442E"}
   generator: {label: Generators, color: "#8E9A5B", symbol: generator}

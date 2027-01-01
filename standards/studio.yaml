@@ -36,6 +36,8 @@ sections:
         us: [1, 8, 1, pieces]
       - {node: cold_aisle_m, label: Cold aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
       - {node: hot_aisle_m, label: Hot aisle, si: [0.9, 3.0, 0.05, m], us: [36, 120, 1, in]}
+      - {node: end_clearance_m, label: Clear past the rows' far ends, si: [1.0, 5.0, 0.1, m], us: [3, 16, 0.5, ft]}
+      - {node: door_end_clearance_m, label: Clear past the rows' door ends, si: [1.0, 5.0, 0.1, m], us: [3, 16, 0.5, ft]}
       - {node: side_clearance_m, label: Side clearance, si: [0.6, 3.0, 0.1, m], us: [24, 120, 1, in]}
       - {node: rack_weight_kg, label: Rack weight, si: [500, 6000, 100, kg], us: [1000, 13000, 50, lb]}
       - {node: rack_depth_m, label: Rack depth, si: [0.9, 1.5, 0.05, m], us: [36, 60, 1, in]}

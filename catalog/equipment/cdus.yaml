@@ -1,0 +1,10 @@
+# Cooling units for the racks' liquid (CDUs), liquid to liquid: a heat exchanger and redundant pumps in one cabinet.
+# rating: cooling. length: along the front. width: front to back.
+# From makers' published data, for the stand-in engines to choose from. SIMPLIFIED, NOT FOR DESIGN: an engineer checks
+# every one with its maker at the project's own conditions. TBD marks what no maker's page we found gives.
+catalog: cdus
+rated_in: kW
+units:
+  - {unit: CDU 600, maker: Vertiv CoolChip, rating: 600 kW, power: 6 kW, length: 600 mm, width: 1200 mm, height: 2000 mm, assumption: "with the racks' water 4 °C warmer than the building's; power is TBD, taken as 1% of the cooling", source: "Vertiv CoolChip CDU data sheet"}
+  - {unit: CDU 1350, maker: Vertiv CoolChip, rating: 1350 kW, power: 13.5 kW, length: 900 mm, width: 1243 mm, height: 2122 mm, assumption: "with the racks' water 4 °C warmer than the building's; power is TBD, taken as 1% of the cooling", source: "Vertiv CoolChip CDU data sheet"}
+  - {unit: CDU 2300, maker: Vertiv CoolChip, rating: 2300 kW, power: 23 kW, length: 1200 mm, width: 1200 mm, height: 2400 mm, assumption: "with the racks' water 4 °C warmer than the building's; power is TBD, taken as 1% of the cooling", source: "Vertiv CoolChip CDU data sheet"}

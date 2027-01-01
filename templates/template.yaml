@@ -89,8 +89,8 @@ from_the_building_model:        # sent by the rule files and schedules we alread
   - footings
 
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
-  mechanical_equipment: [chiller, dry cooler, pump, pump drive, cooling unit]
-  piping: [chilled water supply, chilled water return, warm water supply, warm water return]
+  mechanical_equipment: [chiller, dry cooler, pump, pump drive, cooling unit, cdu]
+  piping: [chilled water supply, chilled water return, warm water supply, warm water return, rack water supply, rack water return]
   electrical_equipment: [transformer, generator, switchgear, ups, battery, battery disconnect, panel]
   duct_banks: [duct bank, conduit]
   busway: [busway, cable tray]
@@ -107,7 +107,7 @@ most_loaded:                    # how much of its rating may be drawn from a kin
 
 outage:                         # when the utility is lost
   on_batteries: [ups]           # what one of these feeds keeps running
-  cools: [chiller, dry cooler, pump]        # what has to keep running to cool the racks
+  cools: [chiller, dry cooler, pump, cdu]        # what has to keep running to cool the racks
 
 overhead:                       # who hangs where, from the trusses down
   depth: busway_zone            # under defaults: how far down the top layer goes

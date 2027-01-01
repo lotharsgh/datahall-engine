@@ -35,7 +35,7 @@ from view import design_values, footing_boxes, layout_boxes
 
 DESIGNS_DIR = Path(__file__).parent / "designs"
 BIGGEST = 512_000                                    # bytes in a design file
-MOST = 2000                                          # items and runs in all: a public page shouldn't stall on one file
+MOST = 3000                                          # items and runs in all: a public page shouldn't stall on one file
 LEEWAY = 0.01                                        # kW: less than this short or over is rounding in someone's file
 REACH = 0.15                                         # m: a run that stops further than this from what it serves doesn't reach it
 TOUCH = 1e-3                                         # m: closer than this counts as touching, not as a clash
@@ -129,6 +129,7 @@ class Item(Entry):
     gives: Supply = Supply()
     needs: Supply = Supply()
     model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
+    keeps_running: bool = False                      # may not stop when the utility is lost, so it is fed from a UPS
     spare: bool = False                              # stands by: there in case another one fails, and not part of the load
 
     def corner(self, ground=0.0):
@@ -386,7 +387,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling"]
+    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling", "no backup power"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -531,9 +532,10 @@ class Joined:
         while new:                                   # all that is fed from a battery, at any remove
             on |= new
             new = {f.end for f in self.feeds if f.power and f.start in on} - on
+        stops = [self.finding("no backup power", (i.id,), f"{self.label(i.id)} may not stop when the utility is lost, and no UPS feeds it") for i in self.items if i.keeps_running and i.id not in on]
         off = [i for i in self.items if i.type in kinds.cools and not i.spare and i.needs.power and i.id not in on]
         if not off:
-            return [], []
+            return stops, []
         lasts, bear, why = self.g.get("battery_run_time"), given.get("racks_without_cooling"), given.get("battery_for")
         gap = lasts if why == "controlled shutdown" else given.get("cooling_back")
         counts = {}
@@ -544,11 +546,11 @@ class Joined:
         told = f"when the utility is lost, batteries carry the racks for {minutes(lasts)}, but {many} aren't on batteries and stop"
         ids = [*(i.id for i in off), next(i.id for i in self.items if i.type in kinds.on_batteries)]
         if gap is not None and bear is not None:
-            return ([self.finding("no cooling", ids, f"{told}: no cooling for {minutes(gap)}, and the racks can go {minutes(bear)} without")] if gap > bear else []), []
+            return stops + ([self.finding("no cooling", ids, f"{told}: no cooling for {minutes(gap)}, and the racks can go {minutes(bear)} without")] if gap > bear else []), []
         wants = ["what the battery time is for (battery_for)"] if why is None else []
         wants += ["how long until the cooling is back (cooling_back)"] if gap is None and why != "controlled shutdown" else []
         wants += ["how long the racks can run without cooling (racks_without_cooling)"] if bear is None else []
-        return [], [self.finding("no cooling", ids, f"{told}. The project has yet to say {' and '.join(wants)}")]
+        return stops, [self.finding("no cooling", ids, f"{told}. The project has yet to say {' and '.join(wants)}")]
 
     def grown_yards(self):
         """{yard: the Rect it takes when it has grown, away from the building and along it} for the yards whose engines say."""

@@ -12,7 +12,10 @@ from sample_design import sample_graph
 @pytest.fixture
 def g():
     """The data hall graph, fresh for every test. Tests set the inputs they rely on."""
-    return build_graph()
+    graph = build_graph()
+    for name in ("end_clearance_m", "door_end_clearance_m"):
+        graph.set(name, 1.5)                         # so the hall is 15 m x 35.4 m = 531 m²
+    return graph
 
 
 def toy_graph():
@@ -274,7 +277,7 @@ def set_layout(g, it_load_kw, density_kw):
                         ("rack_width_m", 0.6), ("rack_depth_m", 1.2),
                         ("cold_aisle_m", 1.2), ("hot_aisle_m", 1.2),
                         ("max_racks_per_row", 20),
-                        ("end_clearance_m", 1.5), ("side_clearance_m", 1.5),
+                        ("end_clearance_m", 1.5), ("door_end_clearance_m", 1.5), ("side_clearance_m", 1.5),
                         ("rack_gap_m", 0.0)]:
         g.set(name, value)
 
@@ -315,16 +318,15 @@ def test_rack_gap_lengthens_the_hall(g):
 
 def test_report_shows_failing_check(g, tmp_path):
     # Regression: the Checks table showed PASS and a literal "{n.message}" for a failing check.
-    g.set("rack_weight_kg", 3000)                  # 13.86 kPa > 12 kPa
+    g.set("rack_weight_kg", 4000)                  # over 12 kPa
     path = tmp_path / "r.md"
     g.report(str(path))
     text = path.read_text(encoding="utf-8")
     assert "| FAIL | Floor load exceeds the slab rating |" in text
 
 
-def test_explain_hides_float_noise():
-    from graph_engine import build_graph
-    text = build_graph().explain("hall_area_m2")
+def test_explain_hides_float_noise(g):
+    text = g.explain("hall_area_m2")
     assert "(531 m²)" in text                        # stored as 530.9999999999999
     assert "(35.4 m)" in text
 

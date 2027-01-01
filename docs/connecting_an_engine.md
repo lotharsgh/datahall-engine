@@ -13,7 +13,7 @@ In the studio, open **Exchange with the disciplines' engines** and download your
 The file holds everything the template says your discipline reads: the project's values, the rack layout, the rooms, the doors with the floor to keep clear at each (`keep_clear`), the yards and routes with where each comes up inside (`comes_up`), and the other disciplines' equipment. What hasn't arrived yet says what to assume for now:
 
 ```yaml
-version: v1e543d-4ed14d-7d862e-f382ce-f7bac3-9af7ef-b62f67
+version: v1e543d-671977-7d862e-f01bdd-aef7b7-cae60a-63e1e5
 inputs:
   cooling_loads: {liquid: 7000.0, air: 3000.0}
   electrical_equipment:
@@ -27,7 +27,7 @@ Lengths are in m, weights in kg, power and cooling in kW.
 ```yaml
 discipline: mechanical
 source: your engine and its version
-made_from: v1e543d-4ed14d-7d862e-f382ce-f7bac3-9af7ef-b62f67     # copy of the inputs' version
+made_from: v1e543d-671977-7d862e-f01bdd-aef7b7-cae60a-63e1e5     # copy of the inputs' version
 items:
   - id: CH-1
     type: chiller
@@ -48,6 +48,7 @@ feeds:                                   # what feeds what, whether or not its p
 - Measurements only, never a formula.
 - `gives` is the full rating. The project says how much of it may be drawn from a transformer, generator, switchgear or UPS (`most_loaded` in the inputs, usually 0.8), and the platform checks that.
 - `front: {side: x1, space: 48 in}` keeps the floor clear on the side a unit is worked on from, and `headroom: 18 in` keeps the space above it clear of everything but its own pipes and cables.
+- `keeps_running: true` is for equipment that may not stop when the utility is lost. Electrical has to feed it from a UPS, and the platform checks it.
 - What your engine can't decide yet goes in `unsettled`, a line of text each. It is shown as still to settle, not as a failure; use `problems` for what is wrong.
 - `made_from` is optional. With it, the platform says when your design is out of date and which input changed. Without it, the design is still used and checked.
 

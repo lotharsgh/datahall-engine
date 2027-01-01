@@ -43,8 +43,13 @@ def cooling_loads(inputs):
     sent = inputs["mechanical_equipment"]
     if "assumed" in sent:
         return None, None
-    needs = [(i["id"], i["needs"]["power"], i.get("spare", False)) for i in sent.get("items", []) if i.get("needs", {}).get("power")]
+    needs = [(i["id"], i["needs"]["power"], i.get("spare", False)) for i in sent.get("items", []) if i.get("needs", {}).get("power") and not i.get("keeps_running")]
     return [(k, kw) for k, kw, spare in needs if not spare], [(k, kw) for k, kw, spare in needs if spare]
+
+
+def kept_running(inputs):
+    """The other disciplines' equipment that may not stop when the utility is lost, and so runs from the UPS units: [(id, kW, whether it is a spare), ...]."""
+    return [(i["id"], i["needs"]["power"], i.get("spare", False)) for i in inputs["mechanical_equipment"].get("items", []) if i.get("keeps_running") and i.get("needs", {}).get("power")]
 
 
 def share_out(loads, boards):
@@ -161,7 +166,7 @@ def yard_rows(v):
 
 def grown_rules(read, g, by, extra):
     """The rules for so many times the load, with the units there are now, and `extra` blocks for loads that don't divide evenly."""
-    more = {name: (value * (by if name in ("it_load_kw", "mechanical_kw") else 1), unit, source) for name, (value, unit, source) in read.items()}
+    more = {name: (value * (by if name in ("it_load_kw", "kept_kw", "mechanical_kw") else 1), unit, source) for name, (value, unit, source) in read.items()}
     return sizing(RULES, "electrical", more, {kind: unit.name for kind, unit in g.picked.items()}, {"more_blocks": g.get("more_blocks") + extra})
 
 
@@ -211,7 +216,7 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
     return found
 
 
-def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, apart):
+def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, apart, kept):
     """The overhead busway from the duct banks to every UPS and on to the racks: [run, ...], as wiring.wire() lays it out.
 
     Args:
@@ -220,6 +225,7 @@ def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, a
         racks_on: What each block sends to the racks, in kW; the first `live` of them run.
         racks, homes: The data hall's name, and the UPS rooms.
         route, banks, apart: The duct banks' route, the floor they come up through, and the space between them.
+        kept: {UPS: [(what else it feeds, kW), ...]}.
     """
     v, rooms, layout = g.get, inputs["rooms"], inputs["rack_layout"]
     name, room = homes[0]
@@ -240,7 +246,7 @@ def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, a
         across = "x" if beside == "y" else "y"
         middle[across] = span(banks, across)[0] + v("bank_width_m") / 2
         risers[n + 1] = middle["x"], middle["y"]
-        made.append(Unit(n + 1, block, {**u["position"], **u["size"]}, pad + v("ups_height_m"), racks_on[block] / each / layout["kw_per_rack"] if block < live else 0.0))
+        made.append(Unit(n + 1, block, {**u["position"], **u["size"]}, pad + v("ups_height_m"), (racks_on[block] / each - sum(kw for _, kw in kept.get(u["id"], []))) / layout["kw_per_rack"] if block < live else 0.0))
     return wire(v, made, rooms[racks], [room, rooms[racks], rooms[route["to"]]], layout | {"hall": racks}, risers, rooms[route["to"]], beside, lambda m: g.shown(m, "m"))
 
 
@@ -265,8 +271,9 @@ def design(data):
         mechanical, whose = inputs["mechanical_equipment"]["assumed"]["power"], "assumed until mechanical sends its design"
     else:
         mechanical, whose = sum(kw for _, kw in running), "mechanical design"
+    critical = kept_running(inputs)
     read = {
-        "it_load_kw": (project["it_load"], "kW", "project"), "spares": (project["spares"], "pieces", "project"),
+        "it_load_kw": (project["it_load"], "kW", "project"), "kept_kw": (sum(kw for _, kw, spare in critical if not spare), "kW", "mechanical design"), "spares": (project["spares"], "pieces", "project"),
         "utility_v": (project["utility_voltage"], "V", "project"), "battery_time": (project["battery_time"], "", "project"),
         "most_loaded": (project["most_loaded"], "", "project"), "mechanical_kw": (mechanical, "kW", whose)}
     for more in range(TRIES):                        # one more block each time, until none is overloaded
@@ -321,7 +328,13 @@ def design(data):
     boards = along_walls(home, [(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
                          v("board_wall_gap_m"), v("board_front_m"), [*fronts(route["to"]), banks], room=route["to"], bottom=on_pad)
 
-    # What feeds what.
+    # What feeds what. What may not stop is shared among the UPS units that run, and its spares among the ones that stand by.
+    kept = {}
+    for idle in (False, True):
+        ups = units[live * each:] if idle and blocks > live else units[:live * each]
+        for n, (key, kw) in enumerate((key, kw) for key, kw, spare in critical if spare is idle):
+            if ups:
+                kept.setdefault(ups[n % len(ups)]["id"], []).append((key, kw))
     feeds, rows = [], []
     link = lambda a, b, kw: feeds.append({"from": a, "to": b, "power": kw})
     for n in range(blocks):
@@ -337,8 +350,11 @@ def design(data):
                 lost = racks_on[n] / each * v("ups_loss_share")
                 u["needs"] = {"power": racks_on[n] / each + lost, "cooling": lost}
             link(f"SG-{mark}", u["id"], u["needs"]["power"])
+            ours = kept.get(u["id"], [])
+            for key, kw in ours:
+                link(u["id"], key, kw)
             if not idle and racks:
-                link(u["id"], racks, racks_on[n] / each)
+                link(u["id"], racks, racks_on[n] / each - sum(kw for _, kw in ours))
         circuits = served[n] + ([] if idle else [("lights and controls", v("other_per_block_kw"))])
         boards[n]["needs"] = boards[n]["gives"] = {"power": sum(kw for _, kw in circuits)}
         link(f"SG-{mark}", f"DB-{mark}", sum(kw for _, kw in circuits))
@@ -356,7 +372,7 @@ def design(data):
         wiring += dc(v, battery, cut, ups, ups["front"]["side"][0], project["pad_height"] + v("ups_height_m"))
     if homes and racks:
         try:
-            wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space)
+            wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space, kept)
         except NoRoom as e:
             unsettled.append(f"the busway from the duct banks to the UPS units and the racks isn't drawn: {e}")
     times = project["power_growth"]

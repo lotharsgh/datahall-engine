@@ -44,7 +44,7 @@ def test_what_does_not_fit_is_said_and_not_drawn(tmp_path):
     p, g = hall(tmp_path / "hall", 56000)
     model = Joined(run(p, g), g, p)
     assert not [r for r in model.runs if r.type == "busway"] and [r for r in model.runs if r.type == "cable tray"]
-    assert re.search(r"the busway .* isn't drawn: \d+ busways side by side take \d+'", model.to_settle()[0].message)
+    assert any(re.search(r"the busway .* isn't drawn: \d+ busways side by side take \d+'", f.message) for f in model.to_settle())
 
 
 def test_each_battery_has_a_disconnect_beside_it_facing_the_same_aisle(sample):
@@ -91,7 +91,7 @@ def test_busway_hangs_on_top_and_pipes_below_it(sample):
     g, hall_ = sample.g, sample.room_of["data_hall"]
     level = lambda key, least: [(low, high) for rect, low, high in sample.pieces[key] if rect.overlap(hall_) > 0.01 and min(rect.dx, rect.dy) < 0.5 < max(rect.dx, rect.dy) and low > least]
     ceiling = g.get("data_hall_ceiling_m")
-    pipes = [x for r in sample.runs if "water" in r.type for x in level(r.id, 1.5)]
+    pipes = [x for r in sample.runs if r.type.startswith(("warm", "chilled")) for x in level(r.id, 1.5)]                  # the racks' own stay below the ceiling
     busway = [x for r in sample.runs if r.id.startswith(("IN-", "OUT-")) for x in level(r.id, ceiling)]
     assert pipes and busway and max(high for _, high in pipes) < min(low for low, _ in busway)
     assert min(low for low, _ in pipes) > ceiling    # all of it in the 4 ft
@@ -113,7 +113,7 @@ def test_a_run_in_the_others_layer_is_found(sample):
 
 def test_pipes_over_the_hall_can_turn_down_through_its_ceiling(sample):
     g, room, ceiling = sample.g, sample.room_of["data_hall"], sample.g.get("data_hall_ceiling_m")
-    mains = [r for r in sample.runs if "water" in r.type and r.id.endswith("-R")]
+    mains = [r for r in sample.runs if r.type.startswith(("warm", "chilled")) and r.id.endswith("-R")]
     assert len(mains) >= 4 and {r.type.split()[-1] for r in mains} == {"supply", "return"}
     for r in mains:                                  # supplies and returns beside each other, at the trusses' end of the space
         over = [(low + high) / 2 for rect, low, high in sample.pieces[r.id] if rect.overlap(room) > 0.01 and low > ceiling]
@@ -137,7 +137,7 @@ def test_four_feet_are_kept_above_the_ceiling():
 
 def test_the_drawing_marks_the_floor_in_front(sample):
     layers = {l["name"]: l for l in scene(sample.g, sample)["layers"]}
-    assert len(layers["work_fronts"]["boxes"]) == 14 * 3 and "busway" in layers and "battery_disconnect" in layers
+    assert len(layers["work_fronts"]["boxes"]) == 14 * 3 + 7 and "busway" in layers and "battery_disconnect" in layers
 
 
 def test_lanes_are_shared_by_what_does_not_meet():

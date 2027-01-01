@@ -60,6 +60,7 @@
 - **Space to build and to grow.** Each engine says the least room its equipment needs in the yards and rooms, now and when the project has grown (2.2 times the power in the same hall, unless the project says otherwise). The studio, under *Exchange with the disciplines' engines*, and the joined report set that beside what the architect gave, and say what fits, what doesn't and what has no room to grow. The tests build plain buildings to exactly the sizes asked for, and nothing may be wrong in them.
 - **Batteries by run time.** A project says how long the batteries carry the load (5 minutes unless it says otherwise), beside its compute power, and the electrical engine works out the cabinets and the UPS room from the two. UPS units face their batteries across an aisle, and a check on every design fails equipment whose front is blocked by other equipment or a wall.
 - **Wired overhead.** Busway runs from each block's duct bank to its UPS units, back along the hall, and over every row of racks, with the battery cables and a disconnect for each battery. What goes one way hangs at one height and what crosses it at another. Busway and conduit have the space straight under the trusses, and pipes hang below it, so a leak can't drip on them, yet high enough for an elbow and a straight piece down through the ceiling tile. Past a certain size it no longer fits between the racks and the trusses, and the platform says so instead of drawing it. Pipes and duct banks for later growth are drawn under today's, capped below the floor.
+- **Water to the racks.** Cooling units (CDUs) stand past the far ends of the rows, each with a heat exchanger, so the building's warm water and the racks' own never mix. The engine picks them from a catalog with one to spare, drops the building's water straight down through the ceiling to each, and runs the racks' water below it to the aisle behind every row. They run from the UPS units, since they may not stop.
 - **When the utility is lost.** A project says what its batteries are for: to last until the generators take over, or long enough for a controlled shutdown. The platform follows what feeds what and says when the batteries would carry the racks with nothing cooling them. It fails that once the engineers have given how long the racks can go without cooling, and until then lists it as still to settle.
 - **Designed for the future, or not.** Every project has to say, under `future` in its `project.yaml`. With yes it says how: empty space in the hall, open ground kept beside the building, how many times the power and cooling, yards and rooms built full size now or over open ground later, and whether pipes and duct banks for the growth go in the ground now. The hall is sized for it, the drawing shows the ground kept clear, the engines size what comes later, and the checks fail what would stand in its way.
 - **Blocks of rows.** Racks stand in one or more blocks side by side with a cross aisle between them, so the hall can be made longer or wider.
@@ -154,6 +155,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `catalog/pipe_us.yaml`, `catalog/breakers_us.yaml` | US steel pipe by nominal size (ASME B36.10M); standard breaker ratings (NEC 240.6) |
 | `workflow.py` | Who can start, what is assumed, owed and out of date; schedules made from the designs; the joined report |
 | `coordination.py` | The form every discipline sends its design in, its reader, and the checks across disciplines when they are joined |
+| `engines/rack_water.py` | The mechanical stand-in's cooling units in the data hall, and the water to the racks |
 | `engines/wiring.py` | The electrical stand-in's overhead busway and battery cables |
 | `engines/piping.py` | The mechanical stand-in's yard: two rows of units facing an aisle, and the buried pipes under it |
 | `engines/pump_room.py` | The mechanical stand-in's room: pumps on the inner wall, their drives, and the pipes between the yard and the data hall |
@@ -177,7 +179,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1185 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1202 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -202,7 +204,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1185 tests, run on every push)
+- [x] Test suite (1202 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

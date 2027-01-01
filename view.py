@@ -23,7 +23,7 @@ DRAWING = load_drawing()            # colours, opacity, outlines: standards/draw
 CEILING = 0.02                                       # m: how thick a false ceiling is drawn
 VIEW_NODES = ["racks", "racks_per_row", "rows", "row_pairs",
               "rack_width_m", "rack_depth_m", "rack_height_m", "rack_gap_m", "row_length_m", "row_blocks", "cross_aisle_m",
-              "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "side_clearance_m",
+              "cold_aisle_m", "hot_aisle_m", "end_clearance_m", "door_end_clearance_m", "side_clearance_m",
               "hall_length_m", "hall_width_m", "slab_length_m", "slab_width_m",
               "data_hall_x_m", "data_hall_y_m", "clear_height_m", "slab_thickness_m",
               "floor_load_kpa", "slab_ok",
@@ -475,7 +475,7 @@ def layout_dimensions(v):
     xs = [hx, hx + end, hx + end + row, *([hx + end + row + split[0]] if split else [hx + L])]
     wall, rows = hy + W, hy + W - side
     dims += [along(n, x0, x1, 1, wall if x0 == hx else rows, wall if x1 == hx + L else rows)
-             for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "cross_aisle_m" if split else "end_clearance_m"], xs, xs[1:])]
+             for n, x0, x1 in zip(["end_clearance_m", "row_length_m", "cross_aisle_m" if split else "door_end_clearance_m"], xs, xs[1:])]
     dims.append(along("hall_length_m", hx, hx + L, 2, wall, wall))
     dims.append(along("slab_length_m", 0, v["slab_length_m"], 3, far, far))
     return tidy_extensions(dims, st.min_extension_m)

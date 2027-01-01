@@ -112,7 +112,7 @@ def test_scene_uses_the_standard():
 def test_failing_check_draws_its_layer_in_the_fail_style():
     from view import scene
     g = build_graph()
-    g.set("rack_weight_kg", 3000)                    # 13.86 kPa > 12 kPa: slab_ok fails
+    g.set("rack_weight_kg", 4000)                    # over 12 kPa: slab_ok fails
     slab = next(l for l in scene(g)["layers"] if l["name"] == "slab")
     assert slab["color"] == DRAWING.fail.color
     assert slab["label"] == DRAWING.layers["slab"].label + DRAWING.fail.label_suffix

@@ -28,7 +28,7 @@ def layout_values(racks, per_row, rows, pairs, gap=0.0):
                 rack_width_m=0.6, rack_depth_m=1.2, rack_height_m=2.2,
                 rack_gap_m=gap, row_length_m=row_len,
                 cold_aisle_m=1.2, hot_aisle_m=1.2,
-                end_clearance_m=1.5, side_clearance_m=1.5,
+                end_clearance_m=1.5, door_end_clearance_m=1.5, side_clearance_m=1.5,
                 clear_height_m=4.2, slab_thickness_m=0.2,
                 hall_length_m=L, hall_width_m=W, slab_length_m=L, slab_width_m=W,
                 data_hall_x_m=0.0, data_hall_y_m=0.0, rooms=[(0.0, 0.0, 0.0, L, W, 4.2)], doors=[(-0.1, 1.0, 0.0, 0.1, 0.9, 2.1)],

@@ -22,6 +22,6 @@ runs:
     path:
       - {x: -30 ft, y: 90 ft}
       - {x: -30 ft, y: -10 ft}
-      - {x: 60 ft, y: -10 ft}
-      - {x: 60 ft, y: 4 ft}
+      - {x: 72 ft, y: -10 ft}
+      - {x: 72 ft, y: 4 ft}
     carries: {power: 2500 kW}

@@ -4,7 +4,7 @@ It reads the racks' heat, the site layout and the mechanical room, sizes the coo
 in mechanical.yaml, and lays the equipment out: dry coolers and chillers in the yard, pumps in the room,
 a supply and return main for each loop in the route the architect gave them, and buried pipes in the
 yard from the mains to every unit (see piping.py), and the pipes through the room and the pumps to the data
-hall (see pump_room.py). It writes no coordinates for the mains: the platform
+hall (see pump_room.py), and from there to the cooling units and the racks (see rack_water.py). It writes no coordinates for the mains: the platform
 works those out from the route. Everything it knows about the
 project comes from its inputs, as it would for an engine outside this repo.
 
@@ -16,9 +16,11 @@ from functools import lru_cache
 from pathlib import Path
 
 from engines.common import both_ways, door_fronts, grown, rooms_for, says, size, sizing, span
+from engines import rack_water
 from engines.piping import aisle_for, buried, moved, strip_for, two_rows
 from engines.pump_room import Room, Wall, hang_drives, headroom, move_row, room_pipes, stand_pumps
 from rooms import SIDES
+from equipment import catalog
 from units import read_yaml, to_internal
 
 RULES = Path(__file__).with_suffix(".yaml")
@@ -146,7 +148,7 @@ def design(data):
     project = inputs["project_inputs"]
     room, pumps, drives, theirs = Room(inputs["rooms"][route["to"]], route["enters"]), [], [], {}
     lanes, comes_up = room.lanes(route, mains)
-    size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + 2 * v(f"{l.kind}_insulation_m")
+    size_of = lambda l, flow: pipe_for(bore(v, flow))[1] + (2 * v(f"{l.kind}_insulation_m") if l else 0.0)
     if loops:
         fronts = [grown(f, project["pad_edge"]) for f in door_fronts(inputs, route["to"])]      # their pads stay clear too
         theirs, pumps = stand_pumps(v, room, loops, lanes, size(v, "pump"), fronts, spares, LOOPS,
@@ -159,13 +161,14 @@ def design(data):
     runs, rows = [], []
 
     def pipe(key, loop, way, start, end, flow, cooling, where, note=""):
-        """Add one pipe and its row in the schedule, sized for its flow."""
+        """Add one pipe and its row in the schedule, sized for its flow. Without a loop, it is the racks' own water."""
         nominal, outside, inside = pipe_for(bore(v, flow))
-        wrap, kind = v(f"{loop.kind}_insulation_m"), f"{loop.kind} water {way}"
+        wrap, kind = (v(f"{loop.kind}_insulation_m"), f"{loop.kind} water {way}") if loop else (0.0, f"rack water {way}")
+        made_of = "steel" if loop else "stainless steel"
         runs.append({"id": key, "type": kind, "from": start, "to": end, "diameter": outside + 2 * wrap,
-                     "assumption": f"{nominal} in steel pipe, " + ("with its insulation" if wrap else "not insulated")} | where
+                     "assumption": f"{nominal} in {made_of} pipe, " + ("with its insulation" if wrap else "not insulated")} | where
                     | ({"carries": {"cooling": cooling}} if cooling else {}) | ({"note": note} if note else {}))
-        rows.append({"id": key, "service": kind, "start": start, "end": end, "size": f"{nominal} in", "material": "steel, standard weight",
+        rows.append({"id": key, "service": kind, "start": start, "end": end, "size": f"{nominal} in", "material": f"{made_of}, standard weight",
                      "insulation": wrap, "flow": flow, "speed": flow / (math.pi * inside ** 2 / 4)} | ({"note": note} if note else {}))
 
     for l in loops:
@@ -175,15 +178,46 @@ def design(data):
     if loops:
         yard_pipes(v, ground, route, stands, bays, bay_of, loops, begins, levels(v, route, mains), pipe)
         room_pipes(v, room, route["to"], racks, loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
+    cdus, unsettled, warm = [], [], [l for l in loops if l.kind == "warm"]
+    if warm and racks[0] and inputs["rack_layout"]["rows"]:
+        wanted = project.get("equipment") or {}
+        bigger = [] if "cdu" in wanted else [u.name for u in catalog("cdus") if u.rating > g.picked["cdu"].rating]
+        for name_ in bigger[:]:                      # fewer and bigger ones when they don't all fit
+            try:
+                rack_water.stand(v, {}, racks[1], inputs["rack_layout"], racks[0], project["pad_height"], [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of)
+                break
+            except rack_water.NoRoom:
+                g = sizing(RULES, "mechanical", reads(inputs), wanted | {"cdu": name_}, {"main_bore_most_m": v("main_bore_most_m")})
+                v = g.get
+        try:
+            cdus = rack_water.stand(v, says(g, "cdu"), racks[1], inputs["rack_layout"], racks[0], project["pad_height"],
+                                    [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of)
+            kept = len(runs), len(rows)
+            rack_water.lay(v, cdus, warm, racks[1], inputs["rack_layout"], racks[0], runs, size_of, pipe, racks[1].get("ceiling"))
+        except rack_water.NoRoom as e:
+            if cdus:
+                del runs[kept[0]:], rows[kept[1]:]
+            unsettled.append(f"the {'pipes to the cooling units and the racks are' if cdus else 'cooling units for the racks (CDUs) are'}n't drawn: {e}")
+    running = [c for c in cdus if not c.get("spare")]
+    if running:                                      # the loops cool the CDUs, and those the racks
+        each = v("cdu_load_kw") / len(running)
+        left = {c["id"]: each for c in running}
+        for l in warm:
+            l.cools, due = [], l.load
+            for key in left:
+                part = min(due, left[key])
+                if part > 1e-6:
+                    l.cools.append((key, part))
+                    left[key], due = left[key] - part, due - part
     more = sized(inputs, inputs["rooms"][route["to"]]["height"], {kind: unit.name for kind, unit in g.picked.items()}, project["power_growth"])
     more_loops = {k: math.ceil(v(f"{k}_loops") * (project["power_growth"] - 1) - 1e-9) for k in LOOPS}            # for what is added, as big as today's
     later = [{"kind": "pipes", "more": 2 * n, "like": [r["id"] for r in runs if r.get("route") and r["type"].startswith(k)],
               "note": f"{k} water supply and return mains, from {route['from']} to {route['to']}"} for k, n in more_loops.items() if n > 0]
     told = [f"{u.title} is rated for water no colder than {u.coldest_water:g} °F, and the chillers must send in {v('coldest_supply'):g} °F" for u in [g.picked["chiller"]]
             if v("chillers") and u.coldest_water and u.coldest_water > v("coldest_supply")]
-    feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools]
+    feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools] + [{"from": c["id"], "to": racks[0], "cooling": each} for c in running]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "items": [*items, *pumps, *drives], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, more, inputs, route, yard, units, bays)} | ({"later": later} if later else {}) | ({"problems": told} if told else {})
+            "items": [*items, *pumps, *drives, *cdus], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, more, inputs, route, yard, units, bays)} | ({"later": later} if later else {}) | ({"problems": told} if told else {}) | ({"unsettled": unsettled} if unsettled else {})
 
 
 def space_for(v, more, inputs, route, yard, units, bays):

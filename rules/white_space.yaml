@@ -20,7 +20,8 @@ inputs:
   - {name: cross_aisle_m, value: 6 ft, units: m, category: criterion, assumption: "between two blocks of rows, for people and for moving a rack", source: "TBD: architect"}
   - {name: row_walk_most_m, value: 50 ft, units: m, category: criterion, assumption: "farthest anyone in a row should be from its nearer end", source: "TBD: architect, per the building code"}
   - {name: hall_space, from_project: hall_space, value: 1, category: requirement, assumption: "floor for so many times today's racks; the rest stays empty until they come", source: "the project, under future"}
-  - {name: end_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: end_clearance_m, value: 10 ft, units: m, category: criterion, assumption: "past the far ends of the rows, where the cooling units for the racks' liquid stand", source: "project requirement: 10 to 12 ft"}
+  - {name: door_end_clearance_m, value: 12 ft, units: m, category: criterion, assumption: "past the ends nearer the door, to bring racks in and turn them", source: "project requirement: 10 to 12 ft"}
   - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
 
 calculations:
@@ -51,7 +52,7 @@ calculations:
     assumption: gaps only between racks, none at the row ends
 
   - name: hall_length_m
-    formula: row_blocks * row_length_m + (row_blocks - 1) * cross_aisle_m + 2 * end_clearance_m
+    formula: row_blocks * row_length_m + (row_blocks - 1) * cross_aisle_m + end_clearance_m + door_end_clearance_m
     units: m
     assumption: what the racks need along the rows, end clearances included
 
@@ -96,9 +97,9 @@ examples:
     note: 18 m from the middle to an end is over 50 ft
 
   - node: hall_length_m
-    given: {row_blocks: 2, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 1.5}
-    expect: 28.8
-    note: 2 x 12.0 + 1.8 + 2 x 1.5 = 28.8 m
+    given: {row_blocks: 2, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 3.0, door_end_clearance_m: 3.6}
+    expect: 32.4
+    note: 2 x 12.0 + 1.8 + 3.0 + 3.6 = 32.4 m
 
   - node: rows
     given: {rack_places: 250, racks_per_row: 20, row_blocks: 2}
@@ -131,9 +132,9 @@ examples:
     note: 13 / 2 = 6.5, rounded up; the last pair has one row
 
   - node: hall_length_m
-    given: {row_blocks: 1, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 1.5}
-    expect: 15.0
-    note: 12.0 + 2 x 1.5 = 15.0 m
+    given: {row_blocks: 1, row_length_m: 12.0, cross_aisle_m: 1.8, end_clearance_m: 3.0, door_end_clearance_m: 3.6}
+    expect: 18.6
+    note: 12.0 + 3.0 + 3.6 = 18.6 m
 
   - node: hall_width_m
     given: {row_pairs: 7, rack_depth_m: 1.2, cold_aisle_m: 1.2, hot_aisle_m: 1.2, side_clearance_m: 1.5}

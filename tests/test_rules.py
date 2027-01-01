@@ -94,7 +94,8 @@ def test_formula_syntax_error_names_the_file(tmp_path):
 def test_rule_files_build_the_same_design_as_before():
     g = load_rules()
     assert g.get("racks") == 250
-    assert g.get("hall_area_m2") == pytest.approx(531.0)
-    assert g.get("floor_load_kpa") == pytest.approx(2943 / 531)
+    area = (12 + 22 * 0.3048) * 35.4                 # the rows, with 10 ft and 12 ft past their ends
+    assert g.get("hall_area_m2") == pytest.approx(area)
+    assert g.get("floor_load_kpa") == pytest.approx(2943 / area)
     assert g.get("slab_ok") is True
     assert g.nodes["floor_load_kpa"].discipline == "structural"
