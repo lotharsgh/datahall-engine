@@ -13,8 +13,8 @@ inputs:
   - {name: rack_height_m, value: 2.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   # how they stand
   - {name: rack_gap_m, value: 0.0, units: m, category: criterion, assumption: "bayed racks bolt side to side, so no gap", source: "TBD: rack vendor"}
-  - {name: cold_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
-  - {name: hot_aisle_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: cold_aisle_m, value: 4 ft, units: m, category: criterion, assumption: "between the fronts of two rows; for server lifts and carts", source: "NVIDIA DGX SuperPOD Data Center Design guide: 36 in at least, 48 in recommended"}
+  - {name: hot_aisle_m, value: 6 ft, units: m, category: criterion, assumption: "between the backs of two rows, where the pipes to the racks hang", source: "Schneider Electric Reference Design 111, for GB300 NVL72 racks"}
   - {name: max_racks_per_row, value: 20, units: racks, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   - {name: row_blocks, value: 1, units: pieces, category: criterion, assumption: "blocks of rows side by side, with a cross aisle between them", source: "TBD: architect with owner"}
   - {name: cross_aisle_m, value: 6 ft, units: m, category: criterion, assumption: "between two blocks of rows, for people and for moving a rack", source: "TBD: architect"}
@@ -22,7 +22,7 @@ inputs:
   - {name: hall_space, from_project: hall_space, value: 1, category: requirement, assumption: "floor for so many times today's racks; the rest stays empty until they come", source: "the project, under future"}
   - {name: end_clearance_m, value: 10 ft, units: m, category: criterion, assumption: "past the far ends of the rows, where the cooling units for the racks' liquid stand", source: "project requirement: 10 to 12 ft"}
   - {name: door_end_clearance_m, value: 12 ft, units: m, category: criterion, assumption: "past the ends nearer the door, to bring racks in and turn them", source: "project requirement: 10 to 12 ft"}
-  - {name: side_clearance_m, value: 1.5, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: side_clearance_m, value: 6 ft, units: m, category: criterion, assumption: "behind the first row and the last, which back onto the side walls: as wide as a hot aisle", source: "as hot_aisle_m"}
 
 calculations:
   - name: racks

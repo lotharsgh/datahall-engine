@@ -152,6 +152,40 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
     return units, cells, cuts
 
 
+def put_in_order(units, cells, cuts, order):
+    """Number the UPS units, with their batteries and disconnects, in this order: the three lists again."""
+    found = [], [], []
+    for number, n in enumerate(order, 1):
+        old = units[n]["id"].split("-")[1]
+        for kept, of in zip(found, (units, cells, cuts)):
+            kept.append(of[n] | {"id": f"{of[n]['id'].split('-')[0]}-{number}"} | ({"note": of[n]["note"].replace(f"UPS-{old}", f"UPS-{number}")} if "note" in of[n] else {}))
+    return found
+
+
+def nearest_last(g, inputs, units, cells, cuts, each, homes, route, banks, apart):
+    """Number the UPS units so that their busways in don't cross, the farthest from the electrical room first: ([UPS, ...], [batteries, ...], [disconnects, ...], sides).
+
+    `sides` is the side of its duct bank that a block's first UPS comes from, 1 or -1. Both ways round are tried for the
+    blocks and for each bank, and the one with the fewest crossings wins.
+    """
+    home, room, count = inputs["rooms"][route["to"]], homes[0][1], len(units) // each
+    axis = "y" if room["length"] <= room["width"] else "x"                   # the way the rows of UPS units run
+    middle = lambda area, k: sum(span(area, k)) - span(area, k)[1] / 2
+    far = lambda n: abs(units[n]["position"][axis] - middle(home, axis))
+    order = sorted(range(len(units)), key=lambda n: (-round(far(n), 3), n))
+    blocks, best = [order[n * each:(n + 1) * each] for n in range(count)], None
+    for turned in (False, True):
+        found = put_in_order(units, cells, cuts, [n for block in (blocks[::-1] if turned else blocks) for n in block])
+        for side in (1, -1):
+            try:
+                crossed = busway(g, inputs, found[0], each, [0.0] * count, 0, next(n for n, _ in rooms_for(inputs, "racks")), homes, route, banks, apart, {}, side, trial=True)
+            except NoRoom:
+                return units, cells, cuts, 1
+            if best is None or crossed < best[0]:
+                best = crossed, (*found, side)
+    return best[1]
+
+
 def blocks_in_yard(v):
     """(length, width, height) of a generator in its enclosure, a transformer and a switchgear lineup."""
     generator, transformer, switchgear = (size(v, unit) for unit in ("generator", "transformer", "switchgear"))
@@ -216,7 +250,7 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
     return found
 
 
-def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, apart, kept):
+def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, apart, kept, side, trial=False):
     """The overhead busway from the duct banks to every UPS and on to the racks: [run, ...], as wiring.wire() lays it out.
 
     Args:
@@ -226,6 +260,8 @@ def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, a
         racks, homes: The data hall's name, and the UPS rooms.
         route, banks, apart: The duct banks' route, the floor they come up through, and the space between them.
         kept: {UPS: [(what else it feeds, kW), ...]}.
+        side: The side of its duct bank that a block's first UPS comes from, 1 or -1.
+        trial: Only count how many of the ways in cross.
     """
     v, rooms, layout = g.get, inputs["rooms"], inputs["rack_layout"]
     name, room = homes[0]
@@ -242,12 +278,12 @@ def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, a
     for n, u in enumerate(units):
         block, kth = n // each, n % each
         start, pitch = span(banks, beside)[0] + v("bank_width_m") / 2 + (block if first_low else len(units) // each - 1 - block) * (v("bank_width_m") + apart), min(v("busway_width_m") + v("busway_gap_m"), v("bank_width_m") / each)
-        middle = {beside: start + (kth - (each - 1) / 2) * pitch}
+        middle = {beside: start + side * ((each - 1) / 2 - kth) * pitch}
         across = "x" if beside == "y" else "y"
         middle[across] = span(banks, across)[0] + v("bank_width_m") / 2
         risers[n + 1] = middle["x"], middle["y"]
         made.append(Unit(n + 1, block, {**u["position"], **u["size"]}, pad + v("ups_height_m"), (racks_on[block] / each - sum(kw for _, kw in kept.get(u["id"], []))) / layout["kw_per_rack"] if block < live else 0.0))
-    return wire(v, made, rooms[racks], [room, rooms[racks], rooms[route["to"]]], layout | {"hall": racks}, risers, rooms[route["to"]], beside, lambda m: g.shown(m, "m"))
+    return wire(v, made, rooms[racks], [room, rooms[racks], rooms[route["to"]]], layout | {"hall": racks}, risers, rooms[route["to"]], beside, lambda m: g.shown(m, "m"), trial)
 
 
 def design(data):
@@ -328,6 +364,10 @@ def design(data):
     boards = along_walls(home, [(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
                          v("board_wall_gap_m"), v("board_front_m"), [*fronts(route["to"]), banks], room=route["to"], bottom=on_pad)
 
+    side = 1
+    if racks and len(homes) == 1 and units and all(u["room"] == homes[0][0] for u in units):
+        units, cells, cuts, side = nearest_last(g, inputs, units, cells, cuts, each, homes, route, banks, space)
+
     # What feeds what. What may not stop is shared among the UPS units that run, and its spares among the ones that stand by.
     kept = {}
     for idle in (False, True):
@@ -372,7 +412,7 @@ def design(data):
         wiring += dc(v, battery, cut, ups, ups["front"]["side"][0], project["pad_height"] + v("ups_height_m"))
     if homes and racks:
         try:
-            wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space, kept)
+            wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space, kept, side)
         except NoRoom as e:
             unsettled.append(f"the busway from the duct banks to the UPS units and the racks isn't drawn: {e}")
     times = project["power_growth"]

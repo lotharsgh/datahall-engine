@@ -1,9 +1,13 @@
 """The overhead busway for the electrical stand-in: from the duct banks to the UPS units, and on to the racks. SIMPLIFIED, NOT FOR DESIGN.
 
-Runs that go the same way hang at the same height, each in a lane of its own, and those that go the other way hang at
-another, so they cross without meeting. `out` is the way from the data hall to the UPS room, and `along` is the wall between
-them; both are "x" or "y". Every UPS has one busway in and one out, each at its own place along the room, so what crosses
-the hall to one unit never lines up with another's.
+Runs are put in order, so that they don't cross: the UPS farthest away has the outermost way in, the next farthest the
+next, and so on, and each UPS feeds the racks nearest to it. Then they all lie at one height, with no bend they don't
+need. The ways in hang on top and the ways out under them. Where an order with no crossing can't be had, runs that go one
+way hang at one height and those that cross them at another.
+
+`out` is the way from the data hall to the UPS room, and `along` is the wall between them; both are "x" or "y". Every UPS
+has one busway in and one out, each at its own place along the room, so what crosses the hall to one unit never lines up
+with another's.
 
 What doesn't fit isn't drawn. It is said instead: past a certain size the power has to reach the UPS rooms another way.
 """
@@ -46,6 +50,39 @@ def lanes(spans, first, step, apart):
         ends[lane:lane + 1] = [high]
         found[n] = first + lane * step
     return found, len(ends)
+
+
+def crossings(paths):
+    """How many times the runs cross one another, seen from above. Each path is [{x, y, z}, ...] with square corners."""
+    legs = [[(min(a["x"], b["x"]), max(a["x"], b["x"]), min(a["y"], b["y"]), max(a["y"], b["y"])) for a, b in zip(p, p[1:])] for p in paths]
+    meet = lambda a, b: a[0] <= b[1] and b[0] <= a[1] and a[2] <= b[3] and b[2] <= a[3]
+    return sum(any(meet(a, b) for a in one for b in other) for n, one in enumerate(legs) for other in legs[:n])
+
+
+def outward(runs, apart):
+    """A lane for each way out, 0 by the UPS room, so that none crosses another: [lane, ...], or None when it can't be done.
+
+    A run goes straight out to its lane, then along it. So one whose stretch passes the place where another comes out
+    has to lie beyond that one's lane.
+
+    Args:
+        runs: [(the place it comes out, (from, to) along its lane), ...].
+        apart: The least between two side by side.
+    """
+    beyond = {n: {m for m, (place, _) in enumerate(runs) if m != n and low - apart < place < high + apart} for n, (_, (low, high)) in enumerate(runs)}
+    found, left = {}, set(beyond)
+    while left:
+        ready = sorted(n for n in left if not beyond[n] & left)
+        if not ready:
+            return None
+        for n in ready:
+            (low, high), lane = runs[n][1], 1 + max((found[m] for m in beyond[n]), default=-1)
+            taken = {found[m] for m in found if runs[m][1][0] < high + apart and low - apart < runs[m][1][1]}
+            while lane in taken:
+                lane += 1
+            found[n] = lane
+        left -= set(ready)
+    return [found[n] for n in range(len(runs))]
 
 
 def way_out(hall, room):
@@ -112,8 +149,8 @@ def _run(key, kind, start, end, wide, high, path, note):
             "path": [{"x": p["x"], "y": p["y"], "bottom": f"{p['z'] - high / 2:.6f} m above floor"} for p in path]}
 
 
-def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown):
-    """Every busway: [run, ...] as a design holds them.
+def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, trial=False):
+    """Every busway: [run, ...] as a design holds them, or for a trial only how many of the ways in cross.
 
     Args:
         v: The rules' values.
@@ -169,23 +206,34 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown):
     if needs > has + 1e-6:
         raise NoRoom(f"{len(units)} busways side by side take {shown(needs + wide)}, and there is {shown(max(has, 0) + wide)} between the electrical room and the data hall")
     e_side = span(home, along)
-    runs, last_in = [], first
-    for n, u in enumerate(units):
+    center = lambda area: sum(span(area, along)) - span(area, along)[1] / 2
+    onward = 1 if sum(u.places[0] for u in units) / len(units) > center(home) else -1              # the way from the electrical room to the UPS units
+    runs, flat, stepped, last_in = [], [], [], first + (len(units) - 1) * step * turn
+    for n, u in enumerate(sorted(units, key=lambda u: -onward * u.places[0])):                     # the farthest first
         x, y = risers[u.number]
         o, a = (x, y) if out == "x" else (y, x)
-        lane = last_in = first + n * step * turn
-        path = [at(o, a, high)]                      # inside the top of the duct bank's riser
+        lane = first + n * step * turn
+        low, high_ = [at(o, a, high)], [at(o, a, high)]                      # from inside the top of the duct bank's riser
         if jog:
-            aside = a + (1 if sum(e_side) - a > a - e_side[0] else -1) * step * (n + 1.5)
+            side = 1 if sum(e_side) - a > a - e_side[0] else -1
+            aside = a + side * step * ((len(units) - 1 - n if side == onward else n) + 1.5)
             if not e_side[0] + wide / 2 <= aside <= sum(e_side) - wide / 2:
                 raise NoRoom("the electrical room is too narrow for each to step aside from its duct bank")
-            path += [at(o, a, level[1]), at(o, aside, level[1])]
+            low += [at(o, a, level[1]), at(o, aside, level[1])]
+            high_ += [at(o, a, level[0])]
             a = aside
-        path += [at(o, a, level[0]), at(lane, a, level[0]), at(lane, a, level[1]), at(lane, u.places[0], level[1]), at(lane, u.places[0], level[0]),
-                 at(middle(u), u.places[0], level[0]), at(middle(u), u.places[0], u.top)]
-        runs.append((f"IN-{u.number}", f"BANK-{u.block + 1}", f"UPS-{u.number}", path, "from its block's switchgear"))
+        ends_ = [at(lane, u.places[0], level[0]), at(middle(u), u.places[0], level[0]), at(middle(u), u.places[0], u.top)]
+        stepped.append([*low, at(o, a, level[0]), at(lane, a, level[0]), at(lane, a, level[1]), at(lane, u.places[0], level[1]), *ends_])
+        flat.append([*high_, at(o, a, level[0]), at(lane, a, level[0]), *ends_])
+        runs.append([f"IN-{u.number}", f"BANK-{u.block + 1}", f"UPS-{u.number}", None, "from its block's switchgear"])
+    crossed = crossings(flat)
+    if trial:
+        return crossed
+    for run, path in zip(runs, stepped if crossed else flat):
+        run[3] = path
 
     # Out: back to the hall, along it over the rows it feeds, and down to a busway over each row.
+    level_out = {}                                   # {unit: 1} for those that come out at the height they go on at
     feeds, across_rows = share_racks_out(units, rows), [r["y"] + rack_layout["rack"]["width"] / 2 for r in rows]
     ends = {u.number: [across_rows[n] for n, _, _ in feeds.get(u.number, [])] or [across_rows[0], across_rows[-1]] for u in units}
     near = near_far[1] - way * (EDGE + wide / 2)
@@ -193,6 +241,13 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown):
         near = min(near, max(r["x"] + r["length"] for r in rows) - wide) if way > 0 else max(near, min(r["x"] for r in rows) + wide)         # it comes down over the racks, not in the walk past their ends
         reach = [(min(u.places[1], *ends[u.number]) - wide, max(u.places[1], *ends[u.number]) + wide) for u in units]
         place, count = lanes(reach, near, -way * step, step)
+        live = [n for n, u in enumerate(units) if u.number in feeds]
+        order = outward([(units[n].places[1], reach[n]) for n in live], step) if live else None
+        if order:                                    # the spares' pass every row, so they lie beyond the others, and come out over them
+            count = max(order) + 1 + len(units) - len(live)
+            spare = iter(range(max(order) + 1, count))
+            lane_of = dict(zip(live, order))
+            place, level_out = [near - way * step * (lane_of[n] if n in lane_of else next(spare)) for n in range(len(units))], {n: 1 for n in live}
         mains = place
     else:                                            # it runs along them, so another crosses them
         begin, long = min(r["x"] for r in rows), max(r["x"] + r["length"] for r in rows) - min(r["x"] for r in rows)
@@ -202,12 +257,14 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown):
         if count * step > long:
             raise NoRoom(f"{count} busways side by side over the racks take {shown(count * step)}, and the rows are {shown(long)} long")
         place, count = lanes([(min(u.places[1], m) - wide, max(u.places[1], m) + wide) for u, m in zip(units, mains)], near, -way * step, step)
-    if (near - way * (count - 1) * step - (last_in if straight or units else first)) * way < step - 1e-6:
+    clear = near - way * (count - 1) * step
+    if (clear - last_in) * way < step - 1e-6 and not (level_out and not crossed and len(level_out) == len(units)):
         raise NoRoom("the busways into the UPS units and out of them don't both fit over the data hall")
     beside = {}                                      # {row: how many busways it has so far}
     of_row = [sum(1 for given in feeds.values() for n, _, _ in given if n == row) for row in range(len(rows))]
-    for u, lane, main in zip(units, place, mains):
-        path = [at(middle(u), u.places[1], u.top), at(middle(u), u.places[1], level[0]), at(lane, u.places[1], level[0]), at(lane, u.places[1], level[1])]
+    for n, (u, lane, main) in enumerate(zip(units, place, mains)):
+        high_ = level[level_out.get(n, 0)]
+        path = [at(middle(u), u.places[1], u.top), at(middle(u), u.places[1], high_), at(lane, u.places[1], high_)] + ([] if n in level_out else [at(lane, u.places[1], level[1])])
         stops, z = sorted({min(ends[u.number]), max(ends[u.number])}), level[1]
         if out == "y":
             path += [at(lane, main, level[1]), at(lane, main, level[2])]

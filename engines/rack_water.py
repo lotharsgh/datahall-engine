@@ -8,6 +8,8 @@ goes down each aisle behind the racks. Pipes that go one way hang at one height,
 
 What doesn't fit isn't drawn, and is said instead.
 """
+import math
+
 from engines.common import size
 from engines.pump_room import INTO
 
@@ -31,7 +33,13 @@ def behind(rack_layout, hall):
 NUDGE = 0.05                                         # m: how far a CDU is moved at a time
 
 
-def stand(v, g_says, hall, rack_layout, name, pad, avoid, size_of):
+def turn(v, loops, size_of, n):
+    """How far into the hall the n-th warm water main turns toward the CDUs, past the ends of the chilled ones, in m."""
+    wide = {kind: max((size_of(l, l.flow) for l in loops if l.kind == kind), default=0.0) for kind in ("chilled", "warm")}
+    return INTO + (wide["chilled"] + v("cross_gap_m") + wide["warm"]) / 2 + n * (wide["warm"] + v("cross_gap_m"))
+
+
+def stand(v, g_says, hall, rack_layout, name, pad, avoid, size_of, loops, low_side):
     """The CDUs along the far ends of the rows, with their fronts to them: [item, ...].
 
     They stand evenly, each moved as little as keeps it clear of the doors and its pipes clear of the aisles'.
@@ -40,6 +48,8 @@ def stand(v, g_says, hall, rack_layout, name, pad, avoid, size_of):
         g_says: What the catalog says about one.
         avoid: The floor in front of the hall's doors, as areas.
         size_of: As lay() takes it.
+        loops: Every cooling loop.
+        low_side: Whether the building's mains come in by the hall's low side.
     """
     (wide, deep, high), count = size(v, "cdu"), int(v("cdus"))
     rows = rack_layout["rows"]
@@ -51,11 +61,13 @@ def stand(v, g_says, hall, rack_layout, name, pad, avoid, size_of):
     part, big = v("cdu_load_kw") / v("cdus_running"), _biggest(v, rack_layout, hall, size_of)
     aside, apart = (big + v("cross_gap_m")) / 2, big + NUDGE
     doors = [(a["y"], a["y"] + a["width"]) for a in avoid if a["x"] < x + deep + v("cdu_front_m") and a["x"] + a["length"] > x]
-    lines = [y for y, _ in behind(rack_layout, hall)[0]]
+    lines, warm = [y for y, _ in behind(rack_layout, hall)[0]], [l for l in loops if l.kind == "warm"]
+    past = turn(v, loops, size_of, 2 * len(warm)) - v("cross_gap_m") / 2               # the mains turn before the first CDU
+    begins, ends = (hall["y"] + past, math.inf) if low_side else (-math.inf, hall["y"] + hall["width"] - past)
     def clear(y):
         """Whether a CDU can have its middle there."""
         return (all(abs(y + side * wide / 4 - line - side * aside) >= apart for line in lines for side in (1, -1))
-                and all(y + wide / 2 <= a or y - wide / 2 >= b for a, b in doors))
+                and begins <= y <= ends and all(y + wide / 2 <= a or y - wide / 2 >= b for a, b in doors))
     places, last = [], first - v("cdu_gap_m")
     for n in range(count):
         want, left = middle + (n + 0.5 - count / 2) * each, (count - n - 1) * (wide + v("cdu_gap_m"))             # room for the ones after it
@@ -89,13 +101,13 @@ def share(cdus, loops):
     return found
 
 
-def lay(v, cdus, loops, hall, rack_layout, name, runs, size_of, pipe, ceiling):
+def lay(v, cdus, every, hall, rack_layout, name, runs, size_of, pipe, ceiling):
     """The pipes from the mains in the hall to the CDUs, and from those to the aisles behind the racks.
 
     Args:
         v: The rules' values.
         cdus: As stand() gives them.
-        loops: The warm water loops.
+        every: Every cooling loop; the warm ones serve the CDUs.
         hall, name: The data hall's area and name.
         runs: The design's runs so far: each loop's mains end, or begin, just inside the hall.
         size_of: Gives a loop's pipe for a flow, insulation and all, in m.
@@ -103,6 +115,7 @@ def lay(v, cdus, loops, hall, rack_layout, name, runs, size_of, pipe, ceiling):
         ceiling: The height of the hall's false ceiling, or None.
     """
     gap, (_, deep, high) = v("cross_gap_m"), size(v, "cdu")
+    loops = [l for l in every if l.kind == "warm"]
     at = {r["id"]: r for r in runs}
     above = lambda text: float(text.split()[0])
     top = above(cdus[0]["bottom"]) + high
@@ -139,15 +152,15 @@ def lay(v, cdus, loops, hall, rack_layout, name, runs, size_of, pipe, ceiling):
     places = [back + wide / 2 + 0.05 + n * pitch for n in range(len(ends))]
     low_to = lambda a, b, z: [(*a, z - under), (*b, z - under), (*b, z)] if under else [(*b, z)]                # across under the others, where they cross
     for n, (x, y, z, l, way, key, across) in enumerate(ends):
-        mine, turn = serves[l.number], edge + into * (INTO + (wide + gap) / 2 + n * pitch)
+        mine, bend = serves[l.number], edge + into * turn(v, every, size_of, n)
         if not mine:
             continue
         over, first, last = places[n % 2], middle(mine[0]), middle(mine[-1])
         if n >= 2:                                   # past the CDUs of the loops before it, then over its own
             shift = first - into * (mine[0]["size"]["width"] / 2 + (1 - n % 2) * pitch)
-            points = [(x, y, z), (x, turn, z), *low_to((x, turn), (places[n], turn), z), (places[n], shift, z), *low_to((places[n], shift), (over, shift), z), (over, last, z)]
+            points = [(x, y, z), (x, bend, z), *low_to((x, bend), (places[n], bend), z), (places[n], shift, z), *low_to((places[n], shift), (over, shift), z), (over, last, z)]
         else:
-            points = [(x, y, z), (x, turn, z), *low_to((x, turn), (over, turn), z), (over, last, z)]
+            points = [(x, y, z), (x, bend, z), *low_to((x, bend), (over, bend), z), (over, last, z)]
         main = f"{l.main('S' if way == 'supply' else 'R')}-C"
         pipe(main, l, way, *((key, name) if way == "supply" else (name, key)), l.flow, None, path(points, across, way), "over the CDUs, above the false ceiling")
         flow = l.flow / max(1, sum(not c.get("spare") for c in mine))

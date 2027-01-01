@@ -125,6 +125,8 @@ def test_each_discipline_comes_after_those_it_waits_for():
     (lambda d: d["buried"]["duct bank"].update(cover="duct_cover"), "'duct_cover' is not a length under defaults"),
     (lambda d: d["most_loaded"].update(pumpp="most_loaded"), "most_loaded: 'pumpp' is not a kind under made_of"),
     (lambda d: d["most_loaded"].update(ups="spares"), "'spares' is not a share under defaults"),
+    (lambda d: d["pulled"]["kinds"].append("fan"), "pulled: 'fan' is not a kind under made_of"),
+    (lambda d: d["pulled"].update(most="most_loaded"), "'most_loaded' is not a count under defaults"),
     (lambda d: d["overhead"]["on_top"].append("fan"), "overhead: 'fan' is not a kind under made_of"),
     (lambda d: d["overhead"]["turns"].update(elbow="spares"), "'spares' is not a factor under defaults"),
     (lambda d: d["overhead"].update(depth="spares"), "'spares' is not a length under defaults"),

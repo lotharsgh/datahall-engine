@@ -387,7 +387,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling", "no backup power"]
+    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling", "no backup power", "too many bends"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -515,11 +515,28 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0]]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0], *self._bends()]
 
     def to_settle(self):
         """What may be wrong, and can't be judged until someone gives a number: [Finding, ...]."""
         return [*(Finding("not worked out", (), (d.discipline,), text) for d in self.designs for text in d.unsettled), *self._outage()[1]]
+
+    def bends(self, run):
+        """A run's bends added up, in quarters of a turn."""
+        legs, total = [tuple(b - a for a, b in zip(p, q)) for p, q in zip(self.points[run.id], self.points[run.id][1:])], 0.0
+        for one, other in zip(legs, legs[1:]):
+            whole = math.hypot(*one) * math.hypot(*other)
+            total += math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(one, other)) / whole))) if whole else 0.0
+        return total / (math.pi / 2)
+
+    def _bends(self):
+        """The runs with more bends than wire can be pulled through."""
+        pulled = self.project.template.pulled
+        if not pulled.kinds:
+            return []
+        most = self.project.value(pulled.most)
+        return [self.finding("too many bends", (r.id,), f"{self.label(r.id)} has {360 * n / 4:.0f} degrees of bends and may have {360 * most / 4:.0f} between places to pull wire from: put a pull box in it", self.points[r.id][0])
+                for r in self.runs if r.type in pulled.kinds for n in [self.bends(r)] if n > most + 0.01]
 
     def _outage(self):
         """Whether the racks are cooled while the batteries carry them: (what is wrong, what can't be judged yet)."""

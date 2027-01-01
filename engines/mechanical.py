@@ -181,19 +181,20 @@ def design(data):
     cdus, unsettled, warm = [], [], [l for l in loops if l.kind == "warm"]
     if warm and racks[0] and inputs["rack_layout"]["rows"]:
         wanted = project.get("equipment") or {}
+        low_side = room.area["y"] < racks[1]["y"] + racks[1]["width"] / 2
         bigger = [] if "cdu" in wanted else [u.name for u in catalog("cdus") if u.rating > g.picked["cdu"].rating]
         for name_ in bigger[:]:                      # fewer and bigger ones when they don't all fit
             try:
-                rack_water.stand(v, {}, racks[1], inputs["rack_layout"], racks[0], project["pad_height"], [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of)
+                rack_water.stand(v, {}, racks[1], inputs["rack_layout"], racks[0], project["pad_height"], [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of, loops, low_side)
                 break
             except rack_water.NoRoom:
                 g = sizing(RULES, "mechanical", reads(inputs), wanted | {"cdu": name_}, {"main_bore_most_m": v("main_bore_most_m")})
                 v = g.get
         try:
             cdus = rack_water.stand(v, says(g, "cdu"), racks[1], inputs["rack_layout"], racks[0], project["pad_height"],
-                                    [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of)
+                                    [grown(f, project["pad_edge"]) for f in door_fronts(inputs, racks[0])], size_of, loops, low_side)
             kept = len(runs), len(rows)
-            rack_water.lay(v, cdus, warm, racks[1], inputs["rack_layout"], racks[0], runs, size_of, pipe, racks[1].get("ceiling"))
+            rack_water.lay(v, cdus, loops, racks[1], inputs["rack_layout"], racks[0], runs, size_of, pipe, racks[1].get("ceiling"))
         except rack_water.NoRoom as e:
             if cdus:
                 del runs[kept[0]:], rows[kept[1]:]

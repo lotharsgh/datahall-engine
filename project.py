@@ -73,6 +73,12 @@ class Outage(Strict):
     cools: list[str] = []
 
 
+class Pulled(Strict):
+    """What wire is pulled through, and how many quarter bends it may have from one pull point to the next."""
+    kinds: list[str] = []
+    most: Name | None = None                         # a count under defaults
+
+
 class Turn(Strict):
     """What a pipe takes to turn down through a false ceiling, by the names under defaults."""
     elbow: Name                                      # its radius, in pipe diameters
@@ -96,6 +102,7 @@ class Template(Strict):
     buried: dict[str, Buried] = {}
     outage: Outage = Outage()
     overhead: Overhead = Overhead()
+    pulled: Pulled = Pulled()
     most_loaded: dict[str, Name] = {}                # {kind of item: the share of its rating that may be drawn, under defaults}
     defaults: dict[Name, Default] = {}
 
@@ -131,6 +138,11 @@ class Template(Strict):
             for n in (rule.cover, rule.apart):
                 if n is not None and (n not in self.defaults or self.defaults[n].is_ != "length"):
                     raise ValueError(f"buried: {kind}: '{n}' is not a length under defaults")
+        for kind in self.pulled.kinds:
+            if kind not in kinds:
+                raise ValueError(f"pulled: '{kind}' is not a kind under made_of")
+        if self.pulled.kinds and (self.pulled.most not in self.defaults or self.defaults[self.pulled.most].is_ != "count"):
+            raise ValueError(f"pulled: '{self.pulled.most}' is not a count under defaults")
         deep = self.overhead.depth
         if deep is not None and (deep not in self.defaults or self.defaults[deep].is_ != "length"):
             raise ValueError(f"overhead: '{deep}' is not a length under defaults")

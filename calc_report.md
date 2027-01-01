@@ -13,7 +13,7 @@ Generated 2027-01-01 by graph_engine.py.
 | `bend_diameters` | 6 bar diameters | 6 bar diameters | inside diameter of a bend, as a multiple of the bar diameter (corners of footing bars) | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8) |
 | `ceiling_space_m` | 4'-0" | 1.219 m | least from the data hall's false ceiling to the trusses, for busway, pipes, air, lights and sprinklers | criterion | project requirement |
 | `clear_height_m` | 16'-0" | 4.877 m | finished floor to the underside of the trusses, unless a room has its own height | criterion | TBD: architect |
-| `cold_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
+| `cold_aisle_m` | 4'-0" | 1.219 m | between the fronts of two rows; for server lifts and carts | criterion | NVIDIA DGX SuperPOD Data Center Design guide: 36 in at least, 48 in recommended |
 | `corner_detail` | 1 | 1 | how footing bars meet at the corners: 1 = L clamp (outer bars stop at cover, one L bar laps both, inner bars turn and lap the outer bars); 2 = overlap clamp (the x-side outer bar turns and laps the y-side outer bar, which stops at cover; inner bars turn and lap the outer bars); 3 = U clamp (all bars run to cover, two U bars lap each side's bars) | criterion | TBD: structural engineer |
 | `corner_lap_diameters` | 50 bar diameters | 50 bar diameters | lap of corner bars and turned bar ends onto the outer bars, as a multiple of the bar diameter | criterion | TBD: structural engineer |
 | `corner_tie_levels` | 2 | 2 | straight cross bars only: 1 = at the bottom bars; 2 = at the bottom and the top bars | criterion | TBD: structural engineer |
@@ -53,7 +53,7 @@ Generated 2027-01-01 by graph_engine.py.
 | `footing_width_m` | 2'-0" | 0.61 m | width of the thickened edge, measured in from the slab edge | criterion | TBD: structural engineer |
 | `frost_depth_m` | 2'-0" | 0.61 m | typical for the area | criterion | TBD: local building department |
 | `hall_ceiling_m` | 12'-0" | 3.658 m | finished floor to the data hall's false ceiling; pipes and conduits run above it | criterion | TBD: architect |
-| `hot_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
+| `hot_aisle_m` | 6'-0" | 1.829 m | between the backs of two rows, where the pipes to the racks hang | criterion | Schneider Electric Reference Design 111, for GB300 NVL72 racks |
 | `lap_diameters` | 40 bar diameters | 40 bar diameters | lap splice length as a multiple of the bar diameter (default 40) | criterion | TBD: structural engineer, per the governing concrete code |
 | `liquid_cooled_share` | 0.7 | 0.7 | stand-in; part of the rack's heat that liquid carries away, 0 to 1; the rest goes to the air | criterion | TBD: rack vendor, when the hardware is chosen |
 | `max_bar_spacing_m` | 1'-6" | 0.457 m | largest spacing allowed | criterion | TBD: structural engineer, per the governing concrete code |
@@ -69,7 +69,7 @@ Generated 2027-01-01 by graph_engine.py.
 | `rebar_stock_length_m` | 20'-0" | 6.096 m | stock bar length | criterion | TBD: rebar supplier |
 | `row_blocks` | 1 pieces | 1 pieces | blocks of rows side by side, with a cross aisle between them | criterion | TBD: architect with owner |
 | `row_walk_most_m` | 50'-0" | 15.24 m | farthest anyone in a row should be from its nearer end | criterion | TBD: architect, per the building code |
-| `side_clearance_m` | 4'-11" | 1.5 m |  | criterion | TBD: OCP Open Data Center Spec |
+| `side_clearance_m` | 6'-0" | 1.829 m | behind the first row and the last, which back onto the side walls: as wide as a hot aisle | criterion | as hot_aisle_m |
 | `slab_bar_dia_m` | 1/2" | 0.013 m | #4 bar | criterion | TBD: structural engineer; #4 per catalog/rebar_us.yaml (ASTM A615 nominal) |
 | `slab_bar_spacing_m` | 1'-0" | 0.305 m | target spacing each way | criterion | TBD: structural engineer |
 | `slab_bar_weight_kg_per_m` | 0.668 lb/ft | 0.994 kg/m | #4 bar | criterion | TBD: structural engineer; #4 per catalog/rebar_us.yaml (ASTM A615 nominal) |
@@ -139,16 +139,16 @@ Generated 2027-01-01 by graph_engine.py.
 - **Formula:** `ceil(rows / 2)`
 - **Inputs:** `rows` = 13
 
-### 9. `hall_width_m` = 116'-1 3/4" (35.4 m)
+### 9. `hall_width_m` = 131'-1 3/8" (39.965 m)
 
 - **Formula:** `row_pairs * (2 * rack_depth_m + cold_aisle_m) + (row_pairs - 1) * hot_aisle_m + 2 * side_clearance_m`
-- **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 3'-11 1/4" (1.2 m), `hot_aisle_m` = 3'-11 1/4" (1.2 m), `side_clearance_m` = 4'-11" (1.5 m)
+- **Inputs:** `row_pairs` = 7, `rack_depth_m` = 3'-11 1/4" (1.2 m), `cold_aisle_m` = 4'-0" (1.219 m), `hot_aisle_m` = 6'-0" (1.829 m), `side_clearance_m` = 6'-0" (1.829 m)
 - **Assumption:** what the racks need across the rows, side clearances included
 
-### 10. `slab_width_m` = 157'-2" (47.904 m)
+### 10. `slab_width_m` = 161'-5 3/8" (49.21 m)
 
 - **Formula:** `slab_fixed_flag * slab_fixed_width_m + (1 - slab_fixed_flag) * rooms_width_m`
-- **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_width_m` = 120'-0" (36.576 m), `rooms_width_m` = 157'-2" (47.904 m)
+- **Inputs:** `slab_fixed_flag` = 0, `slab_fixed_width_m` = 120'-0" (36.576 m), `rooms_width_m` = 161'-5 3/8" (49.21 m)
 - **Assumption:** final concrete size across the rows; what the rooms and exterior walls need, unless the slab is fixed
 
 ### 11. `facility_kw` = 13,000 kW
@@ -156,22 +156,22 @@ Generated 2027-01-01 by graph_engine.py.
 - **Formula:** `it_load_kw * pue`
 - **Inputs:** `it_load_kw` = 10,000 kW, `pue` = 1.3
 
-### 12. `hall_area_m2` = 7,127.627 ft² (662.178 m²)
+### 12. `hall_area_m2` = 8,046.729 ft² (747.566 m²)
 
 - **Formula:** `hall_length_m * hall_width_m`
-- **Inputs:** `hall_length_m` = 61'-4 1/2" (18.706 m), `hall_width_m` = 116'-1 3/4" (35.4 m)
+- **Inputs:** `hall_length_m` = 61'-4 1/2" (18.706 m), `hall_width_m` = 131'-1 3/8" (39.965 m)
 - **Assumption:** the floor the rack layout needs
 
-### 13. `floor_load_kpa` = 92.824 psf (4.444 kPa)
+### 13. `floor_load_kpa` = 82.221 psf (3.937 kPa)
 
 - **Formula:** `racks * rack_weight_kg * g_accel / newtons_per_kilonewton / hall_area_m2`
-- **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 2,645.547 lb (1,200 kg), `g_accel` = 32.185 ft/s² (9.81 m/s²), `newtons_per_kilonewton` = 1,000 N/kN, `hall_area_m2` = 7,127.627 ft² (662.178 m²)
+- **Inputs:** `racks` = 250 racks, `rack_weight_kg` = 2,645.547 lb (1,200 kg), `g_accel` = 32.185 ft/s² (9.81 m/s²), `newtons_per_kilonewton` = 1,000 N/kN, `hall_area_m2` = 8,046.729 ft² (747.566 m²)
 - **Assumption:** weight spread evenly over the hall floor
 
-### 14. `slab_bars_x` = 158 bars
+### 14. `slab_bars_x` = 163 bars
 
 - **Formula:** `ceil((slab_width_m - 2 * slab_cover_m) / slab_bar_spacing_m) + 1`
-- **Inputs:** `slab_width_m` = 157'-2" (47.904 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
+- **Inputs:** `slab_width_m` = 161'-5 3/8" (49.21 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
 - **Assumption:** bars running along the slab, spread across its width; rounding up keeps spacing at or under the target
 
 ### 15. `slab_bars_y` = 127 bars
@@ -180,10 +180,10 @@ Generated 2027-01-01 by graph_engine.py.
 - **Inputs:** `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_cover_m` = 2" (0.051 m), `slab_bar_spacing_m` = 1'-0" (0.305 m)
 - **Assumption:** bars running across the slab, spread along its length
 
-### 16. `slab_bar_pitch_x_m` = 1'-0" (0.304 m)
+### 16. `slab_bar_pitch_x_m` = 11 7/8" (0.303 m)
 
 - **Formula:** `(slab_width_m - 2 * slab_cover_m) / (slab_bars_x - 1)`
-- **Inputs:** `slab_width_m` = 157'-2" (47.904 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 158 bars
+- **Inputs:** `slab_width_m` = 161'-5 3/8" (49.21 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_x` = 163 bars
 - **Assumption:** actual spacing of the bars that run along the slab
 
 ### 17. `slab_bar_pitch_y_m` = 11 7/8" (0.303 m)
@@ -198,22 +198,22 @@ Generated 2027-01-01 by graph_engine.py.
 - **Inputs:** `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** one mat at mid-depth, below the top of the slab: the line where its two layers meet, the upper bars (along x) resting on the lower ones (along y)
 
-### 19. `slab_rebar_length_m` = 39699'-11 5/8" (12,100.552 m)
+### 19. `slab_rebar_length_m` = 40870'-1 7/8" (12,457.224 m)
 
 - **Formula:** `slab_bars_x * (slab_length_m - 2 * slab_cover_m) + slab_bars_y * (slab_width_m - 2 * slab_cover_m)`
-- **Inputs:** `slab_bars_x` = 158 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 127 bars, `slab_width_m` = 157'-2" (47.904 m)
+- **Inputs:** `slab_bars_x` = 163 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_cover_m` = 2" (0.051 m), `slab_bars_y` = 127 bars, `slab_width_m` = 161'-5 3/8" (49.21 m)
 - **Assumption:** straight bars, no laps or hooks
 
-### 20. `footing_concrete_m3` = 75.697 yd³ (57.875 m³)
+### 20. `footing_concrete_m3` = 76.861 yd³ (58.764 m³)
 
 - **Formula:** `(slab_length_m * slab_width_m - (slab_length_m - 2 * footing_width_m) * (slab_width_m - 2 * footing_width_m)) * (footing_depth_m - slab_thickness_m)`
-- **Inputs:** `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 157'-2" (47.904 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
+- **Inputs:** `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 161'-5 3/8" (49.21 m), `footing_width_m` = 2'-0" (0.61 m), `footing_depth_m` = 2'-6" (0.762 m), `slab_thickness_m` = 8" (0.203 m)
 - **Assumption:** the ring below the slab only; the slab itself is counted separately
 
-### 21. `footing_rebar_length_m` = 1672'-2 5/8" (509.693 m)
+### 21. `footing_rebar_length_m` = 1697'-11 1/8" (517.529 m)
 
 - **Formula:** `(footing_bars_bottom + footing_bars_top) * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m)`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 157'-2" (47.904 m), `footing_width_m` = 2'-0" (0.61 m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 161'-5 3/8" (49.21 m), `footing_width_m` = 2'-0" (0.61 m)
 - **Assumption:** bars on the footing centerline, no laps or hooks
 
 ### 22. `slab_lap_m` = 1'-8" (0.508 m)
@@ -253,45 +253,45 @@ Generated 2027-01-01 by graph_engine.py.
 - **Inputs:** `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_cover_m` = 2" (0.051 m)
 - **Assumption:** length of each bar running along the slab
 
-### 29. `slab_bar_run_y_m` = 156'-10" (47.803 m)
+### 29. `slab_bar_run_y_m` = 161'-1 3/8" (49.109 m)
 
 - **Formula:** `slab_width_m - 2 * slab_cover_m`
-- **Inputs:** `slab_width_m` = 157'-2" (47.904 m), `slab_cover_m` = 2" (0.051 m)
+- **Inputs:** `slab_width_m` = 161'-5 3/8" (49.21 m), `slab_cover_m` = 2" (0.051 m)
 - **Assumption:** length of each bar running across the slab
 
-### 30. `slab_pieces_x` = 1,185 pieces
+### 30. `slab_pieces_x` = 1,222 pieces
 
 - **Formula:** `ceil(slab_bars_x / 2) * max(1, ceil((slab_bar_run_x_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_x - ceil(slab_bars_x / 2)) * max(1, ceil((slab_bar_run_x_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
-- **Inputs:** `slab_bars_x` = 158 bars, `slab_bar_run_x_m` = 125'-2 1/2" (38.162 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
+- **Inputs:** `slab_bars_x` = 163 bars, `slab_bar_run_x_m` = 125'-2 1/2" (38.162 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** every other bar starts half a piece earlier, so neighboring laps don't line up; its first piece is cut short
 
-### 31. `slab_pieces_y` = 1,143 pieces
+### 31. `slab_pieces_y` = 1,206 pieces
 
 - **Formula:** `ceil(slab_bars_y / 2) * max(1, ceil((slab_bar_run_y_m - slab_lap_m) / slab_piece_reach_m)) + (slab_bars_y - ceil(slab_bars_y / 2)) * max(1, ceil((slab_bar_run_y_m + slab_piece_reach_m / 2 - slab_lap_m) / slab_piece_reach_m))`
-- **Inputs:** `slab_bars_y` = 127 bars, `slab_bar_run_y_m` = 156'-10" (47.803 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
+- **Inputs:** `slab_bars_y` = 127 bars, `slab_bar_run_y_m` = 161'-1 3/8" (49.109 m), `slab_lap_m` = 1'-8" (0.508 m), `slab_piece_reach_m` = 18'-4" (5.588 m)
 - **Assumption:** staggered the same way as slab_pieces_x
 
-### 32. `slab_rebar_ordered_m` = 46560'-0" (14,191.488 m)
+### 32. `slab_rebar_ordered_m` = 48560'-0" (14,801.088 m)
 
 - **Formula:** `(slab_pieces_x + slab_pieces_y) * rebar_stock_length_m`
-- **Inputs:** `slab_pieces_x` = 1,185 pieces, `slab_pieces_y` = 1,143 pieces, `rebar_stock_length_m` = 20'-0" (6.096 m)
+- **Inputs:** `slab_pieces_x` = 1,222 pieces, `slab_pieces_y` = 1,206 pieces, `rebar_stock_length_m` = 20'-0" (6.096 m)
 - **Assumption:** whole stock pieces; offcuts from shortened pieces are not reused
 
-### 33. `slab_ties` = 10,033 ties
+### 33. `slab_ties` = 10,351 ties
 
 - **Formula:** `ceil(slab_bars_x * slab_bars_y * slab_tie_fraction)`
-- **Inputs:** `slab_bars_x` = 158 bars, `slab_bars_y` = 127 bars, `slab_tie_fraction` = 0.5
+- **Inputs:** `slab_bars_x` = 163 bars, `slab_bars_y` = 127 bars, `slab_tie_fraction` = 0.5
 
 ### 34. `footing_bottom_pieces` = 64 pieces
 
 - **Formula:** `footing_bars_bottom * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_bottom_lap_m) / footing_bottom_piece_reach_m)))`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 157'-2" (47.904 m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_lap_m` = 2'-1" (0.635 m), `footing_bottom_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 161'-5 3/8" (49.21 m)
 - **Assumption:** bars on the footing centerline; each side's bar is lapped separately along its run, the corners being made by the corner detail
 
 ### 35. `footing_top_pieces` = 32 pieces
 
 - **Formula:** `footing_bars_top * (2 * max(1, ceil((slab_length_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)) + 2 * max(1, ceil((slab_width_m - footing_width_m - footing_top_lap_m) / footing_top_piece_reach_m)))`
-- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 157'-2" (47.904 m)
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_lap_m` = 2'-1" (0.635 m), `footing_top_piece_reach_m` = 17'-11" (5.461 m), `slab_width_m` = 161'-5 3/8" (49.21 m)
 - **Assumption:** as footing_bottom_pieces, for the top bars
 
 ### 36. `footing_bottom_corner_lap_m` = 2'-7 1/4" (0.794 m)
@@ -537,38 +537,38 @@ Generated 2027-01-01 by graph_engine.py.
 - **Inputs:** `footing_depth_m` = 2'-6" (0.762 m), `footing_bottom_cover_m` = 3" (0.076 m), `footing_top_bar_depth_used_m` = 6" (0.152 m), `footing_bottom_bar_dia_m` = 5/8" (0.016 m), `footing_top_bar_dia_m` = 5/8" (0.016 m), `tie_bar_dia_m` = 3/8" (0.01 m), `corner_tie_type` = 1, `corner_tie_on_top_flag` = 1, `corner_tie_levels_used` = 1
 - **Assumption:** clear space between the footing's bottom steel (the y-side bottom bars, a diameter over the x-side ones, plus straight ties on top of them) and its top steel (the x-side top bars, plus straight ties under them)
 
-### 78. `slab_pieces` = 2,328 pieces
+### 78. `slab_pieces` = 2,428 pieces
 
 - **Formula:** `slab_pieces_x + slab_pieces_y`
-- **Inputs:** `slab_pieces_x` = 1,185 pieces, `slab_pieces_y` = 1,143 pieces
+- **Inputs:** `slab_pieces_x` = 1,222 pieces, `slab_pieces_y` = 1,206 pieces
 
 ### 79. `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 
 - **Formula:** `footing_ties * footing_tie_length_m * tie_bar_weight_kg_per_m`
 - **Inputs:** `footing_ties` = 32 ties, `footing_tie_length_m` = 7'-9 5/8" (2.379 m), `tie_bar_weight_kg_per_m` = 0.376 lb/ft (0.56 kg/m)
 
-### 80. `slab_rebar_weight_kg` = 31,102.08 lb (14,107.666 kg)
+### 80. `slab_rebar_weight_kg` = 32,438.08 lb (14,713.666 kg)
 
 - **Formula:** `slab_rebar_ordered_m * slab_bar_weight_kg_per_m`
-- **Inputs:** `slab_rebar_ordered_m` = 46560'-0" (14,191.488 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
+- **Inputs:** `slab_rebar_ordered_m` = 48560'-0" (14,801.088 m), `slab_bar_weight_kg_per_m` = 0.668 lb/ft (0.994 kg/m)
 - **Assumption:** whole stock pieces as ordered
 
-### 81. `footing_bottom_rebar_weight_kg` = 1,162.751 lb (527.415 kg)
+### 81. `footing_bottom_rebar_weight_kg` = 1,180.627 lb (535.523 kg)
 
 - **Formula:** `footing_bars_bottom * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_bottom_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 157'-2" (47.904 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Inputs:** `footing_bars_bottom` = 2 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 161'-5 3/8" (49.21 m), `footing_width_m` = 2'-0" (0.61 m), `footing_bottom_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centerline, without laps
 
-### 82. `footing_top_rebar_weight_kg` = 581.375 lb (263.707 kg)
+### 82. `footing_top_rebar_weight_kg` = 590.313 lb (267.762 kg)
 
 - **Formula:** `footing_bars_top * 2 * (slab_length_m + slab_width_m - 2 * footing_width_m) * footing_top_bar_weight_kg_per_m`
-- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 157'-2" (47.904 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
+- **Inputs:** `footing_bars_top` = 1 bars, `slab_length_m` = 125'-6 1/2" (38.264 m), `slab_width_m` = 161'-5 3/8" (49.21 m), `footing_width_m` = 2'-0" (0.61 m), `footing_top_bar_weight_kg_per_m` = 1.043 lb/ft (1.552 kg/m)
 - **Assumption:** bars on the footing centerline, without laps
 
-### 83. `rebar_total_kg` = 33,005.311 lb (14,970.957 kg)
+### 83. `rebar_total_kg` = 34,368.125 lb (15,589.119 kg)
 
 - **Formula:** `slab_rebar_weight_kg + footing_bottom_rebar_weight_kg + footing_top_rebar_weight_kg + footing_corner_steel_kg + footing_tie_weight_kg`
-- **Inputs:** `slab_rebar_weight_kg` = 31,102.08 lb (14,107.666 kg), `footing_bottom_rebar_weight_kg` = 1,162.751 lb (527.415 kg), `footing_top_rebar_weight_kg` = 581.375 lb (263.707 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
+- **Inputs:** `slab_rebar_weight_kg` = 32,438.08 lb (14,713.666 kg), `footing_bottom_rebar_weight_kg` = 1,180.627 lb (535.523 kg), `footing_top_rebar_weight_kg` = 590.313 lb (267.762 kg), `footing_corner_steel_kg` = 65.188 lb (29.569 kg), `footing_tie_weight_kg` = 93.918 lb (42.6 kg)
 - **Assumption:** slab, perimeter footing, corner steel and corner ties; laps along the footing's straight runs not yet included
 
 ### 84. `liquid_load_kw` = 7,000 kW
@@ -648,14 +648,14 @@ Pieces to order and bend, by mark. Straight bars are ordered in stock lengths an
 
 | Mark | Size | Shape | Length | Count | Total length | Weight | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| S1 | #4 | straight | 20'-0" | 2328 | 46560'-0" | 31,102.08 lb | slab mat, stock lengths; the staggered bars' first pieces are cut short on site |
+| S1 | #4 | straight | 20'-0" | 2428 | 48560'-0" | 32,438.08 lb | slab mat, stock lengths; the staggered bars' first pieces are cut short on site |
 | F1 | #5 | straight | 20'-0" | 64 | 1280'-0" | 1,335.04 lb | footing bottom runs, stock lengths cut to fit |
 | F2 | #5 | straight | 20'-0" | 32 | 640'-0" | 667.52 lb | footing top runs, stock lengths cut to fit |
 | C1 | #5 | corner bar: L, or U for the U clamp | 5'-2 1/2" | 4 | 20'-10" | 21.729 lb | bottom layer, per corner_detail |
 | C2 | #5 | corner bar: L, or U for the U clamp | 5'-2 1/2" | 4 | 20'-10" | 21.729 lb | top layer, per corner_detail |
 | E1 | #5 | turned end | 2'-7 1/4" | 8 | 20'-10" | 21.729 lb | the extra leg bent on a bottom run's end piece at a corner; the piece itself is in F1 |
 | T1 | #3 | closed stirrup, two 135° hooks | 7'-9 5/8" | 32 | 249'-9 3/8" | 93.918 lb | corner ties |
-| **Total** | | | | 2472 | | **33,263.745 lb** | |
+| **Total** | | | | 2572 | | **34,599.745 lb** | |
 
 ## Rooms
 
@@ -663,14 +663,14 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 
 | Room | x | y | Length (x) | Width (y) | To the trusses | False ceiling | Area | Floor load | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 30'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 61'-4 1/2" = `hall_length_m` | 116'-1 3/4" = `hall_width_m` | 16'-0" = `clear_height_m` | 12'-0" = `hall_ceiling_m` | 7,127.627 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
+| Data hall (`data_hall`) | 4" = `exterior_wall_m` | 30'-0" = `max(electrical_y_end_m + partition_wall_m, mechanical_y_end_m + wall_mechanical_data_hall_m)` | 61'-4 1/2" = `hall_length_m` | 131'-1 3/8" = `hall_width_m` | 16'-0" = `clear_height_m` | 12'-0" = `hall_ceiling_m` | 8,046.729 ft² |  | as big as the rack layout needs; enter a size here and the racks must fit in it | racks and clearances |
 | Electrical (`electrical`) | 4" = `exterior_wall_m` | 4" = `exterior_wall_m` | 20'-0" | 29'-0" | 16'-0" = `clear_height_m` | open | 580 ft² | 200 psf | placeholder size | TBD: architect |
 | Mechanical (`mechanical`) | 20'-10" = `electrical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 71'-4 1/2" = `hall_entry_x_end_m - mechanical_x_m` | 29'-0" | 16'-0" = `clear_height_m` | open | 2,069.732 ft² |  | placeholder; runs from electrical to the far side of the hall entry, so all the pumps fit on its inner wall, as deep as the high bay; includes the fire riser | TBD: architect |
 | Hall entry (`hall_entry`) | 62'-2 1/2" = `data_hall_x_end_m + partition_wall_m` | 29'-10" = `high_bay_y_end_m + partition_wall_m` | 30'-0" | 12'-0" | 16'-0" = `clear_height_m` | 10'-0" = `passage_ceiling_m` | 360 ft² |  | placeholder size | TBD: architect |
 | UPS / battery (`ups_battery`) | 62'-2 1/2" = `hall_entry_x_m` | 42'-4" = `hall_entry_y_end_m + partition_wall_m` | 30'-0" | 87'-0" | 16'-0" = `clear_height_m` | open | 2,610 ft² | 240 psf | placeholder; two aisles, each with UPS units on one side and their batteries on the other. The heaviest are the battery cabinets: 268 psf where they stand, about 225 psf under their pad, with the pad | TBD: architect |
 | Telecom (`telecom`) | 62'-2 1/2" = `hall_entry_x_m` | 129'-10" = `ups_battery_y_end_m + partition_wall_m` | 30'-0" | 27'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 810 ft² |  | placeholder size | TBD: architect |
 | High bay (`high_bay`) | 92'-8 1/2" = `mechanical_x_end_m + partition_wall_m` | 4" = `exterior_wall_m` | 32'-6" = `storage_x_end_m - high_bay_x_m` | 29'-0" | 20'-0" | open | 942.5 ft² | 250 psf | placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check | TBD: architect |
-| Corridor (`corridor`) | 92'-8 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 29'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 127'-0" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 16'-0" = `clear_height_m` | 10'-0" = `passage_ceiling_m` | 1,524 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
+| Corridor (`corridor`) | 92'-8 1/2" = `max(ups_battery_x_end_m + partition_wall_m, hall_entry_x_end_m + partition_wall_m, telecom_x_end_m + partition_wall_m)` | 29'-10" = `high_bay_y_end_m + partition_wall_m` | 12'-0" | 131'-3 3/8" = `max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m` | 16'-0" = `clear_height_m` | 10'-0" = `passage_ceiling_m` | 1,575.417 ft² |  | placeholder; runs to the far end of the building | TBD: architect |
 | Storage (`storage`) | 105'-2 1/2" = `corridor_x_end_m + partition_wall_m` | 29'-10" = `high_bay_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² | 125 psf | placeholder size | TBD: architect |
 | Janitor (`janitor`) | 105'-2 1/2" = `storage_x_m` | 38'-4" = `storage_y_end_m + partition_wall_m` | 20'-0" | 4'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 80 ft² |  | placeholder size | TBD: architect |
 | Restrooms (`restrooms`) | 105'-2 1/2" = `storage_x_m` | 42'-10" = `janitor_y_end_m + partition_wall_m` | 20'-0" | 8'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 160 ft² |  | placeholder size | TBD: architect |
@@ -680,9 +680,9 @@ Clear inside sizes, between finished wall faces. x runs along the rack rows and 
 | Control room (`control`) | 105'-2 1/2" = `storage_x_m` | 76'-10" = `office_2_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 180 ft² |  | placeholder size | TBD: architect |
 | Lobby (`lobby`) | 105'-2 1/2" = `storage_x_m` | 86'-4" = `control_y_end_m + partition_wall_m` | 20'-0" | 9'-0" | 16'-0" = `clear_height_m` | 9'-0" = `finished_ceiling_m` | 180 ft² |  | placeholder size | TBD: architect |
 
-**Slab the rooms need, with their exterior walls:** 125'-6 1/2" x 157'-2".
+**Slab the rooms need, with their exterior walls:** 125'-6 1/2" x 161'-5 3/8".
 
-**Unassigned floor area** (in no room and no wall): 1,845.459 ft².
+**Unassigned floor area** (in no room and no wall): 1,419.239 ft².
 
 **Walls:** 4" exterior and 6" partition, except:
 
@@ -710,7 +710,7 @@ Clear openings. A swing door wider than 4'-0" is a double door. A door works bot
 | High bay to Corridor | 7'-6" | 9'-0" | double | High bay | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
 | Corridor to Hall entry | 7'-6" | 9'-0" | double | Hall entry | RHA | 12'-0" | 2'-3" | yes | placeholder | TBD: architect |
 | Hall entry to Data hall | 7'-6" | 9'-0" | double | Data hall | RHA | 11'-10" | 2'-2" | yes | placeholder | TBD: architect |
-| Data hall to outside (x0 side) | 3'-0" | 7'-0" | single, one way | outside (x0 side) | LHR | 116'-1 3/4" | 108'-2 5/8" | yes | placeholder; out only, for security, at the far end from the hall entry | TBD: architect |
+| Data hall to outside (x0 side) | 3'-0" | 7'-0" | single, one way | outside (x0 side) | LHR | 131'-1 3/8" | 122'-1 3/8" | yes | placeholder; out only, for security, at the far end from the hall entry | TBD: architect |
 | Mechanical to Electrical | 7'-6" | 9'-0" | double | Electrical | RHA | 29'-0" | 10'-9" | yes | placeholder | TBD: architect |
 | Electrical to outside (y0 side) | 3'-0" | 7'-0" | single | outside (y0 side) | LHR | 20'-0" | 8'-6" | yes | placeholder | TBD: architect |
 | High bay to Mechanical | 7'-6" | 9'-0" | double | Mechanical | RHA | 29'-0" | 10'-9" | yes | placeholder | TBD: architect |
@@ -730,7 +730,7 @@ Clear openings. A swing door wider than 4'-0" is a double door. A door works bot
 
 | Room | Doors that count | Needed | Result | Farthest apart | Needed (of the diagonal) | Result | Assumption | Source |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 120'-9 5/8" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
+| Data hall | 2: Hall entry to Data hall; Data hall to outside (x0 side) | 2 | PASS | 132'-11 1/4" | 0.5 | PASS | placeholder; spacing as a fraction of the room's diagonal | TBD: architect, per the building code |
 | Electrical | 2: Mechanical to Electrical; Electrical to outside (y0 side) | 2 | PASS |  |  |  | placeholder | TBD: electrical engineer, per NEC 110.26 |
 
 **Delivery routes.** The load must pass every door and room height. Where it turns, the room must be wide enough to spin it, which is safe but stricter than a careful crew needs.

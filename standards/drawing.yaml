@@ -151,6 +151,7 @@ equipment:                      # each kind of item or run in the disciplines' d
   switchgear: {label: Switchgear, color: "#A7A2B8"}
   ups: {label: UPS, color: "#A7A2B8"}
   battery: {label: Batteries, color: "#7D8F69"}
+  pull box: {label: Pull boxes, color: "#8C8C8C"}
   battery disconnect: {label: Battery disconnects, color: "#C2B280"}
   panel: {label: Panels, color: "#A7A2B8"}
   duct bank: {label: Duct banks, color: "#B8862F"}

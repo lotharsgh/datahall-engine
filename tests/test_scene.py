@@ -25,7 +25,7 @@ def test_scene_carries_the_hall_size_and_axes():
     s = scene(build_graph())
     assert s["up"] == "z" and s["units"] == "m"
     assert s["hall"]["length_m"] == 18.7056              # 12 m of racks, 10 ft and 12 ft
-    assert s["hall"]["width_m"] == 35.4                 # rounded to 0.1 mm, no float noise
+    assert s["hall"]["width_m"] == 39.9648                 # rounded to 0.1 mm, no float noise
     assert "250 racks" in s["title"]
 
 

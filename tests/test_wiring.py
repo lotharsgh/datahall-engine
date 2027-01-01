@@ -5,7 +5,7 @@ import pytest
 
 from coordination import Joined, read_design
 from engines import run
-from engines.wiring import Unit, lanes, share_racks_out
+from engines.wiring import Unit, crossings, lanes, outward, share_racks_out
 from graph_engine import build_graph
 from plain_hall import hall
 from view import scene
@@ -138,6 +138,61 @@ def test_four_feet_are_kept_above_the_ceiling():
 def test_the_drawing_marks_the_floor_in_front(sample):
     layers = {l["name"]: l for l in scene(sample.g, sample)["layers"]}
     assert len(layers["work_fronts"]["boxes"]) == 14 * 3 + 7 and "busway" in layers and "battery_disconnect" in layers
+
+
+def plan(model, prefix):
+    """The busways whose ids start so, as crossings() takes them, and their ids."""
+    ids = [r.id for r in model.runs if r.id.startswith(prefix)]
+    return [[dict(zip("xyz", p)) for p in model.points[k]] for k in ids], ids
+
+
+def test_the_ways_in_are_in_order_and_never_cross(sample):
+    paths, ids = plan(sample, "IN-")
+    assert len(paths) == 14 and crossings(paths) == 0
+    assert {round(sample.bends(sample.entries[k])) for k in ids} == {4}                                      # up, over, along, across and down
+    place = lambda n: sample.entries[f"UPS-{n}"].position.y
+    far = [max(place(2 * bank - 1), place(2 * bank)) for bank in range(1, 8)]
+    assert far == sorted(far, reverse=True)          # bank 1 goes to the farthest pair, bank 2 to the next
+    for k in ids:                                    # all at one height until they come down
+        assert len({round(z, 4) for _, _, z in sample.points[k][1:-1]}) == 1
+
+
+def test_the_farthest_ups_feeds_the_farthest_racks(sample):
+    rows = {}
+    for r in sample.runs:
+        if r.id.startswith("ROW-"):
+            rows.setdefault(int(r.start.split("-")[1]), []).append(int(r.id.split("-")[1][:-1]))
+    by_distance = sorted(rows, key=lambda n: (sample.entries[f"UPS-{n}"].position.y, sample.entries[f"UPS-{n}"].position.x))
+    firsts = [min(rows[n]) for n in by_distance]
+    assert firsts == sorted(firsts) and max(rows[1] + rows[2]) == 13
+    live, _ = plan(sample, "OUT-")
+    assert crossings([p for p, k in zip(live, plan(sample, "OUT-")[1]) if sample.entries[k].note.startswith("feeds")]) == 0
+
+
+@pytest.mark.parametrize("arrangement", ["left", "right"])
+def test_they_never_cross_in_other_buildings(tmp_path, arrangement):
+    p, g = hall(tmp_path / "hall", 10000, arrangement=arrangement)
+    paths, _ = plan(Joined(run(p, g), g, p), "IN-")
+    assert paths and crossings(paths) == 0
+
+
+def test_too_many_bends_in_conduit_need_a_pull_box(sample):
+    def said(kind, corners):
+        """What is said about a run with so many corners."""
+        path, x, y = [(0.0, 60.0)], 0.0, 60.0
+        for n in range(corners + 1):
+            x, y = (x + 3, y) if n % 2 == 0 else (x, y + 3)
+            path.append((x, y))
+        data = {"id": "C-1", "type": kind, "from": "power_yard", "to": "power_yard", "width": "6 in", "height": "6 in", "path": [{"x": a, "y": b, "bottom": "8 ft below ground"} for a, b in path]}
+        theirs = read_design({"discipline": "electrical", "source": "t", "runs": [data]}, "t")
+        return [f.message for f in Joined([theirs], sample.g, sample.g.project).findings() if f.check == "too many bends"]
+    assert said("conduit", 4) == [] == said("busway", 6)     # busway is bolted together, with no wire to pull
+    assert said("conduit", 5) == ["C-1 (conduit) has 450 degrees of bends and may have 360 between places to pull wire from: put a pull box in it"]
+
+
+def test_a_way_out_lies_beyond_the_ones_it_passes():
+    assert outward([(0, (0, 5)), (3, (3, 9)), (7, (7, 8))], 0.5) == [2, 1, 0]
+    assert outward([(0, (0, 5)), (3, (-1, 3))], 0.5) is None                                                  # each passes the other
 
 
 def test_lanes_are_shared_by_what_does_not_meet():

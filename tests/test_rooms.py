@@ -230,6 +230,7 @@ def test_a_fixed_slab_stays_put_and_fails_when_the_rooms_outgrow_it():
     g = sample_graph()
     g.set("slab_fixed_flag", 1)
     g.set("slab_fixed_length_m", g.get("rooms_length_m") + 1)
+    g.set("slab_fixed_width_m", g.get("rooms_width_m"))
     assert g.get("slab_length_m") == g.get("slab_fixed_length_m")
     # The slab reaches past the lobby and the high bay, so their outside doors open onto floor in no room.
     assert [n.name for n in g.violations()] == ["doors_join_ok"]

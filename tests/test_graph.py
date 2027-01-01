@@ -13,8 +13,8 @@ from sample_design import sample_graph
 def g():
     """The data hall graph, fresh for every test. Tests set the inputs they rely on."""
     graph = build_graph()
-    for name in ("end_clearance_m", "door_end_clearance_m"):
-        graph.set(name, 1.5)                         # so the hall is 15 m x 35.4 m = 531 m²
+    for name, value in {"end_clearance_m": 1.5, "door_end_clearance_m": 1.5, "side_clearance_m": 1.5, "cold_aisle_m": 1.2, "hot_aisle_m": 1.2}.items():
+        graph.set(name, value)                       # so the hall is 15 m x 35.4 m = 531 m²
     return graph
 
 

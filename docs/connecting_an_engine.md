@@ -13,7 +13,7 @@ In the studio, open **Exchange with the disciplines' engines** and download your
 The file holds everything the template says your discipline reads: the project's values, the rack layout, the rooms, the doors with the floor to keep clear at each (`keep_clear`), the yards and routes with where each comes up inside (`comes_up`), and the other disciplines' equipment. What hasn't arrived yet says what to assume for now:
 
 ```yaml
-version: v1e543d-671977-7d862e-f01bdd-aef7b7-cae60a-63e1e5
+version: ve2a0b2-92f5c2-7d862e-a7fd09-c72626-bf52c2-695cd5
 inputs:
   cooling_loads: {liquid: 7000.0, air: 3000.0}
   electrical_equipment:
@@ -27,7 +27,7 @@ Lengths are in m, weights in kg, power and cooling in kW.
 ```yaml
 discipline: mechanical
 source: your engine and its version
-made_from: v1e543d-671977-7d862e-f01bdd-aef7b7-cae60a-63e1e5     # copy of the inputs' version
+made_from: ve2a0b2-92f5c2-7d862e-a7fd09-c72626-bf52c2-695cd5     # copy of the inputs' version
 items:
   - id: CH-1
     type: chiller
