@@ -62,7 +62,7 @@ def test_open_ground_is_kept_clear_beside_the_hall(tmp_path):
 
 def test_free_floor_is_used_before_open_ground(tmp_path):
     g = build_graph()
-    g.set("it_load_kw", 8500)                        # the sample with a hall shorter than the rooms beside it
+    g.set("it_load_kw", 7000)                        # the sample with a hall shorter than the rooms beside it
     needs = lambda: g.get("data_hall_width_m") / 2
     plan = SitePlan(g)
     free = g.get("slab_width_m") - g.get("data_hall_y_end_m")

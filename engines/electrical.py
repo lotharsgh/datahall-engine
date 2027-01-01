@@ -166,15 +166,18 @@ def nearest_last(g, inputs, units, cells, cuts, each, homes, route, banks, apart
     """Number the UPS units so that their busways in don't cross, the farthest from the electrical room first: ([UPS, ...], [batteries, ...], [disconnects, ...], sides).
 
     `sides` is the side of its duct bank that a block's first UPS comes from, 1 or -1. Both ways round are tried for the
-    blocks and for each bank, and the one with the fewest crossings wins.
+    blocks and for each bank, row by row too where the busways come down between two rows, and the one with the fewest crossings wins.
     """
     home, room, count = inputs["rooms"][route["to"]], homes[0][1], len(units) // each
     axis = "y" if room["length"] <= room["width"] else "x"                   # the way the rows of UPS units run
     middle = lambda area, k: sum(span(area, k)) - span(area, k)[1] / 2
     far = lambda n: abs(units[n]["position"][axis] - middle(home, axis))
+    across = "x" if axis == "y" else "y"
     order = sorted(range(len(units)), key=lambda n: (-round(far(n), 3), n))
-    blocks, best = [order[n * each:(n + 1) * each] for n in range(count)], None
-    for turned in (False, True):
+    short = [n for n in order if units[n]["position"][across] < middle(home, across)]                 # a row to one side of the busways' way down the room: its nearest first
+    orders = [order] + ([short[::-1] + [n for n in order if n not in short], [n for n in order if n not in short][::-1] + short] if 0 < len(short) < len(order) else [])
+    best = None
+    for blocks, turned in [([o[n * each:(n + 1) * each] for n in range(count)], turned) for o in orders for turned in (False, True)]:
         found = put_in_order(units, cells, cuts, [n for block in (blocks[::-1] if turned else blocks) for n in block])
         for side in (1, -1):
             try:

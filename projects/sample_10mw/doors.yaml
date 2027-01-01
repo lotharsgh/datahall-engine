@@ -10,14 +10,14 @@
 doors:                          # clear openings; centered on the shared wall unless offset is given
   - {between: [outside_x1, high_bay], width: 12 ft, height: 14 ft, kind: roll_up, egress: false, source: "TBD: architect", assumption: "placeholder; roll-up truck door, not counted as a way out"}
   - {between: [high_bay, corridor], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [corridor, hall_entry], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [hall_entry, data_hall], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [data_hall, outside_x0], width: 3 ft, height: 7 ft, one_way: true, offset: door_data_hall_outside_x0_wall_m - door_data_hall_outside_x0_width_m - side_clearance_m,
-     source: "TBD: architect", assumption: "placeholder; out only, for security, at the far end from the hall entry"}
+  - {between: [corridor, data_hall], width: 90 in, height: 9 ft, offset: side_clearance_m, source: "TBD: architect", assumption: placeholder}
+  - {between: [data_hall, corridor], name: hall_far_end, width: 3 ft, height: 7 ft, one_way: true, offset: door_hall_far_end_wall_m - door_hall_far_end_width_m - side_clearance_m,
+     source: "TBD: architect", assumption: "placeholder; out only, for security, at the far end of the hall from the rack door"}
   - {between: [mechanical, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, offset: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [high_bay, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [hall_entry, ups_battery], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [electrical, ups_battery], width: 90 in, height: 9 ft, offset: 8 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [ups_battery, outside_x0], width: 3 ft, height: 7 ft, offset: door_ups_battery_outside_x0_wall_m - door_ups_battery_outside_x0_width_m - 1.5 * door_side_margin_m, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, janitor], width: 32 in, height: 7 ft, source: "TBD: architect", assumption: placeholder}

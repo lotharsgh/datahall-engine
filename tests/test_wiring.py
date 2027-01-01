@@ -33,6 +33,28 @@ def test_every_ups_is_wired_in_and_out_and_every_rack_is_fed(sample):
             assert r.start == f"BANK-{(int(r.end.split('-')[1]) + 1) // 2}"
 
 
+def busway_length(model):
+    """All the busway, in m."""
+    runs = [[dict(zip("xyz", p)) for p in model.points[r.id]] for r in model.runs if r.type == "busway"]
+    return sum(sum(abs(b[k] - a[k]) for k in "xyz") for path in runs for a, b in zip(path, path[1:]))
+
+
+def test_a_ups_room_next_to_electrical_keeps_the_busway_short(sample):
+    assert busway_length(sample) < 975               # 3,115 ft; it was 4,321 ft with the UPS room across the data hall
+    ways_in = [[dict(zip("xyz", p)) for p in sample.points[r.id]] for r in sample.runs if r.id.startswith("IN-")]
+    hall = sample.room_of["data_hall"]
+    assert len(ways_in) == 14 and crossings(ways_in) == 0 and max(p["x"] for path in ways_in for p in path) < hall.x       # none goes over the hall
+
+
+@pytest.mark.parametrize("mw", [1, 3, 6])
+def test_a_ups_room_next_to_electrical_fits_smaller_loads(mw):
+    g = build_graph()
+    g.set("it_load_kw", mw * 1000)
+    g.project.given["it_load"] = mw * 1000
+    model = Joined(run(g.project, g), g, g.project)
+    assert model.findings() == [] and fed(model) == g.get("racks")
+
+
 @pytest.mark.parametrize("arrangement", ["left", "right"])
 def test_it_fits_other_buildings_too(tmp_path, arrangement):
     p, g = hall(tmp_path / "hall", 10000, arrangement=arrangement)
@@ -150,9 +172,6 @@ def test_the_ways_in_are_in_order_and_never_cross(sample):
     paths, ids = plan(sample, "IN-")
     assert len(paths) == 14 and crossings(paths) == 0
     assert {round(sample.bends(sample.entries[k])) for k in ids} == {4}                                      # up, over, along, across and down
-    place = lambda n: sample.entries[f"UPS-{n}"].position.y
-    far = [max(place(2 * bank - 1), place(2 * bank)) for bank in range(1, 8)]
-    assert far == sorted(far, reverse=True)          # bank 1 goes to the farthest pair, bank 2 to the next
     for k in ids:                                    # all at one height until they come down
         assert len({round(z, 4) for _, _, z in sample.points[k][1:-1]}) == 1
 
@@ -162,9 +181,9 @@ def test_the_farthest_ups_feeds_the_farthest_racks(sample):
     for r in sample.runs:
         if r.id.startswith("ROW-"):
             rows.setdefault(int(r.start.split("-")[1]), []).append(int(r.id.split("-")[1][:-1]))
-    by_distance = sorted(rows, key=lambda n: (sample.entries[f"UPS-{n}"].position.y, sample.entries[f"UPS-{n}"].position.x))
+    by_distance = sorted(rows, key=lambda n: sample.points[f"OUT-{n}"][0][1])
     firsts = [min(rows[n]) for n in by_distance]
-    assert firsts == sorted(firsts) and max(rows[1] + rows[2]) == 13
+    assert firsts == sorted(firsts) and max(rows[by_distance[-1]]) == 13
     live, _ = plan(sample, "OUT-")
     assert crossings([p for p, k in zip(live, plan(sample, "OUT-")[1]) if sample.entries[k].note.startswith("feeds")]) == 0
 

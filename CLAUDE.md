@@ -75,7 +75,7 @@ exits:                       # doors that must lead outside; apart is a fraction
   - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code"}
 
 routes:                      # a load, and the rooms it passes through in order
-  - {name: racks, label: Racks, through: [outside_x1, high_bay, corridor, hall_entry, data_hall],
+  - {name: racks, label: Racks, through: [outside_x1, high_bay, corridor, data_hall],
      width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: 8 ft, source: "TBD: architect"}
 ```
 
