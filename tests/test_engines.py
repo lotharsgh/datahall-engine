@@ -29,7 +29,7 @@ from view import in_words, scene
 from workflow import Workflow, inputs_text, report, schedule_rows
 
 ROOT = Path(__file__).parent.parent
-GIVEN = {"future": {"design_for_it": False}, "project": "Test hall", "source": "the client", "it_load": 10000, "location": "here",
+GIVEN = {"changes": [{"name": "most_loaded", "value": 1, "reason": "the frozen building's rooms are for units at their full rating"}], "future": {"design_for_it": False}, "project": "Test hall", "source": "the client", "it_load": 10000, "location": "here",
          "equipment": {"chiller": "TCAA220", "dry_cooler": "LVZ140", "generator": "20V4000 DS2800", "transformer": "Prolec GE 2500",
                        "switchgear": "LV 4000 A", "ups": "MegaFlex 1200", "pump": "1500 gpm"}}
 RULES = EngineRules.model_validate(read_yaml(mechanical.RULES))
@@ -44,7 +44,7 @@ def this(**more):
 def big_site(change=lambda site: None):
     """A site layout with yards big enough for the equipment, as plain data."""
     data = deepcopy(SITE)
-    data["yards"][0] |= {"length": "130 ft", "width": "110 ft"}
+    data["yards"][0] |= {"length": "144 ft", "width": "110 ft"}
     data["yards"][1] |= {"length": "130 ft", "width": "100 ft"}
     data["routes"][1]["side_by_side"] += ["warm water supply", "warm water return"]
     data["routes"][1] |= {"to": "high_bay", "enters": "outside_y0"}      # the frozen mechanical room is too small for the pumps
@@ -615,7 +615,7 @@ def run_page(monkeypatch, tmp_path):
 
 def test_the_studio_runs_the_stand_in_and_says_what_no_longer_fits(run_page):
     words = lambda: " ".join(e.value for e in [*run_page.markdown, *run_page.caption])
-    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "6 generators" in words() and "11.8 MW running" in words() and "outside its yard" not in words()
+    assert "5 dry coolers, 5 chillers, 7 pumps" in words() and "7 generators" in words() and "11.8 MW running" in words() and "outside its yard" not in words()
     assert len(drawn(run_page, "chiller")) == 5
     run_page.slider(key="it_load_kw").set_value(20).run()
     assert not run_page.exception
@@ -645,7 +645,7 @@ def test_a_design_uploaded_to_the_studio_takes_the_stand_ins_place(monkeypatch, 
 # ---------------------------------------------------------------- electrical, and the two together
 
 ELECTRICAL = EngineRules.model_validate(read_yaml(electrical.RULES))
-LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "battery_time": (5, "", "t"), "mechanical_kw": (1255, "kW", "t")}
+LOADS = {"it_load_kw": (10000, "kW", "t"), "spares": (1, "pieces", "t"), "utility_v": (14400, "V", "t"), "battery_time": (5, "", "t"), "most_loaded": (0.8, "", "t"), "mechanical_kw": (1255, "kW", "t")}
 
 
 @pytest.mark.parametrize("ex", [pytest.param(e, id=f"{n}-{e.node}") for n, e in enumerate(ELECTRICAL.examples, 1)])
@@ -670,8 +670,8 @@ def both(tmp_path):
 
 def test_power_comes_in_blocks_with_a_spare(both):
     _, _, e, _ = both
-    assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "panel": 6}
-    assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12"}
+    assert kinds(e) == {"switchgear": 6, "transformer": 6, "generator": 6, "ups": 12, "battery": 12, "battery disconnect": 12, "panel": 6}
+    assert {i.id for i in e.items if i.spare} == {"SG-6", "TX-6", "GEN-6", "DB-6", "UPS-11", "UPS-12", "BAT-11", "BAT-12", "DS-11", "DS-12"}
     assert e.assumption == "11.8 MW running; 471 A from the utility at 14.4 kV" and "not for design" in e.source
 
 
@@ -710,14 +710,14 @@ def test_the_panel_schedule_lists_every_cooling_unit_once(both):
 
 def test_the_duct_banks_lie_side_by_side_at_their_least_spacing(both):
     _, _, e, model = both
-    banks = [model.solids[r.id] for r in e.runs]
+    banks = [model.solids[r.id] for r in e.runs if r.type == "duct bank"]
     assert len(banks) == 6
     for a, b in zip(banks, banks[1:]):
         assert min(solids.gap(p, q) for p in a for q in b) == pytest.approx(0.3048)
 
 
 def test_a_seventh_block_breaks_what_the_architect_gave(tmp_path):
-    g, project = building(tmp_path, it_load_kw=11000), this(it_load="11 MW")
+    g, project = building(tmp_path, lambda site: site["yards"][0].update(length="130 ft"), it_load_kw=11000), this(it_load="11 MW")
     m, e = run(project, g)
     messages = [f.message for f in Joined([m, e], g, project).findings()]
     assert kinds(e)["generator"] == 7
@@ -743,11 +743,46 @@ def test_what_stops_the_electrical_engine_is_said(tmp_path):
 
 
 def test_a_block_with_more_cooling_on_it_carries_fewer_racks():
-    v = {"it_per_block_kw": 2000, "ups_loss_share": 0.04, "block_kw": 2500, "other_per_block_kw": 20, "ups_per_block": 2, "ups_kw": 1200}.get
+    v = {"it_per_block_kw": 2000, "ups_loss_share": 0.04, "block_load_kw": 2500, "other_per_block_kw": 20, "ups_per_block": 2, "ups_most_kw": 1200}.get
     assert electrical.share_racks(v, [300, 300]) == [2000, 2000]                                               # alike when it fits: 2080 + 20 + 300
     shares = electrical.share_racks(v, [500, 200, 200])
     assert shares[0] == pytest.approx(1980 / 1.04) and sum(shares) == pytest.approx(6000)                     # 2500 - 20 - 500 = 1980 for its UPS units
     assert shares[1] == shares[2] and electrical.share_racks(v, [500, 500]) is None                           # nowhere for the rest to go
+
+
+def test_nothing_is_loaded_past_the_projects_share(tmp_path):
+    g, p = building(tmp_path), this(changes=[])
+    m, e = run(p, g)
+    drawn = lambda i: sum(f.power for f in e.feeds if f.start == i.id and f.power)
+    loads = {i.id: drawn(i) / i.gives.power for i in e.items if i.type in ("generator", "transformer", "switchgear", "ups") and drawn(i)}
+    assert len(loads) > 20 and max(loads.values()) <= 0.8 and "overloaded" not in {f.check for f in Joined([m, e], g, p).findings()}
+    full = run(this(), g)                            # the same building, designed to the full ratings
+    assert "and the project allows 80%" in " ".join(f.message for f in Joined(full, g, p).findings() if f.check == "overloaded")
+    assert not [f for f in Joined(full, g, this()).findings() if f.check == "overloaded"]
+
+
+def test_a_block_is_no_bigger_than_its_transformer(tmp_path):
+    p = this(changes=[], equipment=GIVEN["equipment"] | {"generator": "C175-20"})                             # 4,000 kW behind 2,500 kVA
+    e = run(p, building(tmp_path))[1]
+    assert {i.gives.power for i in e.items if i.type == "transformer"} == {2500} and {i.gives.power for i in e.items if i.type == "generator"} == {4000}
+    assert max(f.power for f in e.feeds if f.start.startswith("TX")) <= 2000
+
+
+def test_batteries_are_no_help_without_cooling(tmp_path):
+    g = building(tmp_path)
+    def told(**given):
+        """(what is wrong, what is still to settle) about the cooling when the utility is lost."""
+        model = Joined(run(this(), g), g, this(**given))
+        return [f.message for f in model.findings() if f.check == "no cooling"], [f.message for f in model.to_settle()]
+    wrong, unsettled = told(battery_for="generators")
+    assert not wrong and "batteries carry the racks for 5 minutes, but 4 dry coolers, 4 chillers" in unsettled[0] and "(cooling_back) and" in unsettled[0]
+    assert "what the battery time is for" in told()[1][0]
+    assert told(battery_for="generators", cooling_back=1, racks_without_cooling=2) == ([], [])
+    wrong, unsettled = told(battery_for="controlled shutdown", battery_time=10, racks_without_cooling=2)
+    assert "no cooling for 5 minutes, and the racks can go 2 minutes without" in wrong[0] and not unsettled                 # the building's time, as the studio's slider has it
+    m, e = run(this(), g)
+    kept = [f.model_copy(update={"start": "UPS-1"}) if f.end[:2] in ("CH", "DC", "WW") else f for f in e.feeds]
+    assert Joined([m, e.model_copy(update={"feeds": kept})], g, this()).to_settle() == []                     # all of it on batteries
 
 
 def test_half_liquid_overloads_no_block(tmp_path):

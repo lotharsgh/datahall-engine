@@ -11,14 +11,14 @@ discipline: architectural
 rooms:
   - {name: data_hall, purpose: racks, label: Data hall, ceiling: hall_ceiling_m, x: {after: outside}, y: {after: [electrical, mechanical]}, length: hall_length_m, width: hall_width_m,
      source: racks and clearances, assumption: as big as the rack layout needs; enter a size here and the racks must fit in it}
-  - {name: electrical, purpose: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: 20 ft, width: 28 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
-  - {name: mechanical, purpose: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: hall_entry_x_end_m - mechanical_x_m, width: 28 ft, source: "TBD: architect",
+  - {name: electrical, purpose: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: 20 ft, width: 29 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: mechanical, purpose: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: hall_entry_x_end_m - mechanical_x_m, width: 29 ft, source: "TBD: architect",
      assumption: "placeholder; runs from electrical to the far side of the hall entry, so all the pumps fit on its inner wall, as deep as the high bay; includes the fire riser"}
   - {name: hall_entry, label: Hall entry, ceiling: passage_ceiling_m, x: {after: data_hall}, y: {after: high_bay}, length: 30 ft, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: ups_battery, purpose: ups, label: UPS / battery, x: {align: hall_entry}, y: {after: hall_entry}, length: 30 ft, width: 75 ft, floor_load: 240 psf, source: "TBD: architect",
+  - {name: ups_battery, purpose: ups, label: UPS / battery, x: {align: hall_entry}, y: {after: hall_entry}, length: 30 ft, width: 87 ft, floor_load: 240 psf, source: "TBD: architect",
      assumption: "placeholder; two aisles, each with UPS units on one side and their batteries on the other. The heaviest are the battery cabinets: 268 psf where they stand, about 225 psf under their pad, with the pad"}
   - {name: telecom, label: Telecom, ceiling: finished_ceiling_m, x: {align: hall_entry}, y: {after: ups_battery}, length: 30 ft, width: 27 ft, source: "TBD: architect", assumption: placeholder size}
-  - {name: high_bay, label: High bay, x: {after: mechanical}, y: {after: outside}, length: storage_x_end_m - high_bay_x_m, width: 28 ft, height: 20 ft,
+  - {name: high_bay, label: High bay, x: {after: mechanical}, y: {after: outside}, length: storage_x_end_m - high_bay_x_m, width: 29 ft, height: 20 ft,
      floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check"}
   - {name: corridor, label: Corridor, ceiling: passage_ceiling_m, x: {after: [ups_battery, hall_entry, telecom]}, y: {after: high_bay}, length: 12 ft,
      width: "max(data_hall_y_end_m, telecom_y_end_m, lobby_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: placeholder; runs to the far end of the building}

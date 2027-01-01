@@ -8,7 +8,7 @@ def test_scene_lists_layers_in_standard_order_with_their_styles():
     s = scene(build_graph())
     drawn = [l["name"] for l in s["layers"]]
     assert drawn == [n for n in DRAWING.layers if n in drawn]                   # a schedule may be empty: no layer then
-    assert set(DRAWING.layers) - set(drawn) <= {"doors", "door_swings", "open_sides", "windows", "pads"}
+    assert set(DRAWING.layers) - set(drawn) <= {"doors", "door_swings", "open_sides", "windows", "pads", "work_fronts"}
     racks = next(l for l in s["layers"] if l["name"] == "racks")
     assert len(racks["boxes"]) == 250
     assert racks["color"] == DRAWING.layers["racks"].color

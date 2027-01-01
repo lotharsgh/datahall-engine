@@ -407,8 +407,8 @@ def future_words(model):
     for who, l in more if future.power_and_cooling else []:
         where = "Lay now" if l.kind in future.stubbed_in else "Not laid now, so to be dug in later"
         lines.append(f"- {where}: {l.more} more {l.kind}{f', {l.note}' if l.note else ''} [{who}]")
-    if any(l.kind in future.stubbed_in for _, l in more):
-        lines.append("- They aren't drawn yet.")
+    if model.stubs:
+        lines.append(f"- Drawn under today's, capped below the floor: {len(model.stubs)}. Where they come up is for whoever designs the growth.")
     return lines[0] + ("\n\n" + "\n".join(lines[1:]) if lines[1:] else "")
 
 
@@ -430,6 +430,9 @@ def report(project, designs, g):
     problems = model.findings()
     parts += ["## Checks across disciplines",
               "\n".join(f"- FAIL {f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in problems) or "Nothing wrong found."]
+    unsettled = model.to_settle()
+    if unsettled:
+        parts += ["## Still to settle", "\n".join(f"- {f.check}: {f.message} [{', '.join(f.disciplines)}]" for f in unsettled)]
     waiting = [f"- {n} items, spares included, need {kw:,.0f} kW of {kind} from {who}, which hasn't sent a design yet" for who, kind, n, kw in model.waiting()]
     if waiting:
         parts += ["## Waiting", "\n".join(waiting)]

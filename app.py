@@ -976,6 +976,8 @@ def results(g, model, work, stopped):
         st.warning(f"**Out of date:** the {s.discipline} design. Since it was made, {'; '.join(s.changed)}.")
     for text in [*site, *joined]:
         st.markdown(f":red[**FAIL** {text}]")
+    for f in model.to_settle() if model else []:
+        st.warning(f"**Still to settle:** {f.message}.")
     for d in model.designs if model else []:
         kinds = {}
         for i in d.items:

@@ -13,7 +13,7 @@ In the studio, open **Exchange with the disciplines' engines** and download your
 The file holds everything the template says your discipline reads: the project's values, the rack layout, the rooms, the doors with the floor to keep clear at each (`keep_clear`), the yards and routes with where each comes up inside (`comes_up`), and the other disciplines' equipment. What hasn't arrived yet says what to assume for now:
 
 ```yaml
-version: v32ea74-4d3415-7d862e-bd7dae-67b045-371dc7-4a462a
+version: v88b9f2-4ed14d-7d862e-f382ce-f7bac3-9af7ef-b62f67
 inputs:
   cooling_loads: {liquid: 7000.0, air: 3000.0}
   electrical_equipment:
@@ -27,7 +27,7 @@ Lengths are in m, weights in kg, power and cooling in kW.
 ```yaml
 discipline: mechanical
 source: your engine and its version
-made_from: v32ea74-4d3415-7d862e-bd7dae-67b045-371dc7-4a462a     # copy of the inputs' version
+made_from: v88b9f2-4ed14d-7d862e-f382ce-f7bac3-9af7ef-b62f67     # copy of the inputs' version
 items:
   - id: CH-1
     type: chiller
@@ -46,6 +46,9 @@ feeds:                                   # what feeds what, whether or not its p
 - A plain number is in the units above; or write the unit: `27 ft`, `88 in`, `1 MW`, `300 tons`.
 - A run that follows one of the site's routes gives only its size. The platform works out its path and how deep it has to be. Give `top` as well, such as `top: 5 ft below ground`, to put it deeper, and `comes_up: false` to leave it under the floor for another run to go on from.
 - Measurements only, never a formula.
+- `gives` is the full rating. The project says how much of it may be drawn from a transformer, generator, switchgear or UPS (`most_loaded` in the inputs, usually 0.8), and the platform checks that.
+- `front: {side: x1, space: 48 in}` keeps the floor clear on the side a unit is worked on from, and `headroom: 18 in` keeps the space above it clear of everything but its own pipes and cables.
+- What your engine can't decide yet goes in `unsettled`, a line of text each. It is shown as still to settle, not as a failure; use `problems` for what is wrong.
 - `made_from` is optional. With it, the platform says when your design is out of date and which input changed. Without it, the design is still used and checked.
 
 ## 3. Send it back

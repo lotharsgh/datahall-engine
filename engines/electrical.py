@@ -13,6 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 
 from engines.common import along_walls, both_ways, door_fronts, fair, grown, ranks, rooms_for, row, says, size, sizing, slots, span
+from engines.wiring import NoRoom, Unit, dc, wire
 from rooms import SIDES
 from units import in_mw, read_yaml
 
@@ -58,8 +59,8 @@ def share_out(loads, boards):
 
 
 def block_holds(v, other):
-    """The most a block can send to the racks beside so much cooling equipment, in kW: what its rating leaves, or its UPS units'."""
-    return min((v("block_kw") - v("other_per_block_kw") - other) / (1 + v("ups_loss_share")), v("ups_per_block") * v("ups_kw"))
+    """The most a block can send to the racks beside so much cooling equipment, in kW: what its share of its rating leaves, or its UPS units'."""
+    return min((v("block_load_kw") - v("other_per_block_kw") - other) / (1 + v("ups_loss_share")), v("ups_per_block") * v("ups_most_kw"))
 
 
 def share_racks(v, others):
@@ -80,12 +81,12 @@ def share_racks(v, others):
 
 
 def ups_rows(v, g, homes, fronts, total, on_pad, heat):
-    """The UPS units and their batteries in rows down the rooms: ([UPS, ...], [batteries, ...]), in the same order.
+    """The UPS units and their batteries in rows down the rooms: ([UPS, ...], [batteries, ...], [battery disconnects, ...]), in the same order.
 
     Each row of UPS units faces its own batteries across an aisle, so that both can be worked on from the front. The
     next row is the other way round, back to back with it. A room takes as many rows side by side as it needs and
     holds, with a walk between their aisles at the door's end, and the next room takes the rest. Those with no place
-    go on past the end of a row, where the platform's checks find them.
+    go on past the end of a row, where the platform's checks find them. A battery's disconnect stands at its end.
 
     Args:
         v, g: The rules' values, and their Graph.
@@ -122,24 +123,28 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
         lines += mine
     for _ in range(left):                            # no room for these
         min(lines, key=lambda line: line["count"] - line["holds"])["count"] += 1
-    units, cells = [], []
+    units, cells, cuts = [], [], []
 
     def stand(line, mark, kind, number, at, unit, toward, **more):
         """One unit, `at` down the room, facing the aisle: the way its axis runs for a `toward` of 1, or the other for 0."""
-        axis, across = line["axis"], line["at"][kind]
+        axis, across = line["axis"], line["at"]["ups" if kind == "ups" else "battery"]
         x, y, dx, dy = (across, at, unit[1], unit[0]) if axis == "x" else (at, across, unit[0], unit[1])
         return {"id": f"{mark}-{number}", "type": kind, "room": line["name"], "bottom": on_pad, "position": {"x": x, "y": y},
                 "size": {"length": dx, "width": dy, "height": unit[2]}, "front": {"side": f"{axis}{toward}", "space": v("ups_front_m")}} | more
 
     cabinets = int(v("battery_cabinets"))
-    lineup, told = [v("battery_row_m"), *battery[1:]], says(g, "battery")
+    lineup, cut, told = [cabinets * battery[0], *battery[1:]], size(v, "disconnect"), says(g, "battery")
     told |= {"weight": told["weight"] * cabinets} if "weight" in told else {}
     for line in lines:
         for at in slots(line["begin"], line["begin"] + line["long"], each, v("ups_gap_m"), line["shut"], line["count"]):
-            units.append(stand(line, "UPS", "ups", len(units) + 1, at + (each - ups[0]) / 2, ups, line["toward"], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat))
-            cells.append(stand(line, "BAT", "battery", len(cells) + 1, at + (each - lineup[0]) / 2, lineup, 1 - line["toward"], **told,
+            units.append(stand(line, "UPS", "ups", len(units) + 1, at + (each - ups[0]) / 2, ups, line["toward"], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat, headroom=v("ups_headroom_m")))
+            begins = at + (each - v("battery_row_m")) / 2
+            cells.append(stand(line, "BAT", "battery", len(cells) + 1, begins, lineup, 1 - line["toward"], **told,
                                note=f"{cabinets} cabinets side by side, {v('battery_time'):g} minutes for UPS-{len(units)}"))
-    return units, cells
+            cuts.append(stand(line, "DS", "battery disconnect", len(cuts) + 1, begins + lineup[0], cut, 1 - line["toward"], note=f"for the batteries of UPS-{len(units)}"))
+            if line["toward"] == 0:                  # its front is in line with the batteries', on the aisle
+                cuts[-1]["position"][line["axis"]] += battery[1] - cut[1]
+    return units, cells, cuts
 
 
 def blocks_in_yard(v):
@@ -206,6 +211,39 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
     return found
 
 
+def busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, apart):
+    """The overhead busway from the duct banks to every UPS and on to the racks: [run, ...], as wiring.wire() lays it out.
+
+    Args:
+        g, inputs: The rules' Graph, and what the engine read.
+        units: The UPS units as the design holds them, `each` for every block.
+        racks_on: What each block sends to the racks, in kW; the first `live` of them run.
+        racks, homes: The data hall's name, and the UPS rooms.
+        route, banks, apart: The duct banks' route, the floor they come up through, and the space between them.
+    """
+    v, rooms, layout = g.get, inputs["rooms"], inputs["rack_layout"]
+    name, room = homes[0]
+    if any(u["room"] != name for u in units):
+        raise NoRoom("there is more than one UPS room")
+    inward = lambda side: (1 - 2 * side[1], 0) if side[0] == "x" else (0, 1 - 2 * side[1])                 # going into the building by a side
+    dot = lambda a, b: a[0] * b[0] + a[1] * b[1]
+    to_left = lambda way: (-way[1], way[0])
+    (a, b), last = inward(SIDES[route["leaves"]["first_toward"]]), to_left(inward(SIDES[route["enters"]]))
+    on_left = dot((-a, -b), to_left(inward(SIDES[inputs["site_layout"]["yards"][route["from"]]["side"]]))) > 0           # the first bank stays on the same hand round a corner
+    first_low = (sum(last) > 0) != on_left
+    beside, pad = "y" if route["enters"].startswith("outside_x") else "x", inputs["project_inputs"]["pad_height"]
+    made, risers = [], {}
+    for n, u in enumerate(units):
+        block, kth = n // each, n % each
+        start, pitch = span(banks, beside)[0] + v("bank_width_m") / 2 + (block if first_low else len(units) // each - 1 - block) * (v("bank_width_m") + apart), min(v("busway_width_m") + v("busway_gap_m"), v("bank_width_m") / each)
+        middle = {beside: start + (kth - (each - 1) / 2) * pitch}
+        across = "x" if beside == "y" else "y"
+        middle[across] = span(banks, across)[0] + v("bank_width_m") / 2
+        risers[n + 1] = middle["x"], middle["y"]
+        made.append(Unit(n + 1, block, {**u["position"], **u["size"]}, pad + v("ups_height_m"), racks_on[block] / each / layout["kw_per_rack"] if block < live else 0.0))
+    return wire(v, made, rooms[racks], [room, rooms[racks], rooms[route["to"]]], layout | {"hall": racks}, risers, rooms[route["to"]], beside, lambda m: g.shown(m, "m"))
+
+
 def design(data):
     """The electrical design, as plain data in the shared form.
 
@@ -229,7 +267,8 @@ def design(data):
         mechanical, whose = sum(kw for _, kw in running), "mechanical design"
     read = {
         "it_load_kw": (project["it_load"], "kW", "project"), "spares": (project["spares"], "pieces", "project"),
-        "utility_v": (project["utility_voltage"], "V", "project"), "battery_time": (project["battery_time"], "", "project"), "mechanical_kw": (mechanical, "kW", whose)}
+        "utility_v": (project["utility_voltage"], "V", "project"), "battery_time": (project["battery_time"], "", "project"),
+        "most_loaded": (project["most_loaded"], "", "project"), "mechanical_kw": (mechanical, "kW", whose)}
     for more in range(TRIES):                        # one more block each time, until none is overloaded
         g = sizing(RULES, "electrical", read, project.get("equipment"), {"more_blocks": more})
         v, served = g.get, {n: [] for n in range(int(g.get("blocks")))}
@@ -254,8 +293,10 @@ def design(data):
     holds, deep = max(1, int((along + gap + 1e-6) // pitch)), max(1, int((across + lane + 1e-6) // (sum(depths) + 2 * gap + lane)))
     counts = fair(blocks, min(math.ceil(blocks / holds), deep))                             # more rows of blocks only when one is too long and there is depth for them
     near = ranks(yard, side, depths * len(counts), [gap, gap, lane] * len(counts))
-    full, place = {"power": v("block_kw")}, {"room": route["from"]}
-    kinds = [("SG", "switchgear", switchgear, {"gives": full, "needs": full}), ("TX", "transformer", transformer, {"gives": full}), ("GEN", "generator", generator, {"gives": full})]
+    on_block = [racks_on[n] * (1 + v("ups_loss_share")) + sum(kw for _, kw in served[n]) + (v("other_per_block_kw") if n < live else 0.0) for n in served]
+    place = {"room": route["from"]}
+    holds_kw = {"power": v("switchgear_a") * v("root_three") * v("service_v") / v("watts_per_kilowatt")}       # power factor 1
+    kinds = [("SG", "switchgear", switchgear, {"gives": holds_kw}), ("TX", "transformer", transformer, {"gives": {"power": v("transformer_kva")}}), ("GEN", "generator", generator, {"gives": {"power": v("generator_kw")}})]
     ranked = [[unit for n, count in enumerate(counts) for unit in row(yard, side[0], near[3 * n + k], mark, kind, count, of, gap, pitch, sum(counts[:n]) + 1,
                                                                       **fields, **says(g, kind), **place)]
               for k, (mark, kind, of, fields) in enumerate(kinds)]
@@ -267,7 +308,7 @@ def design(data):
     homes, problems = rooms_for(inputs, "ups"), []
     if not homes:
         problems.append(f"no room in the layout has the purpose ups, so its {blocks * each} UPS units and their batteries have no place")
-    units, cells = ups_rows(v, g, homes, fronts, blocks * each if homes else 0, on_pad, heat)
+    units, cells, cuts = ups_rows(v, g, homes, fronts, blocks * each if homes else 0, on_pad, heat)
 
     # The electrical room: a distribution board for each block, along the walls away from where the duct banks come up.
     home, entry = rooms[route["to"]], SIDES[route["enters"]]
@@ -285,11 +326,12 @@ def design(data):
     link = lambda a, b, kw: feeds.append({"from": a, "to": b, "power": kw})
     for n in range(blocks):
         mark, idle = n + 1, n >= live
-        for unit in (*(rank[n] for rank in ranked), boards[n], *units[n * each:(n + 1) * each], *cells[n * each:(n + 1) * each]):
+        for unit in (*(rank[n] for rank in ranked), boards[n], *(u for of in (units, cells, cuts) for u in of[n * each:(n + 1) * each])):
             if idle:
                 unit["spare"] = True
-        link(f"TX-{mark}", f"SG-{mark}", v("block_kw"))
-        link(f"GEN-{mark}", f"SG-{mark}", v("block_kw"))
+        ranked[0][n]["needs"] = {"power": on_block[n]}
+        link(f"TX-{mark}", f"SG-{mark}", on_block[n])        # either one carries it all
+        link(f"GEN-{mark}", f"SG-{mark}", on_block[n])
         for u in units[n * each:(n + 1) * each]:
             if abs(racks_on[n] - v("it_per_block_kw")) > 1e-6:                 # it doesn't carry an even share
                 lost = racks_on[n] / each * v("ups_loss_share")
@@ -309,10 +351,18 @@ def design(data):
 
     runs = [{"id": f"BANK-{n + 1}", "type": "duct bank", "from": f"SG-{n + 1}", "to": route["to"], "route": name, "width": v("bank_width_m"),
              "height": v("bank_height_m"), "assumption": f"{v('conduits')} conduits, 4 in"} for n in range(blocks)]
+    wiring, unsettled = [], []
+    for battery, cut, ups in zip(cells, cuts, units):
+        wiring += dc(v, battery, cut, ups, ups["front"]["side"][0], project["pad_height"] + v("ups_height_m"))
+    if homes and racks:
+        try:
+            wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space)
+        except NoRoom as e:
+            unsettled.append(f"the busway from the duct banks to the UPS units and the racks isn't drawn: {e}")
     times = project["power_growth"]
     later = [grown_rules(read, g, times, extra).get for extra in (1, 0)] if times > 1 else [v, v]
     more = int(later[0]("blocks") - blocks)
     return {"discipline": "electrical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
             "assumption": f"{in_mw(v('total_kw'))} running; {v('site_a'):,.0f} A from the utility at {project['utility_voltage'] / 1000:g} kV",
-            "items": [i for rank in ranked for i in rank] + units + cells + boards, "runs": runs, "feeds": feeds, "schedules": {"panel": rows},
-            "space": space_for(v, *later, inputs, route, yard, counts, homes)} | ({"later": [{"kind": "duct banks", "more": more, "note": f"from {route['from']} to {route['to']}"}]} if more > 0 else {}) | ({"problems": problems} if problems else {})
+            "items": [i for rank in ranked for i in rank] + units + cells + cuts + boards, "runs": runs + wiring, "feeds": feeds, "schedules": {"panel": rows},
+            "space": space_for(v, *later, inputs, route, yard, counts, homes)} | ({"later": [{"kind": "duct banks", "more": more, "like": [r["id"] for r in runs], "note": f"from {route['from']} to {route['to']}"}]} if more > 0 else {}) | ({"problems": problems} if problems else {}) | ({"unsettled": unsettled} if unsettled else {})

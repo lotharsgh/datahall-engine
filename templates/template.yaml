@@ -10,6 +10,9 @@ project_inputs:                 # is: the kind of value. optional: the rule file
     - {name: rack_weight, is: weight, optional: true}             # when it is chosen, and until then white space
     - {name: liquid_cooled_share, is: share, optional: true}      # uses the stand-in rack in its rule file
     - {name: battery_time, is: minutes, optional: true}           # how long the batteries carry the whole load
+    - {name: battery_for, is: text, optional: true}               # why that long: generators (until they take over) or controlled shutdown
+    - {name: cooling_back, is: minutes, optional: true}           # from losing the utility until generators have the cooling running again
+    - {name: racks_without_cooling, is: minutes, optional: true}  # how long the racks can run with none
   site:
     - {name: location, is: text}
     - {name: frost_depth, is: length, optional: true}
@@ -88,7 +91,7 @@ from_the_building_model:        # sent by the rule files and schedules we alread
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
   mechanical_equipment: [chiller, dry cooler, pump, pump drive, cooling unit]
   piping: [chilled water supply, chilled water return, warm water supply, warm water return]
-  electrical_equipment: [transformer, generator, switchgear, ups, battery, panel]
+  electrical_equipment: [transformer, generator, switchgear, ups, battery, battery disconnect, panel]
   duct_banks: [duct bank, conduit]
   busway: [busway, cable tray]
 
@@ -96,11 +99,22 @@ brings:                         # who sends the runs that bring each thing, so n
   power: electrical
   cooling: mechanical
 
+most_loaded:                    # how much of its rating may be drawn from a kind of equipment, by the name under defaults; any other gives it all
+  transformer: most_loaded
+  generator: most_loaded
+  switchgear: most_loaded
+  ups: most_loaded
+
+outage:                         # when the utility is lost
+  on_batteries: [ups]           # what one of these feeds keeps running
+  cools: [chiller, dry cooler, pump]        # what has to keep running to cool the racks
+
 buried:                         # what a kind of run keeps to below ground, by the names under defaults
   duct bank: {cover: duct_bank_cover, apart: duct_bank_spacing}
 
 defaults:                       # the usual values; a project changes one by name and says why
   spares: {value: 1, is: count, assumption: "extra units of each kind of plant; 1 is N+1", source: "TBD: owner"}
+  most_loaded: {value: 0.8, is: share, assumption: "of its rating, the most to put on a transformer, generator, switchgear or UPS, also when a block has failed", source: "TBD: electrical engineer; a common design margin. For breakers NEC 215.3 asks the same of a load that runs for hours"}
   ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
   utility_voltage: {value: 14.4 kV, is: voltage, assumption: "between phases, from the utility", source: "TBD: utility company"}
   door_clear: {value: 3 ft, is: length, assumption: "floor kept clear in front of a door, or its swing when that is more", source: "TBD: architect"}

@@ -9,7 +9,7 @@ items:
     size: {length: 10 ft, width: 10 ft, height: 9 ft}
     weight: 15000 lb
     clearance: 10 ft
-    gives: {power: 2500 kW}
+    gives: {power: 3125 kW}             # 2500 kW is 80% of it
 
 runs:
   - id: DB-1

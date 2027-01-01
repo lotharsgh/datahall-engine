@@ -104,7 +104,7 @@ def layout_boxes(v):
             "slab": [(0.0, 0.0, -slab_t, L, W, slab_t)],
             "rooms": v["rooms"],
             "ceilings": v.get("ceilings", []),
-            "pads": [],
+            "pads": [], "work_fronts": [],
             "doors": v["doors"],
             "open_sides": v["open_sides"],
             "windows": v["windows"],
@@ -525,7 +525,7 @@ def _tip(model, key, reasons):
     entry, us = model.entries[key], load_settings().display.system == "us"
     kind = entry.type.upper() if DRAWING.equipment[entry.type].label.isupper() else entry.type
     head = f"{key} ({kind}{f', {entry.model}' if getattr(entry, 'model', '') else ''}{', spare' if getattr(entry, 'spare', False) else ''})"
-    does = []
+    does = ["laid now for later, and capped"] if key in model.stubs else []
     for says in ("gives", "needs"):
         for what, kw in (getattr(entry, says).amounts() if hasattr(entry, says) else {}).items():
             tons = f" ({kw / KW_PER_TON:,.0f} tons)" if us and what == "cooling" and says == "gives" else ""
@@ -607,6 +607,7 @@ def scene(g, model=None):
         shapes["routes"] = model.plan.boxes(sent=model.settled)["routes"]
     if model is not None:
         shapes["pads"] = [p.area.box(0.0, p.high) for p in model.pads]
+        shapes["work_fronts"] = [(*low, 0.0, *(b - a for a, b in zip(low, high)), MARKING) for low, high in model.fronts().values()]
     rb = DRAWING.rebar
     tubes = layout_tubes(v, rb.bend_segments, rb.lap_sleeve) if rb and rb.draw == "tubes" else {}
     layers = []
@@ -667,6 +668,7 @@ def scene(g, model=None):
             "dimensions": dimensions}
 
 
+MARKING = 0.02                                       # m: how thick a marking on the floor is drawn
 KW_PER_TON = 3.516853                                # of cooling: 12,000 BTU/h
 VIEWER_PAGE = Path(__file__).parent / "web" / "index.html"
 _SCENE_SLOT = '<script id="loader">'          # the scene goes in just before this tag

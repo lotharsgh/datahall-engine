@@ -20,6 +20,7 @@ SCHEDULE_TEMPLATES = ROOT / "templates" / "schedules"
 PROJECTS_DIR = ROOT / "projects"                    # one folder for each project; everything else is shared by all of them
 PROJECT_DIR = PROJECTS_DIR / "sample_10mw"           # the one that opens when none is named
 PROJECT_FILE = "project.yaml"                        # in its folder, beside layout, doors, windows and site
+BATTERY_FOR = ("generators", "controlled shutdown")   # why the batteries last as long as they do: until generators take over, or the computers are off
 PROJECT = "project_inputs"                           # what the project file itself sends
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
@@ -66,6 +67,12 @@ class Buried(Strict):
     apart: Name | None = None                        # least space to any other buried run
 
 
+class Outage(Strict):
+    """What keeps running when the utility is lost, by kind of item."""
+    on_batteries: list[str] = []
+    cools: list[str] = []
+
+
 class Template(Strict):
     """templates/template.yaml."""
     project_inputs: dict[Name, list[ProjectInput]]
@@ -74,6 +81,8 @@ class Template(Strict):
     made_of: dict[Name, list[str]] = {}
     brings: dict[Literal["power", "cooling"], Name] = {}
     buried: dict[str, Buried] = {}
+    outage: Outage = Outage()
+    most_loaded: dict[str, Name] = {}                # {kind of item: the share of its rating that may be drawn, under defaults}
     defaults: dict[Name, Default] = {}
 
     @model_validator(mode="after")
@@ -108,6 +117,14 @@ class Template(Strict):
             for n in (rule.cover, rule.apart):
                 if n is not None and (n not in self.defaults or self.defaults[n].is_ != "length"):
                     raise ValueError(f"buried: {kind}: '{n}' is not a length under defaults")
+        for kind in [*self.outage.on_batteries, *self.outage.cools]:
+            if kind not in kinds:
+                raise ValueError(f"outage: '{kind}' is not a kind under made_of")
+        for kind, n in self.most_loaded.items():
+            if kind not in kinds:
+                raise ValueError(f"most_loaded: '{kind}' is not a kind under made_of")
+            if n not in self.defaults or self.defaults[n].is_ != "share":
+                raise ValueError(f"most_loaded: {kind}: '{n}' is not a share under defaults")
         self.order()
         return self
 
@@ -273,6 +290,13 @@ class Project:
             raise ValueError(f"{file}: still needed: {', '.join(missing)}")
         for name, value in data.items():
             self.given[name] = self._read(file, name, inputs[name].is_, value)
+        why, lasts = self.given.get("battery_for"), self.given.get("battery_time")
+        if why is not None and why not in BATTERY_FOR:
+            raise ValueError(f"{file}: battery_for: '{str(why)[:40]}' is not one of {', '.join(BATTERY_FOR)}")
+        if lasts is not None and why is None:
+            raise ValueError(f"{file}: battery_time: say why that long, with battery_for: {' or '.join(BATTERY_FOR)}")
+        if why == "controlled shutdown" and lasts is None:
+            raise ValueError(f"{file}: battery_for: a controlled shutdown has no usual time; give battery_time, from the electrical engineer and the operator")
         self.worked_out = {"hall_space": self.future.data_hall.empty_space if self.future.data_hall else 1}
         self.changes = {}
         for c in listed:
@@ -282,6 +306,9 @@ class Project:
                 raise ValueError(f"{file}: changes: '{c.name}' is there twice")
             self._read(file, c.name, template.defaults[c.name].is_, c.value)
             self.changes[c.name] = c
+        for name in sorted({*template.most_loaded.values()}):
+            if self.value(name) <= 0:
+                raise ValueError(f"{file}: changes: {name}: give more than 0, or nothing may be loaded at all")
 
     @staticmethod
     def _read(file, name, kind, value):

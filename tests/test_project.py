@@ -123,6 +123,9 @@ def test_each_discipline_comes_after_those_it_waits_for():
     (lambda d: d["brings"].update(power="utility"), "brings: power: 'utility' is not a discipline"),
     (lambda d: d["buried"].update({"steam pipe": {}}), "buried: 'steam pipe' is not a kind under made_of"),
     (lambda d: d["buried"]["duct bank"].update(cover="duct_cover"), "'duct_cover' is not a length under defaults"),
+    (lambda d: d["most_loaded"].update(pumpp="most_loaded"), "most_loaded: 'pumpp' is not a kind under made_of"),
+    (lambda d: d["most_loaded"].update(ups="spares"), "'spares' is not a share under defaults"),
+    (lambda d: d["outage"]["cools"].append("fan"), "outage: 'fan' is not a kind under made_of"),
     (lambda d: d["disciplines"]["mechanical"]["assume"].update(rooms={"power": "3% of it_load", "source": "x"}) or
      d["disciplines"]["mechanical"]["reads"].remove("rooms"), "assumes 'rooms', which it doesn't read"),
     (lambda d: d["disciplines"]["mechanical"]["assume"]["electrical_equipment"].update(cooling="__import__('os')"), "pattern")])
@@ -136,6 +139,9 @@ def test_a_template_that_does_not_hold_together_is_refused(change, why):
     ({"it_load": "10 ft"}, "it_load: can't read '10 ft' as a power"), ({"liquid_cooled_share": 70}, "a number from 0 to 1"),
     ({"changes": [{"name": "spares", "value": 1.5, "reason": "x"}]}, "a whole number"), ({"source": ""}, "where its values come from"),
     ({"changes": [{"name": "duct_bank_cover", "value": "42 in"}]}, "reason"),
+    ({"changes": [{"name": "most_loaded", "value": 0, "reason": "x"}]}, "more than 0"),
+    ({"battery_time": 10}, "say why that long"), ({"battery_for": "luck"}, "'luck' is not one of generators, controlled shutdown"),
+    ({"battery_for": "controlled shutdown"}, "has no usual time"),
     ({"changes": [{"name": "duct_cover", "value": "42 in", "reason": "x"}]}, "'duct_cover' is not one of the template's defaults"),
     ({"changes": [{"name": "duct_bank_cover", "value": "slab_length_m", "reason": "x"}]}, "can't read")])
 def test_a_bad_project_file_says_what_is_wrong(change, why):

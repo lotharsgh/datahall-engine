@@ -14,7 +14,7 @@ yards:                          # the only places equipment may stand outside. l
     side: outside_x0
     beside: electrical          # centered on this room
     from_building: 54 ft        # room to drive between, and for the chiller yard round the corner to line up with its room
-    length: 130 ft
+    length: 144 ft              # one row of blocks
     width: 110 ft               # a transformer, a generator and outdoor switchgear for each block
     clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
     walls: 3                    # the open side faces the building; noted, not drawn yet

@@ -10,7 +10,10 @@ location: Albuquerque, New Mexico
 # rack_weight: 2650 lb
 # liquid_cooled_share: 0.7
 
-# battery_time: 5               # minutes the batteries carry the whole load; without it, the usual in rules/project.yaml
+battery_for: generators         # why the batteries last as long as they do: generators (until they take over) or controlled shutdown
+# battery_time: 5               # minutes they carry the whole load; without it, the usual in rules/project.yaml. A shutdown has no usual one
+# cooling_back:                 # TBD, mechanical and electrical engineers: minutes from losing the utility until generators have the cooling running again
+# racks_without_cooling:        # TBD, rack maker and mechanical engineer: minutes the racks can run with none
 
 future:                         # every project says whether it designs for growth. With yes, it says how
   design_for_it: yes            # yes or no; with no, leave out the rest
@@ -26,8 +29,8 @@ future:                         # every project says whether it designs for grow
 equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
   chiller: TCAA220
   dry_cooler: LVZ140
-  generator: 20V4000 DS2800
-  transformer: Prolec GE 2500
+  generator: 20V4000 DS3000
+  transformer: Eaton 3000
   switchgear: LV 4000 A
   ups: MegaFlex 1200
   pump: 1500 gpm

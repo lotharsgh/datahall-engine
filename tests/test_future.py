@@ -61,13 +61,13 @@ def test_open_ground_is_kept_clear_beside_the_hall(tmp_path):
 
 
 def test_free_floor_is_used_before_open_ground(tmp_path):
-    g = build_graph()                                # the sample: its hall is as wide as the rooms beside it at 10 MW
+    g = build_graph()                                # the sample: at 10 MW its hall is shorter than the rooms beside it
     needs = lambda: g.get("data_hall_width_m") / 2
-    assert SitePlan(g).clear[FUTURE_HALL].dy == pytest.approx(needs())
-    g.set("it_load_kw", 8500)                        # a shorter hall leaves floor inside the building
     plan = SitePlan(g)
     free = g.get("slab_width_m") - g.get("data_hall_y_end_m")
-    assert free > 4 and plan.clear[FUTURE_HALL].dy == pytest.approx(needs() - free) and plan.problems() == []
+    assert free > 3 and plan.clear[FUTURE_HALL].dy == pytest.approx(needs() - free) and plan.problems() == []
+    g.set("it_load_kw", 14000)                       # as long as the building
+    assert SitePlan(g).clear[FUTURE_HALL].dy == pytest.approx(needs())
     g.set("it_load_kw", 3000)
     assert FUTURE_HALL not in SitePlan(g).clear and SitePlan(g).problems() == []                               # it all fits inside
 

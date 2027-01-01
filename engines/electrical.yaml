@@ -5,17 +5,17 @@
 # enclosure, all in the yard, with its own duct bank to the building. Inside, each block has its UPS units with their
 # batteries, and one distribution board for the cooling equipment and the rest. One spare block stands by.
 #
-# Read from the others, so not here: it_load_kw, spares, utility_v and battery_time in minutes (the project), mechanical_kw (mechanical, or assumed).
+# Read from the others, so not here: it_load_kw, spares, utility_v battery_time in minutes and most_loaded (the project), mechanical_kw (mechanical, or assumed).
 discipline: electrical
 
 # Units from the catalogs in catalog/equipment/. A project may name the one it wants (equipment, in its project.yaml).
 # Otherwise it is the smallest that meets `needs` with no more than `most` of them running, or the biggest there is.
 # Each gives inputs named after it, such as generator_kw and generator_length_m.
 equipment:
-  - {name: generator, catalog: generators, needs: total_kw, most: 8}
-  - {name: transformer, catalog: transformers, needs: block_kw, most: 1}
+  - {name: generator, catalog: generators, needs: needed_kw, most: 8}
+  - {name: transformer, catalog: transformers, needs: generator_kw, most: 1}
   - {name: switchgear, catalog: switchgear, needs: block_a, most: 1}
-  - {name: ups, catalog: ups, needs: it_per_block_kw, most: 2}
+  - {name: ups, catalog: ups, needs: ups_needed_kw, most: 2}
   - {name: battery, catalog: batteries, needs: battery_need_kw, most: 5}
 
 inputs:
@@ -44,6 +44,20 @@ inputs:
   - {name: ups_aisle_m, value: 105 in, units: m, category: criterion, assumption: "between a row of UPS units and the row of batteries it faces: to work on both, and to bring a unit in past their pads", source: "TBD: electrical engineer, per NEC 110.26"}
   - {name: ups_front_m, value: 48 in, units: m, category: criterion, assumption: "clear floor in front of a UPS or a battery cabinet, to work on it; the other side of the aisle is live too", source: "TBD: electrical engineer, per NEC 110.26, condition 3"}
   - {name: ups_walk_m, value: 42 in, units: m, category: criterion, assumption: "left at the door's end of the rows, to walk from one aisle to the next", source: "TBD: electrical engineer with architect"}
+  - {name: ups_headroom_m, value: 18 in, units: m, category: criterion, assumption: "clear above a UPS, for its air and to get at its top", source: "ABB MegaFlex installation guide"}
+  - {name: disconnect_length_m, value: 24 in, units: m, category: criterion, assumption: "along the front; it stands at the end of its UPS's batteries, in sight of both", source: "TBD: battery and UPS makers"}
+  - {name: disconnect_width_m, value: 16 in, units: m, category: criterion, assumption: front to back, source: "TBD: battery and UPS makers"}
+  - {name: disconnect_height_m, value: 72 in, units: m, category: criterion, source: "TBD: battery and UPS makers"}
+  - {name: dc_tray_width_m, value: 10 in, units: m, category: criterion, assumption: "for one UPS's battery cables", source: "TBD: electrical engineer"}
+  - {name: dc_tray_height_m, value: 4 in, units: m, category: criterion, source: "TBD: electrical engineer"}
+  # the overhead busway, one into every UPS and one out
+  - {name: busway_step_a, value: 1000, units: A, category: criterion, assumption: "lying flat, it is busway_step_m wide for every so many amperes", source: "TBD: busway maker"}
+  - {name: busway_step_m, value: 6 in, units: m, category: criterion, assumption: for every busway_step_a, source: "TBD: busway maker"}
+  - {name: busway_height_m, value: 5 in, units: m, category: criterion, assumption: lying flat, source: "TBD: busway maker"}
+  - {name: busway_gap_m, value: 4 in, units: m, category: criterion, assumption: "between two side by side, for hangers and hands", source: "TBD: busway maker"}
+  - {name: busway_layer_gap_m, value: 6 in, units: m, category: criterion, assumption: "between those that go one way and those that cross them", source: "TBD: busway maker"}
+  - {name: busway_below_trusses_m, value: 4 in, units: m, category: criterion, assumption: for the hangers, source: "TBD: structural engineer"}
+  - {name: busway_over_racks_m, value: 12 in, units: m, category: criterion, assumption: "from the top of the racks to the busway over them, for the tap boxes", source: "TBD: busway maker with rack vendor"}
   # distribution boards
   - {name: board_length_m, value: 30 in, units: m, category: criterion, assumption: front to back, source: "TBD: switchboard maker"}
   - {name: board_width_m, value: 40 in, units: m, category: criterion, source: "TBD: switchboard maker"}
@@ -57,19 +71,25 @@ inputs:
 
 calculations:
   - {name: total_kw, formula: it_load_kw * (1 + ups_loss_share + other_share) + mechanical_kw, units: kW, assumption: "everything running at once, without spares"}
-  - {name: block_kw, formula: generator_kw, units: kW, assumption: "one transformer or one generator at full load, power factor 1"}
-  - {name: running_blocks, formula: ceil(total_kw / block_kw) + more_blocks, units: pieces}
+  - {name: needed_kw, formula: total_kw / most_loaded, units: kW, assumption: "the generators' ratings together, so none is loaded past its share"}
+  - {name: block_kw, formula: "min(generator_kw, transformer_kva)", units: kW, assumption: "one transformer or one generator at full load, whichever gives less; power factor 1"}
+  - {name: block_load_kw, formula: block_kw * most_loaded, units: kW, assumption: the most to put on one block}
+  - {name: running_blocks, formula: ceil(total_kw / block_load_kw) + more_blocks, units: pieces}
   - {name: blocks, formula: running_blocks + spares, units: pieces}
   - {name: site_a, formula: total_kw * watts_per_kilowatt / (root_three * utility_v), units: A, assumption: "from the utility, power factor 1"}
   - {name: block_a, formula: block_kw * watts_per_kilowatt / (root_three * service_v), units: A, assumption: "one block at full load, power factor 1"}
   - {name: it_per_block_kw, formula: it_load_kw / running_blocks, units: kW}
-  - {name: ups_per_block, formula: ceil(it_per_block_kw / ups_kw), units: pieces}
+  - {name: ups_needed_kw, formula: it_per_block_kw / most_loaded, units: kW, assumption: "a block's UPS ratings together"}
+  - {name: ups_most_kw, formula: ups_kw * most_loaded, units: kW, assumption: "the most to put on one UPS, also when it takes over from a block that failed"}
+  - {name: ups_per_block, formula: ceil(it_per_block_kw / ups_most_kw), units: pieces}
   - {name: ups_load_kw, formula: it_per_block_kw / ups_per_block, units: kW, assumption: what one UPS sends to the racks}
   - {name: ups_heat_kw, formula: ups_load_kw * ups_loss_share, units: kW, assumption: "one UPS's heat, for mechanical to carry away"}
-  - {name: battery_need_kw, formula: ups_kw, units: kW, assumption: "one UPS at its full rating, as when it carries another block's racks"}
+  - {name: battery_need_kw, formula: ups_most_kw * (1 + ups_loss_share), units: kW, assumption: "one UPS with the most put on it, and what it loses itself"}
   - {name: battery_gives_kw, formula: "battery_kw * min(1, battery_lasts / battery_time)", units: kW, assumption: "from one cabinet for the whole time: its rating, or less when its energy has to last longer"}
-  - {name: battery_cabinets, formula: ceil(battery_need_kw / battery_gives_kw), units: pieces, assumption: "for one UPS at its full rating"}
-  - {name: battery_row_m, formula: battery_cabinets * battery_length_m, units: m, assumption: "one UPS's cabinets, side by side"}
+  - {name: battery_cabinets, formula: ceil(battery_need_kw / battery_gives_kw), units: pieces, assumption: "for one UPS with the most put on it"}
+  - {name: battery_row_m, formula: battery_cabinets * battery_length_m + disconnect_length_m, units: m, assumption: "one UPS's cabinets side by side, and their disconnect"}
+  - {name: busway_a, formula: ups_kw * watts_per_kilowatt / (root_three * service_v), units: A, assumption: "a UPS at its full rating, so what is put on it is no more than the share the project allows; power factor 1"}
+  - {name: busway_width_m, formula: busway_a / busway_step_a * busway_step_m, units: m}
   - {name: ups_pitch_m, formula: "max(ups_length_m, battery_row_m) + ups_gap_m", units: m, assumption: "from one UPS to the next, facing its own batteries"}
   - {name: other_per_block_kw, formula: it_load_kw * other_share / running_blocks, units: kW}
   - {name: conduits, formula: ceil(block_a / (conduit_a * conduit_derate)), units: pieces, assumption: for one block}
@@ -80,20 +100,26 @@ calculations:
 
 examples:
   - {node: total_kw, given: {it_load_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
-  - {node: block_kw, given: {generator_kw: 2500}, expect: 2500, note: a block is as big as its generator}
-  - {node: running_blocks, given: {total_kw: 11755, block_kw: 2500, more_blocks: 0}, expect: 5, note: 4.7 rounds up}
+  - {node: block_kw, given: {generator_kw: 2800, transformer_kva: 2500}, expect: 2500, note: the transformer gives less}
+  - {node: needed_kw, given: {total_kw: 11755, most_loaded: 0.8}, expect: 14693.75, note: 11755 / 0.8}
+  - {node: block_load_kw, given: {block_kw: 2500, most_loaded: 0.8}, expect: 2000, note: 2500 x 0.8}
+  - {node: running_blocks, given: {total_kw: 11755, block_load_kw: 2000, more_blocks: 0}, expect: 6, note: 5.9 rounds up}
   - {node: blocks, given: {running_blocks: 5, spares: 1}, expect: 6, note: 5 + 1}
   - {node: site_a, given: {total_kw: 11755, watts_per_kilowatt: 1000, root_three: 1.7320508, utility_v: 14400}, expect: 471.3, rel: 0.001, note: "11755000 / (1.732 x 14400)"}
   - {node: block_a, given: {block_kw: 2500, watts_per_kilowatt: 1000, root_three: 1.7320508, service_v: 480}, expect: 3007, rel: 0.001, note: "2500000 / (1.732 x 480)"}
   - {node: it_per_block_kw, given: {it_load_kw: 10000, running_blocks: 5}, expect: 2000, note: 10000 / 5}
-  - {node: ups_per_block, given: {it_per_block_kw: 2000, ups_kw: 1200}, expect: 2, note: 1.67 rounds up}
+  - {node: ups_needed_kw, given: {it_per_block_kw: 2000, most_loaded: 0.8}, expect: 2500, note: 2000 / 0.8}
+  - {node: ups_most_kw, given: {ups_kw: 1200, most_loaded: 0.8}, expect: 960, note: 1200 x 0.8}
+  - {node: ups_per_block, given: {it_per_block_kw: 2000, ups_most_kw: 960}, expect: 3, note: 2.08 rounds up}
   - {node: ups_load_kw, given: {it_per_block_kw: 2000, ups_per_block: 2}, expect: 1000, note: 2000 / 2}
   - {node: ups_heat_kw, given: {ups_load_kw: 1000, ups_loss_share: 0.04}, expect: 40, note: 4% of 1000}
-  - {node: battery_need_kw, given: {ups_kw: 1200}, expect: 1200, note: its rating}
+  - {node: battery_need_kw, given: {ups_most_kw: 960, ups_loss_share: 0.04}, expect: 998.4, note: 960 x 1.04}
   - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 5}, expect: 263, note: its rating for its own time}
   - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 10}, expect: 131.5, note: the same energy over twice the time}
   - {node: battery_cabinets, given: {battery_need_kw: 1200, battery_gives_kw: 263}, expect: 5, note: 4.6 rounds up}
-  - {node: battery_row_m, given: {battery_cabinets: 5, battery_length_m: 0.6}, expect: 3.0, note: 5 x 0.6}
+  - {node: battery_row_m, given: {battery_cabinets: 4, battery_length_m: 0.6, disconnect_length_m: 0.61}, expect: 3.01, note: 4 x 0.6 + 0.61}
+  - {node: busway_a, given: {ups_kw: 1200, watts_per_kilowatt: 1000, root_three: 1.7320508, service_v: 480}, expect: 1443.4, rel: 0.001, note: "1200000 / (1.732 x 480)"}
+  - {node: busway_width_m, given: {busway_a: 1443, busway_step_a: 1000, busway_step_m: 0.1524}, expect: 0.2199, rel: 0.001, note: 1.443 x 0.1524}
   - {node: ups_pitch_m, given: {ups_length_m: 3.3, battery_row_m: 3.0, ups_gap_m: 0.3048}, expect: 3.6048, note: the UPS is the longer}
   - {node: other_per_block_kw, given: {it_load_kw: 10000, other_share: 0.01, running_blocks: 5}, expect: 20, note: 100 / 5}
   - {node: conduits, given: {block_a: 3007, conduit_a: 380, conduit_derate: 0.8}, expect: 10, note: "3007 / 304 = 9.9, rounded up"}

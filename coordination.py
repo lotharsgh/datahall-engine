@@ -125,6 +125,7 @@ class Item(Entry):
     weight: Weight | None = Field(default=None, ge=0)
     clearance: Length = Field(default=0.0, ge=0)     # working space on every side
     front: Front | None = None                       # nothing else may stand here, and no wall
+    headroom: Length = Field(default=0.0, ge=0)      # clear above it, but for its own pipes and cables
     gives: Supply = Supply()
     needs: Supply = Supply()
     model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
@@ -256,6 +257,7 @@ class Later(Strict):
     """More buried runs a grown project will need, which could go in the ground now."""
     kind: Literal["pipes", "duct banks"]
     more: int = Field(gt=0)
+    like: Annotated[list[str], Field(max_length=200)] = []           # today's runs that these will lie under, on a route of the site layout
     note: Annotated[str, Field(max_length=200)] = ""
 
 
@@ -267,6 +269,7 @@ class Design(Strict):
     status: Literal["preliminary", "confirmed"] = "preliminary"
     made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
     problems: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what its engine could not work out, and why
+    unsettled: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []     # what it leaves open, and what that waits for
     space: Annotated[list[Space], Field(max_length=50)] = []         # what it needs of each place
     later: Annotated[list[Later], Field(max_length=10)] = []         # what growth adds to what is buried
     not_needed: dict[str, str] = {}                  # {something the template says it sends: why this project has none}
@@ -383,7 +386,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow"]
+    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -397,6 +400,7 @@ class Joined:
         designs: The designs joined.
         entries: {id: Item or Run} from all the files.
         owner: {id: the discipline it came from}.
+        stubs: {id} of the runs laid now for later, which the platform draws from what the engines say growth adds.
     """
 
     def __init__(self, designs, g=None, project=None):
@@ -433,14 +437,35 @@ class Joined:
         self.settled = {kind for output, kinds in self.project.template.made_of.items() for kind in kinds      # what isn't here now isn't coming, so
                         if self.project.template.sender(output) in senders}                                    # its place in a route isn't kept
         self.points = {r.id: self._points(r) for r in self.runs}
-        if sum(len(p) for p in self.points.values()) > 2 * MOST:
-            raise ValueError(f"the runs have more than {2 * MOST} points between them")
+        self.stubs = set()
+        self._stub_in()
+        if len(self.entries) > MOST or sum(len(p) for p in self.points.values()) > 2 * MOST:
+            raise ValueError(f"there are more than {MOST} items and runs, those laid for later included, or more than {2 * MOST} points along the runs")
         self.room_of = {room: Rect(*(g.get(f"{room}_{k}_m") for k in ("x", "y", "length", "width"))) for room in self.rooms}
         foot = lambda i: Rect(i.position.x, i.position.y, i.size.length, i.size.width)
         self.pads = pads([(i.id, i.room, foot(i), i.bottom.z(self.ground)) for i in self.items], self.room_of,
                          self.project.value("pad_edge"), self.project.value("pad_join"))
         self.pieces = {r.id: pieces(self.points[r.id], r.wide, r.high) for r in self.runs}
         self.solids = {k: e.solids(self.points[k]) if isinstance(e, Run) else e.solids(self.ground) for k, e in self.entries.items()}
+
+    def _stub_in(self):
+        """Lay the runs a project puts in the ground now for its growth: under today's on the same route, one tier for each time it takes them all, and capped below the floor."""
+        for d in self.designs:
+            for l in d.later:
+                like = [self.entries[k] for k in l.like if k in self.entries and getattr(self.entries[k], "route", None) and k in self.points]
+                if l.kind not in self.project.future.stubbed_in or not like:
+                    continue
+                for n in range(min(l.more, MOST)):
+                    r, tier = like[n % len(like)], n // len(like) + 1
+                    route = next(x for x in self.plan.site.routes if x.name == r.route)
+                    down = tier * (max(o.high for o in like) + max(self.buried_rule(r.type, "apart") or 0.0, route.working_space or 0.0))
+                    points = [(x, y, z - down) for x, y, z in (self.points[r.id][:-1] if r.rises else self.points[r.id])]
+                    stub = r.model_copy(update={"id": f"{r.id}-LATER{f'-{tier}' if tier > 1 else ''}", "route": None, "start": route.start, "end": route.end, "carries": Supply(),
+                                                "note": "laid now for later, and capped", "assumption": ""})
+                    if stub.id not in self.entries:
+                        self.entries[stub.id], self.owner[stub.id], self.points[stub.id] = stub, d.discipline, points
+                        self.runs.append(stub)
+                        self.stubs.add(stub.id)
 
     def _points(self, run):
         """A run's centerline in m, from its own path or worked out from its route.
@@ -489,7 +514,41 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future()]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0]]
+
+    def to_settle(self):
+        """What may be wrong, and can't be judged until someone gives a number: [Finding, ...]."""
+        return [*(Finding("not worked out", (), (d.discipline,), text) for d in self.designs for text in d.unsettled), *self._outage()[1]]
+
+    def _outage(self):
+        """Whether the racks are cooled while the batteries carry them: (what is wrong, what can't be judged yet)."""
+        given, kinds = self.project.given, self.project.template.outage
+        if self.g is None or self.racks is None or self.waiting_for("power") or self.waiting_for("cooling"):
+            return [], []
+        on, new = set(), {i.id for i in self.items if i.type in kinds.on_batteries}
+        if not any(f.start in new and f.end == self.racks for f in self.feeds):
+            return [], []                            # nothing carries the racks either
+        while new:                                   # all that is fed from a battery, at any remove
+            on |= new
+            new = {f.end for f in self.feeds if f.power and f.start in on} - on
+        off = [i for i in self.items if i.type in kinds.cools and not i.spare and i.needs.power and i.id not in on]
+        if not off:
+            return [], []
+        lasts, bear, why = self.g.get("battery_run_time"), given.get("racks_without_cooling"), given.get("battery_for")
+        gap = lasts if why == "controlled shutdown" else given.get("cooling_back")
+        counts = {}
+        for i in off:
+            counts[i.type] = counts.get(i.type, 0) + 1
+        many = ", ".join(f"{n} {kind}{'s' * (n > 1)}" for kind, n in counts.items())
+        minutes = lambda t: f"{t:g} minute{'s' * (t != 1)}"
+        told = f"when the utility is lost, batteries carry the racks for {minutes(lasts)}, but {many} aren't on batteries and stop"
+        ids = [*(i.id for i in off), next(i.id for i in self.items if i.type in kinds.on_batteries)]
+        if gap is not None and bear is not None:
+            return ([self.finding("no cooling", ids, f"{told}: no cooling for {minutes(gap)}, and the racks can go {minutes(bear)} without")] if gap > bear else []), []
+        wants = ["what the battery time is for (battery_for)"] if why is None else []
+        wants += ["how long until the cooling is back (cooling_back)"] if gap is None and why != "controlled shutdown" else []
+        wants += ["how long the racks can run without cooling (racks_without_cooling)"] if bear is None else []
+        return [], [self.finding("no cooling", ids, f"{told}. The project has yet to say {' and '.join(wants)}")]
 
     def grown_yards(self):
         """{yard: the Rect it takes when it has grown, away from the building and along it} for the yards whose engines say."""
@@ -535,14 +594,23 @@ class Joined:
         """What the disciplines' own engines say they could not do."""
         return [Finding("not worked out", (), (d.discipline,), f"{d.discipline}: {text}") for d in self.designs for text in d.problems]
 
-    def _access(self):
-        """Equipment that can't be worked on: something stands in front of it, or a wall does."""
-        found = []
+    def fronts(self):
+        """The clear floor in front of what is worked on from one side: {id: ([x, y] of its low corner, [x, y] of its high one)}."""
+        found = {}
         for item in (i for i in self.items if i.front):
             (x, y, _), (dx, dy, _), space = item.corner(self.ground), item.sides(), item.front.space
             low, high = [x, y], [x + dx, y + dy]
             axis, far = "xy".index(item.front.side[0]), item.front.side[1] == "1"
             low[axis], high[axis] = (high[axis], high[axis] + space) if far else (low[axis] - space, low[axis])
+            found[item.id] = low, high
+        return found
+
+    def _access(self):
+        """Equipment that can't be worked on: something stands in front of it, or a wall does."""
+        found = []
+        for key, (low, high) in self.fronts().items():
+            item = self.entries[key]
+            (x, y, _), space, axis, far = item.corner(self.ground), item.front.space, "xy".index(item.front.side[0]), item.front.side[1] == "1"
             wants = f"{self.label(item.id)} needs {self.shown(space)} clear in front of it, to work on it"
             for other in self.items:
                 if other is item or other.room != item.room or other.bottom.z(self.ground) > HEAD:
@@ -556,6 +624,19 @@ class Joined:
                 short = high[axis] - start - size if far else start - low[axis]
                 if TOUCH < short:
                     found.append(self.finding("no access", (item.id,), f"{wants}; the wall is {self.shown(max(space - short, 0.0))} away", (x, y, 0.0)))
+        for item in (i for i in self.items if i.headroom):
+            (x, y, z), (dx, dy, dz) = item.corner(self.ground), item.sides()
+            over, top = Rect(x, y, dx, dy), z + dz
+            wants, least = f"{self.label(item.id)} needs {self.shown(item.headroom)} clear above it", {}
+            for r in (r for r in self.runs if item.id not in (r.start, r.end)):
+                for rect, low, high in self.pieces[r.id]:
+                    if rect.overlap(over) > TOUCH and high > top and low < top + item.headroom - TOUCH:
+                        least[r.id] = min(least.get(r.id, item.headroom), max(low - top, 0.0))
+            found += [self.finding("no access", (item.id, r), f"{wants}; {self.label(r)} is {self.shown(gap)} above", (x, y, top)) for r, gap in least.items()]
+            if item.room in self.rooms:
+                ceiling = self.g.get(f"{item.room}_{'height' if self.rooms[item.room].ceiling is None else 'ceiling'}_m")
+                if top <= ceiling + TOUCH and ceiling - top < item.headroom - TOUCH:
+                    found.append(self.finding("no access", (item.id,), f"{wants}; {self.label(item.room)} leaves {self.shown(max(ceiling - top, 0.0))}", (x, y, top)))
         return found
 
     def _joined_up(self, a, b):
@@ -747,7 +828,7 @@ class Joined:
         for r in self.runs:
             for room, area in self.room_of.items():
                 top, ceiling = tops[room]
-                serves = any(end in self.entries and getattr(self.entries[end], "room", None) == room for end in (r.start, r.end))
+                serves = room in (r.start, r.end) or any(end in self.entries and getattr(self.entries[end], "room", None) == room for end in (r.start, r.end))
                 worst = {}                           # {check: (how far, where)}
                 for p, q in zip(self.points[r.id], self.points[r.id][1:]):
                     if math.dist(p[:2], q[:2]) < TOUCH:
@@ -894,6 +975,11 @@ class Joined:
                 found.append((self.waiting_for(kind), kind, len(needs), sum(needs)))
         return found
 
+    def most_loaded(self, item):
+        """The share of its rating the project lets be drawn from an item."""
+        name = self.project.template.most_loaded.get(item.type)
+        return self.project.value(name) if name else 1.0
+
     def _supply(self):
         """Equipment that gets less than it needs, or is asked for more than it gives."""
         found = []
@@ -906,8 +992,11 @@ class Joined:
                     found.append(self.finding("not supplied", (item.id,), f"{self.label(item.id)} needs {need:,.0f} kW of {kind} and "
                                               + (f"gets {got:,.0f} kW" if got else "nothing brings it any")))
             for kind, most in item.gives.amounts().items():
-                asked = sum(self._carried(kind, start=item.id))
-                if asked > most + LEEWAY:
+                asked, share = sum(self._carried(kind, start=item.id)), self.most_loaded(item) if kind == "power" else 1.0
+                if most * share + LEEWAY < asked <= most + LEEWAY:
+                    found.append(self.finding("overloaded", (item.id,), f"{self.label(item.id)} gives {most:,.0f} kW of {kind} and {asked:,.0f} kW is drawn from it: "
+                                                                        f"{asked / most:.0%}, and the project allows {share:.0%}"))
+                elif asked > most + LEEWAY:
                     found.append(self.finding("overloaded", (item.id,), f"{self.label(item.id)} gives {most:,.0f} kW of {kind} and "
                                                                         f"{asked:,.0f} kW is drawn from it"))
         idle = {i.id for i in self.items if i.spare}

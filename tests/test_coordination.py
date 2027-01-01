@@ -191,10 +191,10 @@ def test_a_run_may_touch_what_it_connects():
 
 def test_supply_adds_up_over_several_runs():
     pump = design([item(needs={"power": 100})])
-    source = item("G", (20, 0, 0), kind="generator", gives={"power": 90})
+    source = item("G", (20, 0, 0), kind="panel", gives={"power": 90})
     feeds = lambda *kw: [run(f"F-{i}", ((20, i, 2), (1, i, 2)), 0.1, "conduit", "G", "P-1", carries={"power": k}) for i, k in enumerate(kw)]
     assert found(pump, design([source], feeds(40, 40), "electrical")) == {"not supplied": ["P-1 (pump) needs 100 kW of power and gets 80 kW"]}
-    assert found(pump, design([source], feeds(50, 50), "electrical")) == {"overloaded": ["G (generator) gives 90 kW of power and 100 kW is drawn from it"]}
+    assert found(pump, design([source], feeds(50, 50), "electrical")) == {"overloaded": ["G (panel) gives 90 kW of power and 100 kW is drawn from it"]}
 
 
 def test_runs_and_items_name_real_places():
