@@ -88,7 +88,7 @@ def test_nothing_goes_up_into_the_trusses():
     x, y, long, _ = room(g, "electrical")
     top = g.get("electrical_height_m")
     across = lambda bottom: found(g, pipe((x + 0.5, y + 1), (x + long - 0.5, y + 1), bottom=bottom))
-    assert across(top - 0.3) == {}
+    assert across(top - 0.7) == {} and "too high" not in across(top - 0.3)
     assert across(top - 0.2)["too high"] == ["X-1 (chilled water supply) goes 3 7/8\" into the trusses over Electrical"]
 
 

@@ -2,7 +2,8 @@
 SIMPLIFIED, NOT FOR DESIGN.
 
 A supply comes up at the outer wall, with a straight length at a height people can reach, and crosses near the
-trusses to the data hall. A return comes through the inner wall and drops to its loop's pumps. From them it goes
+trusses to the data hall. A return comes through the inner wall at the same height, beside the supplies so that either
+can turn down through the hall's ceiling, and drops to its loop's pumps. From them it goes
 under the floor, at the depth it has in the yard, so only the supplies cross the room overhead.
 
 Pipes are lined up where they can be. Where one still has to move sideways it takes two 45 degree bends, or two
@@ -133,6 +134,29 @@ class Wall:
         return found
 
 
+    def between(self, wants, taken):
+        """Where pipes go through it beside others that already do, in the order they come: {key: u}, or None when there is no room for them all.
+
+        Args:
+            wants: {key: u}.
+            taken: [u, ...] of the others.
+        """
+        def clear(u, way):
+            """The nearest place from u on, the way given, that is clear of the others."""
+            for t in sorted(taken, key=lambda t: way * t):
+                if abs(u - t) < self.pitch - 1e-9:
+                    u = t + way * self.pitch
+            return u
+        order, found, last, first = sorted(wants, key=wants.get), {}, self.last, self.first
+        for key in reversed(order):
+            last = found[key] = clear(min(wants[key], last), -1)
+            last -= self.pitch
+        for key in order:
+            first = found[key] = clear(max(found[key], first), 1)
+            first += self.pitch
+        return found if self.beside and all(self.first - 1e-6 <= u <= self.last + 1e-6 for u in found.values()) else None
+
+
 def clear_places(loop, at, size_of, want, past=0.0):
     """Where along a loop's pumps a pipe can come down behind them, clear of the ones into each: [u, ...].
 
@@ -236,7 +260,7 @@ def jog(u, start, to, end, turn):
 
 def heights(v, room, wide):
     """How high the middles of the pipes hang in a room so high: the supplies, the returns as they come in, then to the pumps, then from them."""
-    high = room - v("truss_gap_m") - wide / 2
+    high = room - v("busway_zone") - v("pipe_under_busway_m") - wide / 2
     return [high - k * (wide + v("cross_gap_m")) for k in range(4)]
 
 
@@ -277,9 +301,12 @@ def room_pipes(v, room, name, racks, loops, lanes, comes_up, pumps, tops, size_o
     middles = middles_of(room, pumps)
     into, comes, downs = line_up(loops, lanes, middles, wall, size_of)
     supplies = {l.keys[0]: lanes[l.keys[0]] for l in loops}
-    out = wall.through(supplies)
+    beside = wall.between(supplies, list(into.values()))                      # all at one height, so that each can turn down through the hall's ceiling
+    out, enters = (beside, high) if beside else (wall.through(supplies), back)             # or the returns under the supplies
     over, round_, turns = steps(supplies, out), steps(into, comes), steps({k: lanes[k] for k in downs}, downs)
-    crosses = room.deep if easy([(u, out[k]) for k, u in supplies.items()], comes_up, room.deep) else 0.0
+    drops = room.deep - v("pump_wall_gap_m") / 2 - max([s - START for s in round_.values() if s is not None], default=0.0)           # the first of the returns to go down
+    end = drops - wide if beside else room.deep
+    crosses = end if easy([(u, out[k]) for k, u in supplies.items()], comes_up, end) else 0.0
     returns = behind - wide if easy([(lanes[k], u) for k, u in downs.items()], comes_up, behind - wide) else 0.0
     for l in loops:
         big, small = size_of(l, l.flow), size_of(l, l.flow / l.running_pumps)
@@ -292,7 +319,7 @@ def room_pipes(v, room, name, racks, loops, lanes, comes_up, pumps, tops, size_o
         come, at_wall, step = comes[l.keys[1]], into[l.keys[1]], round_[l.keys[1]]
         n = behind if step is None else room.deep - v("pump_wall_gap_m") / 2 - (step - START)
         pipe(f"{main}-R", l, "return", to, f"{main}-P" if several else units[0]["id"], l.flow, None,
-             line([(at_wall, far, back), (at_wall, n, back), *([] if step is None else [(come, n, back)]), (come, n, suction),
+             line([(at_wall, far, enters), (at_wall, n, enters), *([] if step is None else [(at_wall, n, back)]), *([] if step is None else [(come, n, back)]), (come, n, suction),
                    *([] if n == behind else [(come, behind, suction)]), *([] if several else _into(units[0], room, come, behind))], big), more)
         if several:
             start, end = min(ends[0], come), max(ends[1], come)

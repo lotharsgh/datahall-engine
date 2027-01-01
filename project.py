@@ -73,6 +73,19 @@ class Outage(Strict):
     cools: list[str] = []
 
 
+class Turn(Strict):
+    """What a pipe takes to turn down through a false ceiling, by the names under defaults."""
+    elbow: Name                                      # its radius, in pipe diameters
+    straight: Name                                   # the straight piece after it
+
+
+class Overhead(Strict):
+    """What hangs straight under the trusses, and how far down that goes; everything else hangs below."""
+    depth: Name | None = None                        # a length under defaults
+    on_top: list[str] = []
+    turns: Turn | None = None
+
+
 class Template(Strict):
     """templates/template.yaml."""
     project_inputs: dict[Name, list[ProjectInput]]
@@ -82,6 +95,7 @@ class Template(Strict):
     brings: dict[Literal["power", "cooling"], Name] = {}
     buried: dict[str, Buried] = {}
     outage: Outage = Outage()
+    overhead: Overhead = Overhead()
     most_loaded: dict[str, Name] = {}                # {kind of item: the share of its rating that may be drawn, under defaults}
     defaults: dict[Name, Default] = {}
 
@@ -117,6 +131,15 @@ class Template(Strict):
             for n in (rule.cover, rule.apart):
                 if n is not None and (n not in self.defaults or self.defaults[n].is_ != "length"):
                     raise ValueError(f"buried: {kind}: '{n}' is not a length under defaults")
+        deep = self.overhead.depth
+        if deep is not None and (deep not in self.defaults or self.defaults[deep].is_ != "length"):
+            raise ValueError(f"overhead: '{deep}' is not a length under defaults")
+        for n, is_ in ((self.overhead.turns.elbow, "factor"), (self.overhead.turns.straight, "length")) if self.overhead.turns else ():
+            if n not in self.defaults or self.defaults[n].is_ != is_:
+                raise ValueError(f"overhead: turns: '{n}' is not a {is_} under defaults")
+        for kind in self.overhead.on_top:
+            if kind not in kinds:
+                raise ValueError(f"overhead: '{kind}' is not a kind under made_of")
         for kind in [*self.outage.on_batteries, *self.outage.cools]:
             if kind not in kinds:
                 raise ValueError(f"outage: '{kind}' is not a kind under made_of")

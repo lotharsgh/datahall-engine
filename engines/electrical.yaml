@@ -55,8 +55,8 @@ inputs:
   - {name: busway_step_m, value: 6 in, units: m, category: criterion, assumption: for every busway_step_a, source: "TBD: busway maker"}
   - {name: busway_height_m, value: 5 in, units: m, category: criterion, assumption: lying flat, source: "TBD: busway maker"}
   - {name: busway_gap_m, value: 4 in, units: m, category: criterion, assumption: "between two side by side, for hangers and hands", source: "TBD: busway maker"}
-  - {name: busway_layer_gap_m, value: 6 in, units: m, category: criterion, assumption: "between those that go one way and those that cross them", source: "TBD: busway maker"}
-  - {name: busway_below_trusses_m, value: 4 in, units: m, category: criterion, assumption: for the hangers, source: "TBD: structural engineer"}
+  - {name: busway_layer_gap_m, value: 3 in, units: m, category: criterion, assumption: "between those that go one way and those that cross them", source: "TBD: busway maker"}
+  - {name: busway_below_trusses_m, value: 2 in, units: m, category: criterion, assumption: "for the hangers, strapped up tight", source: "TBD: structural engineer"}
   - {name: busway_over_racks_m, value: 12 in, units: m, category: criterion, assumption: "from the top of the racks to the busway over them, for the tap boxes", source: "TBD: busway maker with rack vendor"}
   # distribution boards
   - {name: board_length_m, value: 30 in, units: m, category: criterion, assumption: front to back, source: "TBD: switchboard maker"}

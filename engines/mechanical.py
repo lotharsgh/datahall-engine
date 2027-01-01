@@ -81,7 +81,8 @@ def reads(inputs, grown=1):
         cooling = sum(i.get("needs", {}).get("cooling", 0.0) for i in heat.get("items", []) if not i.get("spare"))
     loads = inputs["cooling_loads"]
     return {"air_load_kw": (loads["air"] * grown, "kW", "white space"), "liquid_load_kw": (loads["liquid"] * grown, "kW", "white space"),
-            "electrical_heat_kw": (cooling * grown, "kW", whose), "spares": (inputs["project_inputs"]["spares"], "pieces", "project")}
+            "electrical_heat_kw": (cooling * grown, "kW", whose), "spares": (inputs["project_inputs"]["spares"], "pieces", "project"),
+            "busway_zone": (inputs["project_inputs"]["busway_zone"], "m", "project")}
 
 
 def sized(inputs, height, wanted=None, grown=1):

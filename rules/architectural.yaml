@@ -3,6 +3,7 @@ discipline: architectural
 inputs:
   - {name: clear_height_m, value: 16 ft, units: m, category: criterion, assumption: "finished floor to the underside of the trusses, unless a room has its own height", source: "TBD: architect"}
   - {name: hall_ceiling_m, value: 12 ft, units: m, category: criterion, assumption: "finished floor to the data hall's false ceiling; pipes and conduits run above it", source: "TBD: architect"}
+  - {name: ceiling_space_m, value: 4 ft, units: m, category: criterion, assumption: "least from the data hall's false ceiling to the trusses, for busway, pipes, air, lights and sprinklers", source: project requirement}
   - {name: passage_ceiling_m, value: 10 ft, units: m, category: criterion, assumption: "false ceiling where equipment comes through; above the 9 ft doors", source: "TBD: architect"}
   - {name: finished_ceiling_m, value: 9 ft, units: m, category: criterion, assumption: "false ceiling in the offices and the other finished rooms", source: "TBD: architect"}
   - {name: exterior_wall_m, value: 4 in, units: m, category: criterion, assumption: "default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab", source: "TBD: architect"}
@@ -35,6 +36,10 @@ checks:
     rule: hall_length_m <= data_hall_length_m + layout_tolerance_m and hall_width_m <= data_hall_width_m + layout_tolerance_m
     message: The data hall is too small for the rack layout and its clearances
 
+  - name: ceiling_space_ok
+    rule: clear_height_m - hall_ceiling_m >= ceiling_space_m - layout_tolerance_m
+    message: There is too little space above the data hall's false ceiling
+
   - name: slab_fixed_flag_ok
     rule: slab_fixed_flag == 0 or slab_fixed_flag == 1
     message: slab_fixed_flag must be 0 (the slab fits the rooms) or 1 (the slab is fixed)
@@ -63,6 +68,11 @@ examples:
     given: {slab_fixed_flag: 1, slab_fixed_width_m: 36.6, rooms_width_m: 35.6}
     expect: 36.6
     note: fixed, so the rooms don't change it
+
+  - node: ceiling_space_ok
+    given: {clear_height_m: 4.8768, hall_ceiling_m: 3.81, ceiling_space_m: 1.2192, layout_tolerance_m: 0.001}
+    expect: 0
+    note: 16 ft less 12.5 ft is 3.5 ft, and 4 ft is asked for
 
   - node: slab_fixed_flag_ok
     given: {slab_fixed_flag: 2}

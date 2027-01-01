@@ -87,6 +87,54 @@ def test_what_is_laid_now_for_later_lies_under_todays(sample):
     assert not Joined(sample.designs, g, g.project).stubs
 
 
+def test_busway_hangs_on_top_and_pipes_below_it(sample):
+    g, hall_ = sample.g, sample.room_of["data_hall"]
+    level = lambda key, least: [(low, high) for rect, low, high in sample.pieces[key] if rect.overlap(hall_) > 0.01 and min(rect.dx, rect.dy) < 0.5 < max(rect.dx, rect.dy) and low > least]
+    ceiling = g.get("data_hall_ceiling_m")
+    pipes = [x for r in sample.runs if "water" in r.type for x in level(r.id, 1.5)]
+    busway = [x for r in sample.runs if r.id.startswith(("IN-", "OUT-")) for x in level(r.id, ceiling)]
+    assert pipes and busway and max(high for _, high in pipes) < min(low for low, _ in busway)
+    assert min(low for low, _ in pipes) > ceiling    # all of it in the 4 ft
+
+
+def test_a_run_in_the_others_layer_is_found(sample):
+    g, room = sample.g, sample.room_of["data_hall"]
+    def over(kind, feet, **size):
+        """What is said about a run so high over the data hall."""
+        ends = [{"x": room.x + a, "y": room.y + 20, "bottom": f"{feet} ft above floor"} for a in (2, 8)]
+        who = "mechanical" if "water" in kind else "electrical"
+        theirs = read_design({"discipline": who, "source": "t", "runs": [{"id": "T-1", "type": kind, "from": "data_hall", "to": "data_hall", "path": ends} | size]}, "t")
+        return [f.message for f in Joined([theirs], g, g.project).findings() if f.check == "out of its layer"]
+    pipe, busway = {"diameter": "6 in"}, {"width": "9 in", "height": "5 in"}
+    assert over("chilled water supply", 14, **pipe) == [] == over("busway", 15, **busway) == over("busway", 9, **busway)      # the last is over the racks
+    assert over("chilled water supply", 14.5, **pipe) == ["T-1 (chilled water supply) is 3\" up in the space for busway and conduit over Data hall"]
+    assert over("busway", 13, **busway) == ["T-1 (busway) hangs 1'-9\" into the space for pipes over Data hall"]
+
+
+def test_pipes_over_the_hall_can_turn_down_through_its_ceiling(sample):
+    g, room, ceiling = sample.g, sample.room_of["data_hall"], sample.g.get("data_hall_ceiling_m")
+    mains = [r for r in sample.runs if "water" in r.type and r.id.endswith("-R")]
+    assert len(mains) >= 4 and {r.type.split()[-1] for r in mains} == {"supply", "return"}
+    for r in mains:                                  # supplies and returns beside each other, at the trusses' end of the space
+        over = [(low + high) / 2 for rect, low, high in sample.pieces[r.id] if rect.overlap(room) > 0.01 and low > ceiling]
+        assert over and min(over) - ceiling >= 1.5 * r.diameter + 4 * 0.0254
+    def said(inches, end="data_hall"):
+        """What is said about a 4 in pipe with its middle so far above the ceiling."""
+        ends = [{"x": room.x + a, "y": room.y + 20, "bottom": f"{ceiling + (inches - 2) * 0.0254:.5f} m above floor"} for a in (2, 8)]
+        pipe = {"id": "T-1", "type": "chilled water supply", "from": end, "to": end, "diameter": "4 in", "path": ends}
+        theirs = read_design({"discipline": "mechanical", "source": "t", "runs": [pipe]}, "t")
+        return [f.message for f in Joined([theirs], g, g.project).findings() if f.check == "no room to turn"]
+    assert said(10.1) == [] == said(5, "mechanical")          # 6 in of elbow and 4 in straight; one that only passes over needs neither
+    assert said(7) == ["T-1 (chilled water supply) hangs 3\" too low to turn down and go straight through the false ceiling in Data hall"]
+
+
+def test_four_feet_are_kept_above_the_ceiling():
+    g = build_graph()
+    assert not [n for n in g.violations() if n.name == "ceiling_space_ok"]
+    g.set("hall_ceiling_m", 12.5 * 0.3048)
+    assert [n for n in g.violations() if n.name == "ceiling_space_ok"]
+
+
 def test_the_drawing_marks_the_floor_in_front(sample):
     layers = {l["name"]: l for l in scene(sample.g, sample)["layers"]}
     assert len(layers["work_fronts"]["boxes"]) == 14 * 3 and "busway" in layers and "battery_disconnect" in layers

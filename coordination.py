@@ -386,7 +386,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling"]
+    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -814,7 +814,7 @@ class Joined:
         return found
 
     def _overhead(self):
-        """What goes up into the trusses, through a false ceiling, or hangs in sight below one."""
+        """What goes up into the trusses, through a false ceiling, hangs in sight below one, or hangs where others do."""
         found = []
         if self.g is None:
             return found
@@ -825,9 +825,13 @@ class Joined:
             if ceiling is not None and low < ceiling - TOUCH < ceiling + TOUCH < low + i.size.height:
                 found.append(self.finding("through a ceiling", (i.id, i.room), f"{self.label(i.id)} reaches {self.shown(low + i.size.height - ceiling)} "
                                                                                f"above the false ceiling in {self.label(i.room)}", i.corner(self.ground)))
+        overhead = self.project.template.overhead
+        deep = self.project.value(overhead.depth) if overhead.depth else 0.0
+        turns = overhead.turns and (self.project.value(overhead.turns.elbow), self.project.value(overhead.turns.straight))
         for r in self.runs:
             for room, area in self.room_of.items():
                 top, ceiling = tops[room]
+                on_top, split = r.type in overhead.on_top, top - deep          # where the top layer ends
                 serves = room in (r.start, r.end) or any(end in self.entries and getattr(self.entries[end], "room", None) == room for end in (r.start, r.end))
                 worst = {}                           # {check: (how far, where)}
                 for p, q in zip(self.points[r.id], self.points[r.id][1:]):
@@ -836,12 +840,21 @@ class Joined:
                     for rect, low, high in pieces([p, q], r.wide, r.high):
                         if high <= TOUCH or rect.overlap(area) <= TOUCH:
                             continue
+                        needs = turns[0] * r.diameter + turns[1] if turns and r.diameter and ceiling is not None and serves and low > ceiling - TOUCH else 0.0
+                        if needs and (low + high) / 2 - ceiling < needs - TOUCH:
+                            worst["no room to turn"] = max(worst.get("no room to turn", (0,)), (needs - (low + high) / 2 + ceiling, (rect.x, rect.y, low)))
                         if high > top + TOUCH:
                             worst["too high"] = max(worst.get("too high", (0,)), (high - top, (rect.x, rect.y, high)))
+                        elif deep and not on_top and high > split + TOUCH:
+                            worst["out of its layer"] = max(worst.get("out of its layer", (0,)), (high - split, (rect.x, rect.y, high)))
+                        elif deep and on_top and ceiling is not None and ceiling - TOUCH < low < split - TOUCH:
+                            worst["out of its layer"] = max(worst.get("out of its layer", (0,)), (split - low, (rect.x, rect.y, low)))
                         elif ceiling is not None and low < ceiling - TOUCH and not serves:
                             worst["below the ceiling"] = max(worst.get("below the ceiling", (0,)), (ceiling - low, (rect.x, rect.y, low)))
                 for check, (far, where) in worst.items():
-                    says = "goes {} into the trusses over {}" if check == "too high" else "hangs {} below the false ceiling in {}"
+                    says = {"too high": "goes {} into the trusses over {}", "below the ceiling": "hangs {} below the false ceiling in {}",
+                            "no room to turn": "hangs {} too low to turn down and go straight through the false ceiling in {}",
+                            "out of its layer": "hangs {} into the space for pipes over {}" if on_top else "is {} up in the space for busway and conduit over {}"}[check]
                     found.append(self.finding(check, (r.id, room), f"{self.label(r.id)} " + says.format(self.shown(far), self.label(room)), where))
         return found
 

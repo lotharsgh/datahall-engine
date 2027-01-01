@@ -109,6 +109,11 @@ outage:                         # when the utility is lost
   on_batteries: [ups]           # what one of these feeds keeps running
   cools: [chiller, dry cooler, pump]        # what has to keep running to cool the racks
 
+overhead:                       # who hangs where, from the trusses down
+  depth: busway_zone            # under defaults: how far down the top layer goes
+  on_top: [busway, cable tray, conduit]     # what may hang in it; all else hangs below
+  turns: {elbow: elbow_radius, straight: straight_to_ceiling}        # what a pipe needs above the false ceiling of a room it serves, to turn down into it
+
 buried:                         # what a kind of run keeps to below ground, by the names under defaults
   duct bank: {cover: duct_bank_cover, apart: duct_bank_spacing}
 
@@ -118,6 +123,9 @@ defaults:                       # the usual values; a project changes one by nam
   ground_level: {value: 0 in, is: length, assumption: "up from the finished floor", source: "TBD: civil engineer"}
   utility_voltage: {value: 14.4 kV, is: voltage, assumption: "between phases, from the utility", source: "TBD: utility company"}
   door_clear: {value: 3 ft, is: length, assumption: "floor kept clear in front of a door, or its swing when that is more", source: "TBD: architect"}
+  elbow_radius: {value: 1.5, is: factor, assumption: "pipe diameters from the middle of a pipe down to the end of its elbow: a long-radius 90", source: "ASME B16.9; taken on the outside of the insulation"}
+  straight_to_ceiling: {value: 4 in, is: length, assumption: "straight pipe from the elbow to the false ceiling, so it goes through the tile as a clean circle", source: "TBD: mechanical engineer"}
+  busway_zone: {value: 15 in, is: length, assumption: "straight under the trusses, for busway and conduit; pipes hang below it, so a leak can't drip on them", source: "TBD: electrical and mechanical engineers"}
   pad_height: {value: 4 in, is: length, assumption: "raised concrete under equipment inside; equipment that stands on one starts this high", source: "TBD: structural engineer"}
   pad_edge: {value: 6 in, is: length, assumption: "how far a pad reaches past its equipment", source: "TBD: structural engineer"}
   pad_join: {value: 12 in, is: length, assumption: "pads with less than this between them are one", source: "TBD: structural engineer"}

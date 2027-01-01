@@ -1,6 +1,6 @@
 # Data hall calculation report
 
-Generated 2026-12-31 by graph_engine.py.
+Generated 2027-01-01 by graph_engine.py.
 
 ## Inputs
 
@@ -11,6 +11,7 @@ Generated 2026-12-31 by graph_engine.py.
 | `newtons_per_kilonewton` | 1,000 N/kN | 1,000 N/kN | named, so no bare 1000 hides a unit conversion inside a formula | constant | SI definition |
 | `pi` | 3.142 | 3.142 | for bend arcs | constant | mathematics |
 | `bend_diameters` | 6 bar diameters | 6 bar diameters | inside diameter of a bend, as a multiple of the bar diameter (corners of footing bars) | criterion | TBD: structural engineer, per the governing concrete code (6 is typical for #3 to #8) |
+| `ceiling_space_m` | 4'-0" | 1.219 m | least from the data hall's false ceiling to the trusses, for busway, pipes, air, lights and sprinklers | criterion | project requirement |
 | `clear_height_m` | 16'-0" | 4.877 m | finished floor to the underside of the trusses, unless a room has its own height | criterion | TBD: architect |
 | `cold_aisle_m` | 3'-11 1/4" | 1.2 m |  | criterion | TBD: OCP Open Data Center Spec |
 | `corner_detail` | 1 | 1 | how footing bars meet at the corners: 1 = L clamp (outer bars stop at cover, one L bar laps both, inner bars turn and lap the outer bars); 2 = overlap clamp (the x-side outer bar turns and laps the y-side outer bar, which stops at cover; inner bars turn and lap the outer bars); 3 = U clamp (all bars run to cover, two U bars lap each side's bars) | criterion | TBD: structural engineer |
@@ -586,6 +587,7 @@ Generated 2026-12-31 by graph_engine.py.
 | Name | Formula | PASS/FAIL | Message |
 | --- | --- | --- | --- |
 | `hall_fits_racks_ok` | `hall_length_m <= data_hall_length_m + layout_tolerance_m and hall_width_m <= data_hall_width_m + layout_tolerance_m` | PASS |  |
+| `ceiling_space_ok` | `clear_height_m - hall_ceiling_m >= ceiling_space_m - layout_tolerance_m` | PASS |  |
 | `slab_fixed_flag_ok` | `slab_fixed_flag == 0 or slab_fixed_flag == 1` | PASS |  |
 | `slab_fits_rooms_ok` | `rooms_length_m <= slab_length_m + layout_tolerance_m and rooms_width_m <= slab_width_m + layout_tolerance_m` | PASS |  |
 | `electrical_floor_load_ok` | `electrical_floor_load_kpa <= slab_capacity_kpa` | PASS |  |
