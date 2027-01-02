@@ -16,6 +16,8 @@ def test_every_lesson_is_kept_by_a_test():
     tests = {name for path in (ROOT / "tests").glob("test_*.py") for name in re.findall(r"^def (test_\w+)", path.read_text(encoding="utf-8"), re.M)}
     lessons = read_yaml(ROOT / "standards" / "design_lessons.yaml")["lessons"]
     assert lessons and all(l["lesson"] and l["why"] and l["kept_by"] for l in lessons)
+    waiting = read_yaml(ROOT / "standards" / "design_lessons.yaml")["to_build"]
+    assert all(l["lesson"] and l["why"] and l["done_when"] for l in waiting)
     assert {t for l in lessons for t in l["kept_by"]} - tests == set()
 
 

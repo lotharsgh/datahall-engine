@@ -6,6 +6,8 @@ Guidance for AI coding agents (and people) working in this repository.
 
 A parametric design engine for data center halls. Engineering rules live in YAML files in `rules/`, one file per discipline. `graph_engine.py` turns them into a dependency graph that computes every value, records where it came from, and writes a calculation package. The engine knows nothing about data centers; the rule files do.
 
+**Read `docs/direction.md` first.** It says where the project is going, what doesn't work yet and the order of the work. In short: requirements come first and everything else may change to meet them; no load is too big for a hall; height is a result; and nothing may be left out of a design without a failure that says so.
+
 ## Adding or changing an engineering rule
 
 Domain rules go in `rules/<discipline>.yaml`. Do not put engineering rules in Python files.
@@ -86,7 +88,7 @@ windows:                     # optional: sill, offset, name
   - {between: [kitchen, outside_x1], type: W4, source: "TBD: architect"}
 ```
 
-Room and yard sizes typed in the studio go through `sizes.py`: measurements only, and saving changes just those words in the rule file and the site layout. A size that is a formula is shown and never typed over.
+Room and yard sizes typed in the studio go through `sizes.py`: measurements only, and saving changes just those words in the rule file and the site layout. A size that follows from others is shown and never typed over; one that a place works out from what stands in it (see below) can be, and then stays fixed.
 
 Geometry that doors and windows share goes in `openings.py`; don't copy it into either.
 
@@ -122,7 +124,7 @@ restrooms and the like are for people, not equipment, so they stay as typed.
 
 - **Every project says whether it designs for growth**, under `future`, and with yes how (`Future` in `project.py`). Ask `project.future`; an engine gets `power_growth`, which is 1 for none. Never assume growth a project hasn't asked for.
 - **A rating is not a load.** An item's `gives` is its full rating; how much of it may be drawn is the project's `most_loaded`, for the kinds listed under `most_loaded` in the template. An engine sizes to it, and `Joined._supply()` checks it.
-- **What can't be judged yet is not a failure.** `Joined.to_settle()` holds what waits for a number nobody has given, such as how long racks run without cooling, and what an engine lists as `unsettled`; it is shown apart from the findings.
+- **What can't be judged yet is not a failure.** `Joined.to_settle()` holds what waits for a number nobody has given, such as how long racks run without cooling, and what an engine lists as `unsettled`; it is shown apart from the findings. Something left out because it doesn't fit is a failure, not that: today the busway and the racks' pipes still say it only there, which is to be fixed (`docs/direction.md`).
 - **Busway and conduit hang on top, straight under the trusses; pipes hang below them** (`overhead` and `busway_zone` in the template), and at least `ceiling_space_m` is kept above the data hall's false ceiling. A pipe over a room it serves hangs high enough for an elbow down and a straight piece through the tile.
 - **What may not stop says so** (`keeps_running` on an item): electrical feeds it from a UPS, and the platform checks that it does.
 - **Runs are laid in order before they are laid over each other.** `engines/wiring.py` sorts them so none crosses, and only falls back to another height when no order will do (`crossings()`, `outward()`).
@@ -201,7 +203,7 @@ runs:                            # pipes, duct banks, busway
 - **An engine is a function `design(data)`**: its inputs file in, its design out, both as plain data. List it in `ENGINES` in `engines/__init__.py`. It never touches the graph, the project or another design: if it needs something more, add it to the inputs in `workflow.py`, where an outside engine gets it too. See `docs/connecting_an_engine.md`.
 - **Its numbers are in its YAML file**, in the same form as `rules/`: every input with a source, every calculation with a worked example. No engineering value in the Python.
 - **Say what feeds what** in `feeds`, down to each unit: `{from: SG-1, to: UPS-1, power: 1040 kW}`. That is how the platform knows everything that needs power or cooling gets it, before any path is drawn. Mark a standby unit `spare: true`; it is left out of the load.
-- **It is for any building.** Find a room with `rooms_for(inputs, "ups")`, by the `purpose` the architect gives it in `layout.yaml`, never by its name. Choose how many units, loops and rows from the load and the space. `tests/test_any_size.py` runs every engine from 1 to 200 MW on the plain buildings in `tests/plain_hall.py`; add a new engine there.
+- **It is for any building.** Find a room with `rooms_for(inputs, "ups")`, by the `purpose` the architect gives it in `layout.yaml`, never by its name. Choose how many units, loops and rows from the load and the space. `tests/test_any_size.py` runs every engine from 1 to 200 MW on the plain buildings in `tests/plain_hall.py`; add a new engine there. Passing there doesn't mean everything is drawn: past some loads the busway and the racks' pipes are left out and say so.
 - **It says the least room it needs** in the design's `space`: a line for each yard and room, now and grown by the project's `power_growth`. A room's length is along x; a yard's is along the building. `test_the_space_the_engines_ask_for_is_enough_now_and_grown` builds to those sizes.
 - **What it can't work out goes in the design's `problems`**, a sentence each, and the platform shows it as "not worked out". A ValueError from an engine becomes one too, so the other disciplines go on.
 - **It never checks its own fit.** It lays equipment out where the architect said, and the platform's checks say when that no longer works.

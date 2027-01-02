@@ -38,3 +38,40 @@ lessons:
   - lesson: UPS units and batteries can be worked on from the front.
     why: Working space.
     kept_by: [test_every_ups_and_battery_can_be_worked_on_from_the_front]
+
+# Learned, and not kept by any test yet, because the platform can't do it yet. Each moves up to the list above, with its
+# test, when it is built. docs/direction.md has the plan.
+to_build:
+  - lesson: No load is too big for a hall. The building changes to meet the requirement.
+    why: Loads and racks keep growing, and a limit would only be what we happen to draw today.
+    done_when: one hall is fed and cooled at 10, 20, 56, 200 and 500 MW
+  - lesson: When something doesn't fit, whoever could make room is asked to.
+    why: A room that only looks after itself stops too soon, as the UPS room does at 20 MW.
+    done_when: a working 20 MW is found with nobody's help
+  - lesson: Nothing is left out of a design without a failure that says so at the top.
+    why: At 20 MW the racks had no power, and only a note under "Still to settle" said it.
+    done_when: every slider is tried from end to end by a test
+  - lesson: Use all three dimensions. Stack runs, remove a ceiling or raise a roof before giving up.
+    why: 24 busways in one layer don't fit where 12 over 12 would.
+    done_when: busway may lie in more than one layer, and height is worked out
+  - lesson: Runs laid for the future must come up somewhere known, or they aren't laid.
+    why: Capped pipes that end under the slab can't be reached, and the growth may have rooms of its own.
+    done_when: a project that asks for them has to say where they come up
+  - lesson: Equipment is the size its own loop needs, not the smallest one in the catalog for the biggest loop.
+    why: The chilled water pumps are 3 to 6 times too big.
+    done_when: each loop's pump is chosen for that loop
+  - lesson: Red is for fire pipes only.
+    why: Today what fails a check is red too, and looks like one.
+    done_when: failures are marked with an outline
+  - lesson: Equipment goes in repeated lines, one for each block or loop, so a bigger load gets more lines.
+    why: Real sites do it along both sides of the hall and across the pump room, and each run stays short.
+    done_when: power stands in blocks along the hall, and pumps may stand in rows across their room
+  - lesson: Equipment and pipes may use the height too, on steel decks, on supports above ground, or under a floor of grating.
+    why: It saves ground, and what can be seen and reached is easier to repair.
+    done_when: a yard may have a deck, a pipe outside may run above ground, and a room may have a raised floor
+  - lesson: Roads run outside the line of power and outside the line of cooling.
+    why: A truck then reaches every unit, and never passes between it and the building.
+    done_when: a check finds a road along every line of outdoor equipment
+  - lesson: A crane carries heavy parts from the truck to their place, so the mechanical room needs aisles only for people.
+    why: Pallet jacks and robots can't run on steel grating, and wide aisles make the room bigger.
+    done_when: a room may have a crane, its height follows, and nothing hangs in its way
