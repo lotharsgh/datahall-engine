@@ -98,15 +98,16 @@ def test_a_low_room_has_no_headroom():
     assert "UPS-1 (ups) needs 1'-6\" clear above it; UPS / battery leaves 11 3/4\"" in said
 
 
-def test_what_is_laid_now_for_later_lies_under_todays(sample):
+def test_what_is_laid_now_for_later_lies_under_todays():
+    g = build_graph()
+    assert not Joined(run(g.project, g), g, g.project).stubs          # the sample lays nothing
+    g.project.future.stubbed_in = ["duct banks"]
+    sample = Joined(run(g.project, g), g, g.project)
     banks = [s for s in sample.stubs if s.startswith("BANK")]
     assert len(banks) == 7 and len(sample.stubs) == sum(l.more for d in sample.designs for l in d.later if l.kind == "duct banks")
     today, later = sample.points["BANK-1"], sample.points["BANK-1-LATER"]
     assert [p[:2] for p in later] == [p[:2] for p in today[:-1]] and later[0][2] < today[0][2] - sample.entries["BANK-1"].high
     assert max(p[2] for p in later) < 0              # capped below the floor
-    g = build_graph()
-    g.project.future.stubbed_in = []
-    assert not Joined(sample.designs, g, g.project).stubs
 
 
 def test_busway_hangs_on_top_and_pipes_below_it(sample):
