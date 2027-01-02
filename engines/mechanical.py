@@ -178,7 +178,7 @@ def design(data):
     if loops:
         yard_pipes(v, ground, route, stands, bays, bay_of, loops, begins, levels(v, route, mains), pipe)
         room_pipes(v, room, route["to"], racks, loops, lanes, comes_up, theirs, levels(v, route, mains), size_of, pipe)
-    cdus, unsettled, warm = [], [], [l for l in loops if l.kind == "warm"]
+    cdus, left_out, warm = [], [], [l for l in loops if l.kind == "warm"]
     if warm and racks[0] and inputs["rack_layout"]["rows"]:
         wanted = project.get("equipment") or {}
         low_side = room.area["y"] < racks[1]["y"] + racks[1]["width"] / 2
@@ -198,7 +198,7 @@ def design(data):
         except rack_water.NoRoom as e:
             if cdus:
                 del runs[kept[0]:], rows[kept[1]:]
-            unsettled.append(f"the {'pipes to the cooling units and the racks are' if cdus else 'cooling units for the racks (CDUs) are'}n't drawn: {e}")
+            left_out.append(f"the {'pipes to the cooling units and the racks are' if cdus else 'cooling units for the racks (CDUs) are'}n't drawn: {e}")
     running = [c for c in cdus if not c.get("spare")]
     if running:                                      # the loops cool the CDUs, and those the racks
         each = v("cdu_load_kw") / len(running)
@@ -218,7 +218,7 @@ def design(data):
             if v("chillers") and u.coldest_water and u.coldest_water > v("coldest_supply")]
     feeds = [{"from": l.main("S"), "to": what, "cooling": kw} for l in loops for what, kw in l.cools] + [{"from": c["id"], "to": racks[0], "cooling": each} for c in running]
     return {"discipline": "mechanical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
-            "items": [*items, *pumps, *drives, *cdus], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, more, inputs, route, yard, units, bays)} | ({"later": later} if later else {}) | ({"problems": told} if told else {}) | ({"unsettled": unsettled} if unsettled else {})
+            "items": [*items, *pumps, *drives, *cdus], "runs": runs, "feeds": feeds, "schedules": {"pipe": rows}, "space": space_for(v, more, inputs, route, yard, units, bays)} | ({"later": later} if later else {}) | ({"problems": told} if told else {}) | ({"left_out": left_out} if left_out else {})
 
 
 def space_for(v, more, inputs, route, yard, units, bays):

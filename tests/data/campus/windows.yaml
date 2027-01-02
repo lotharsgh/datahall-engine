@@ -1,0 +1,5 @@
+# The window schedule: every window, one to a line. projects/sample_10mw/windows.yaml says what each line may hold.
+windows:                        # centered on the shared wall unless offset is given
+  - {between: [kitchen, outside_x1], type: W4, source: "TBD: architect", assumption: placeholder}
+  - {between: [office_1, outside_x1], type: W4, source: "TBD: architect", assumption: placeholder}
+  - {between: [office_2, outside_x1], type: W4, source: "TBD: architect", assumption: placeholder}

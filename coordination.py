@@ -131,6 +131,9 @@ class Item(Entry):
     model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
     keeps_running: bool = False                      # may not stop when the utility is lost, so it is fed from a UPS
     count: int = Field(default=1, ge=1, le=100)      # how many units this box holds side by side, such as a lineup of cabinets
+    lasts: Annotated[float, Field(gt=0)] | None = None                # minutes: how long a battery carries its load
+    ready_in: Annotated[float, Field(gt=0)] | None = None             # minutes: how long the batteries wait for a generator, with every try it makes to start
+    part_of: str | None = None                       # the unit this belongs to, such as the tank under a generator: it may be in that one's working space
     spare: bool = False                              # stands by: there in case another one fails, and not part of the load
 
     def corner(self, ground=0.0):
@@ -272,6 +275,7 @@ class Design(Strict):
     status: Literal["preliminary", "confirmed"] = "preliminary"
     made_from: Annotated[str, Field(max_length=300)] | None = None      # the `version` of the inputs file it was made from
     problems: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what its engine could not work out, and why
+    left_out: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []      # what it didn't draw because it doesn't fit, and why: a failure
     unsettled: Annotated[list[Annotated[str, Field(min_length=1, max_length=400)]], Field(max_length=50)] = []     # what it leaves open, and what that waits for
     space: Annotated[list[Space], Field(max_length=50)] = []         # what it needs of each place
     later: Annotated[list[Later], Field(max_length=10)] = []         # what growth adds to what is buried
@@ -389,7 +393,7 @@ def load_designs(folder=DESIGNS_DIR, template=None):
 @dataclass(frozen=True)
 class Finding:
     """One thing wrong with the joined designs."""
-    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling", "no backup power", "too many bends"]
+    check: Literal["clash", "too close", "too shallow", "too high", "out of its layer", "no room to turn", "through a ceiling", "below the ceiling", "outside its room", "in the way", "under equipment", "blocks a door", "no way through", "outside its yard", "no such end", "doesn't reach", "not supplied", "overloaded", "not worked out", "no access", "no room to grow", "no cooling", "no backup power", "too many bends", "needless bends", "not drawn"]
     ids: tuple                                       # what is involved, most to blame first
     disciplines: tuple                               # whose they are
     message: str
@@ -517,7 +521,7 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0], *self._bends(), *self._sidesteps()]
+        return [*self._left_out(), *self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0], *self._bends(), *self._sidesteps()]
 
     def to_settle(self):
         """What may be wrong, and can't be judged until someone gives a number: [Finding, ...]."""
@@ -571,15 +575,18 @@ class Joined:
             new = {f.end for f in self.feeds if f.power and f.start in on} - on
         stops = [self.finding("no backup power", (i.id,), f"{self.label(i.id)} may not stop when the utility is lost, and no UPS feeds it") for i in self.items if i.keeps_running and i.id not in on]
         off = [i for i in self.items if i.type in kinds.cools and not i.spare and i.needs.power and i.id not in on]
+        minutes = lambda t: f"{float(f'{t:.2g}') if t < 10 else round(t):g} minute{'s' * (t != 1)}"
+        carried, waited = [i.lasts for i in self.items if i.lasts], [(i.ready_in, i.id) for i in self.items if i.ready_in]
+        if carried and waited and min(carried) < max(waited)[0] - 0.01:
+            stops.append(self.finding("no backup power", (max(waited)[1],), f"batteries carry the racks for {minutes(min(carried))}, and {self.label(max(waited)[1])} may take {minutes(max(waited)[0])} to start and take over"))
         if not off:
             return stops, []
-        lasts, bear, why = self.g.get("battery_run_time"), given.get("racks_without_cooling"), given.get("battery_for")
+        lasts, bear, why = min(carried, default=self.g.get("battery_run_time")), given.get("racks_without_cooling"), given.get("battery_for")
         gap = lasts if why == "controlled shutdown" else given.get("cooling_back")
         counts = {}
         for i in off:
             counts[i.type] = counts.get(i.type, 0) + 1
         many = ", ".join(f"{n} {kind}{'s' * (n > 1)}" for kind, n in counts.items())
-        minutes = lambda t: f"{t:g} minute{'s' * (t != 1)}"
         told = f"when the utility is lost, batteries carry the racks for {minutes(lasts)}, but {many} aren't on batteries and stop"
         ids = [*(i.id for i in off), next(i.id for i in self.items if i.type in kinds.on_batteries)]
         if gap is not None and bear is not None:
@@ -628,6 +635,13 @@ class Joined:
                 if r.overlap(s) > TOUCH:
                     found.append(self.finding("no room to grow", (a,), f"{self.label(a)} grows into {what} by {self.shown(r.overlap(s))} at {times}", (r.x, r.y, self.ground)))
         return found
+
+    def _left_out(self):
+        """What the drawing leaves out: phases of the Master Plan, and what an engine had no room or height for."""
+        plan = self.project.plan
+        missing = plan.not_drawn(self.g.get("it_load_kw") if self.g is not None else self.project.given["it_load"]) if plan else ""
+        return ([Finding("not drawn", (), ("project",), missing)] if missing else []) + [
+            Finding("not drawn", (), (d.discipline,), text) for d in self.designs for text in d.left_out]
 
     def _told(self):
         """What the disciplines' own engines say they could not do."""
@@ -703,6 +717,8 @@ class Joined:
         if isinstance(p, Item) and isinstance(q, Item) and p.room != q.room and {p.room, q.room} <= set(self.rooms):
             return 0.0, ""                           # there is a wall between them
         clear = max((e.clearance, e.id) for e in (p, q) if isinstance(e, Item))
+        if isinstance(p, Item) and isinstance(q, Item) and (p.part_of or p.id) == (q.part_of or q.id):
+            return 0.0, ""                           # parts of one unit
         if self.buried(a) != self.buried(b):
             return 0.0, ""                           # working space is above ground: a pipe may pass below it
         return clear[0], f"{clear[1]} needs"

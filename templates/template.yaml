@@ -11,11 +11,18 @@ project_inputs:                 # is: the kind of value. optional: the rule file
     - {name: liquid_cooled_share, is: share, optional: true}      # uses the stand-in rack in its rule file
     - {name: battery_time, is: minutes, optional: true}           # how long the batteries carry the whole load
     - {name: battery_for, is: text, optional: true}               # why that long: generators (until they take over) or controlled shutdown
+    - {name: rack_width, is: length, optional: true}              # along the row; these come with a rack from the catalog
+    - {name: rack_depth, is: length, optional: true}
+    - {name: rack_height, is: length, optional: true}
+    - {name: fuel_hours, is: hours, optional: true}               # how long the generators run on the fuel kept on site; the Master Plan gives it. None: no tanks are drawn
+    - {name: fuel_tank_wall, is: text, optional: true}            # double or single, when the owner insists on one; the electrical engineer's otherwise
     - {name: cooling_back, is: minutes, optional: true}           # from losing the utility until generators have the cooling running again
     - {name: racks_without_cooling, is: minutes, optional: true}  # how long the racks can run with none
   site:
     - {name: location, is: text}
     - {name: frost_depth, is: length, optional: true}
+  building:
+    - {name: clear_height, is: length, optional: true}            # finished floor to the trusses
 
 disciplines:                    # assume: what to work with until the real thing arrives
   white_space:
@@ -91,7 +98,7 @@ from_the_building_model:        # sent by the rule files and schedules we alread
 made_of:                        # the kinds of item and run each output holds; anything else in a design is refused
   mechanical_equipment: [chiller, dry cooler, pump, pump drive, cooling unit, cdu]
   piping: [chilled water supply, chilled water return, warm water supply, warm water return, rack water supply, rack water return]
-  electrical_equipment: [transformer, generator, switchgear, ups, battery, battery disconnect, panel, pull box]
+  electrical_equipment: [transformer, generator, fuel tank, fill point, access stair, containment wall, switchgear, ups, battery, battery disconnect, panel, pull box]
   duct_banks: [duct bank, conduit]
   busway: [busway, cable tray]
 
@@ -139,6 +146,8 @@ defaults:                       # the usual values; a project changes one by nam
   pad_height: {value: 4 in, is: length, assumption: "raised concrete under equipment inside; equipment that stands on one starts this high", source: "TBD: structural engineer"}
   pad_edge: {value: 6 in, is: length, assumption: "how far a pad reaches past its equipment", source: "TBD: structural engineer"}
   pad_join: {value: 12 in, is: length, assumption: "pads with less than this between them are one", source: "TBD: structural engineer"}
+  fire_reach: {value: 150 ft, is: length, assumption: "farthest any part of the outside walls may be from a fire road, measured round the building", source: "International Fire Code 503.1.1; TBD: local fire official, who may allow more"}
+  fire_road_width: {value: 20 ft, is: length, assumption: "the least; 26 ft where ladder trucks set up", source: "International Fire Code 503.2.1; TBD: local fire official"}
   truck_headroom: {value: 14 ft, is: length, assumption: "nothing lower may cross an area kept clear for trucks", source: "TBD: civil engineer"}
   pipe_headroom: {value: 10 ft, is: length, assumption: "under pipes overhead in a yard; ones this high may cross working space, but not over equipment", source: "TBD: mechanical engineer"}
   duct_bank_cover: {value: 36 in, is: length, assumption: "ground to the top of the bank; an owner's standard, not code",

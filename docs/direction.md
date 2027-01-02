@@ -30,9 +30,34 @@ the yards and the kind of power are all results. Nothing we happen to have drawn
 - **Big halls are steel buildings.** Long spans, or columns between the rows. The roof's span and depth, and the columns,
   come from a structure engine. Today "trusses" are only a number, `clear_height_m`, and nothing checks the span.
 
+## The two projects
+
+- **`projects/campus_74mw` is the one we build on.** Its Master Plan asks for 74 MW of compute: two buildings, each in two
+  phases, the second a duplicate of the first: 10 + 10 MW, then 27 + 27 MW. Its size is that of RACC, the research
+  computing campus at Texas A&M's RELLIS. Only phase 1 is drawn, and the page says so as a failure.
+- **`projects/sample_10mw` is the old one.** It stays as it is until the new one has taken over.
+
+**Who decides what.** The Master Plan gives MW for each phase, the hours of fuel and the side the utility comes from, never
+a rack. White space picks the rack. Every other number is a discipline's.
+
+**How the new building lies.** North is up. From west to east: fire road, electrical yard, electrical room, UPS room, a strip where the busways
+turn (the "power way"), racks, mechanical room, mechanical yard. Every strip runs the length of the hall, and the building grows
+north, a phase at a time. The offices, the lobby and the high bay are at the south end. Nothing but the offices has a false ceiling.
+
 ## What is wrong today
 
-Measured on the sample project in January 2027, at 40 kW a rack:
+In the new project, with the racks it has (132 kW):
+
+| IT load | What happens |
+| --- | --- |
+| 2, 3, 6 and 8 to 20 MW | Everything drawn works. |
+| 1 MW | A door is 2 in too near a wall. |
+| 4 and 5 MW | The cooling units don't fit beside the north door, so they aren't drawn. |
+| 22 MW and up | The busway isn't drawn. A hall this big is to be made of repeated segments (step 2 below). |
+| 15 minutes of batteries at 10 MW | The battery rows leave no place for the busways, so they aren't drawn. |
+| Racks of 227 kW from 13.5 MW | There is no room for the cooling units past the ends of the rows. |
+
+In the old sample, at 40 kW a rack:
 
 | IT load | What happens |
 | --- | --- |
@@ -40,7 +65,7 @@ Measured on the sample project in January 2027, at 40 kW a rack:
 | 4 MW and below | The hall's two exits are too close together. |
 | 14 MW and up | The warm water pipes hang 4 in too low to turn down through the false ceiling; 8 in at 20 MW. |
 | 16 MW and up | The mechanical room outgrows the hall and squeezes the high bay. |
-| 20 MW and up | The busway isn't drawn: 24 of them take 25 ft side by side, and there is 15'-8". It is said only under "Still to settle". |
+| 20 MW and up | The busway isn't drawn: 24 of them take 25 ft side by side, and there is 15'-8". |
 | 30 minutes of batteries | Some busways run into each other. |
 
 20 MW can be made to work by hand, which shows what the platform should find for itself: a UPS room of three rows, 43 x
@@ -54,7 +79,17 @@ is like.
 
 ## The work, in order
 
-### 1. Rooms that negotiate
+1. **Done: the new project**, its Master Plan, and nothing left out without a failure.
+2. **Repeated segments and phases.** A 27 MW phase is two segments of 13.5 MW. A duplicate is worked out once. What a phase has
+   built stays where it is when the next one is drawn, and a later phase may have its own racks.
+3. **A substation pad, then more than one building** on a site.
+4. **Rooms that negotiate** (below), with "give me a list of layouts that work".
+5. The structure engine, and the kind of power as a choice.
+
+Agents are learned on the way, one with each step: one that sees the whole design (done), one that turns a brief into a
+Master Plan, one that compares options and is itself tested over many runs, one that proposes a layout.
+
+### Rooms that negotiate
 
 Every engine can say what it **needs**, what it **asks** of another (who, which way, how much), and what it can **offer**
 (the UPS room: two rows, three or four, and its size for each). One coordinator handles them; rooms never answer each
@@ -63,7 +98,7 @@ other directly.
 1. Run all the engines, and collect every failure with its asks. Something not drawn for want of room is a failure.
 2. Try each ask on a copy of the design.
 3. Run **everything** again on the copy, not only what changed.
-4. Compare: fewest failures first, then cost and time (`cost.py`).
+4. Compare: fewest MW of racks without power or cooling first, then fewest failures, then cost and time (`cost.py`).
 5. Keep the best, and repeat.
 
 It can't run for ever: a change is kept only when it makes the design better, nothing is tried twice, there is a most
@@ -72,11 +107,12 @@ always gives the same answer. `fitting.py` is the seed of this: it has one such 
 
 - **Changes freely:** sizes of rooms and yards, numbers of rows, routes, layers, height and ceiling.
 - **Proposes, and a person approves:** moving a room or a yard to another side, splitting a hall, a different kind of power.
-- **Never changes:** the load, safety clearances, code rules, and anything a person fixed.
+- **Never changes:** the load, safety clearances, code rules, and anything a person fixed. A slider is only a try; a value is
+  fixed once it is saved.
 
 *Done when* it finds a working 20 MW by itself, with no false ceiling or more height and a third UPS row, and says what it did.
 
-### 2. Power beside the racks it feeds
+### Power beside the racks it feeds
 
 Blocks of power along both sides of the hall, each next to the rows it feeds, in place of one corner room. A longer hall
 gets more blocks, and no place has to hold all the runs. Busway may lie in as many layers as it needs.
@@ -100,18 +136,10 @@ one fire area and 3 ft between groups of 50 kWh, unless fire tests and the local
 white paper sums it up). 10 MW for 5 minutes is 833 kWh already. So the strip is cut into fire areas as it gets longer, which goes
 well with blocks. TBD: a fire protection engineer. With 800 VDC some of the batteries may move to the racks.
 
-**What breaks as it grows: the wall runs out.** Our blocks stand 18 ft apart, and 10 MW takes 7 of them, one a spare.
-
-| IT load | Rack | Racks | Hall, by today's rules | Wall the power blocks need | Wall on both sides |
-| --- | --- | --- | --- | --- | --- |
-| 10 MW | 40 kW | 250 | 61 x 131 ft | 126 ft | 262 ft |
-| 500 MW | 227 kW | 2,203 | 61 x 1,007 ft | about 5,400 ft | 2,014 ft |
-| 500 MW | 600 kW | 834 | 61 x 381 ft | about 5,400 ft | 762 ft |
-
-At 10 MW one side is enough, and the cooling has the other. At 500 MW of dense racks one line of 2.8 MW generators can't
-fit beside the hall, and the cooling needs its wall too. So the size and the kind of a block must be a choice as well: several
-deep; bigger units; or a power plant or substation apart from the building, sending medium voltage to blocks at the wall
-that only convert it. That last one is also what 800 VDC for the whole building looks like.
+**The wall does not run out.** An earlier version of this page said that 500 MW needs about 5,400 ft of wall. That was wrong: it stood
+every generator in one line beside the building. They may stand several deep in the yard, and only what they send has to get through the wall. By
+the spacing we use, 16 duct banks take about 59 ft of it, and 32 busways 34 ft in one layer or 17 ft in two. What does run out is the way for the
+busways between the electrical room and the racks when all of it is in one piece. That is why a long hall is made of segments, each with its own.
 
 **Equipment and pipes may use the height too**, each as a choice of the project, with what it costs:
 
@@ -136,31 +164,39 @@ that only convert it. That last one is also what 800 VDC for the whole building 
 
 *Done when* one hall is fed and cooled at 10, 20, 56, 200 and 500 MW, at 40, 227 and 600 kW a rack where that makes sense.
 
-### 3. A structure engine
+### A structure engine
 
 Its span, its columns (which racks, aisles and runs then keep clear of), the depth of its steel, and what hangs from it.
 Height becomes the sum of the layers and the steel. Numbers from a structural engineer; the stand-in's say TBD.
 
-### 4. The kind of power as a choice
+### The kind of power as a choice
 
 480 VAC, 800 VDC at the racks, or 800 VDC for the building, as different kinds of block. Each with its own equipment,
 losses, space, prices and delivery times.
 
-### Then the agent
+### What an agent is for
 
 Code tries what can be listed: sizes, rows, layers. An AI agent comes in where no known ask works: move the room, turn the
 high bay, notice that two centers don't line up. Its ideas go through the same loop and the same checks, so it can't talk
-its way past a failure. It never writes a formula or an engineering number. It reads this file and the design lessons first.
+its way past a failure. It never writes a formula or an engineering number. Agents run on your own PC only, never in the public studio.
 
 ## Before the studio goes live with this
 
-- Nothing is left out of the drawing without a failed check at the top of the page that says so.
+- ~~Nothing is left out of the drawing without a failed check at the top of the page that says so.~~ Done.
 - A test moves every slider from end to end, and the racks have power and cooling at every stop, or the page says why not.
 - A slider change takes about a second. 58% of the time goes to one search in `engines/pump_room.py`, `move_row()`.
 - What fails keeps its own color and gets an outline. Red is for fire pipes.
 - The README's pictures and words match what it does.
 
 ## Kept for later
+
+- **When a block fails, the spare can't take its load:** nothing joins the blocks. To choose, with the electrical engineer: a tie at 480 V, one at
+  medium voltage, or racks fed from two blocks.
+- **Gas generators** as a choice. They need a gas line in place of a tank, and take minutes to start, so the batteries get bigger. The engine knows only
+  diesel tanks so far.
+- **What the generators' and tanks' numbers still need:** the ones marked TBD in `catalog/equipment/generators.yaml`, and the tank's own shape, which a tank
+  maker decides. Whether the fire marshal wants the road wider than 20 ft, or hydrants.
+- A slider in the studio for the phase to look at, and one for what the Master Plan says.
 
 - **Saved options:** name an idea, keep only what differs, and compare them all: cost, $/MW, months, areas, lengths, bends and
   failed checks. First: 22 racks a row (an 8% smaller building, if the white space engineer allows more than 20), the

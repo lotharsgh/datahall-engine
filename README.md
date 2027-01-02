@@ -34,7 +34,7 @@
 - **Calculation package output.** A Markdown report with design inputs grouped by category, then every calculation in dependency order. Scenario reports include a *Changes from baseline* table.
 - **Bar list.** The rebar a fabricator would order and bend, by bar mark (size, shape, cut length, count, total length, weight), declared in the structural rule file from the computed lengths and counts. It ends the calculation package and downloads from the studio as CSV.
 - **Guardrails.** Schema validation of rule files, clear errors for duplicate names across files, dependency cycles and for formulas that reference unknown nodes; exception-safe cleanup; calculated values and physical constants cannot be set.
-- **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned.
+- **Design agent.** A Claude-powered agent with tools to list inputs, change a parameter, run every engine and check the whole design, explain a value and write a scenario report. Its system prompt allows only numbers that a tool returned, and no "it works" without the check. `--blind` takes the check away, to see what an agent says when a tool shows it too little.
 - **Hall layout.** Racks per row, rows in front-to-front pairs across cold aisles, hot aisles between pairs and along the side walls the outer rows blow at; hall length and width follow from the layout.
 - **White space.** Which rack, how many, how they stand, the room they need, and the heat they give off by liquid and by air, all in `rules/white_space.yaml`. A project starts with little more than its compute power, so the file has a stand-in rack until the hardware is chosen. The architect owns the hall itself: if it is given a size, it must hold the racks and their clearances.
 - **Rooms.** The architect lists each room in the project's `layout.yaml`: its clear inside size, and where it starts (after another room and the wall between, aligned with a room, or at a distance). Sizes and positions can be formulas, so the data hall is sized by its racks and its neighbors move with it. Default exterior and partition walls, with any single wall set separately; near and away rules between rooms, each with a reason and a source; floor loads checked room by room. The slab grows and shrinks to fit, or is fixed and fails when the rooms outgrow it. Overlapping rooms, missing wall space and broken location rules fail by name; floor area in no room is reported. The layout in the repo is a placeholder that exercises the engine, not a building design.
@@ -57,7 +57,11 @@
 - **Discipline engines, joined.** `engines/` holds a simplified stand-in for the mechanical engineer's engine, not for design. It reads the racks' heat, the site layout and the mechanical room; sizes chilled water loops for the heat that leaves by air and a warm water loop with dry coolers for the racks' liquid heat, with a spare of each unit; and sends back chillers, dry coolers, pumps with their drives, every pipe between them with its size and insulation, and the power they need. Raise the IT load and it runs again: when the units outgrow the architect's yard or the pumps outgrow the room, the check says so and the drawing turns them red. A real design in `designs/`, or uploaded to the studio, takes its place.
 - **Two engines that feed each other.** The electrical stand-in, also not for design, reads the power each chiller, dry cooler and pump needs and sizes the site in blocks, one of them spare, none loaded past 80% of its rating (the project can change that): a transformer, a generator and outdoor switchgear in the yard, a duct bank to the building, UPS units with batteries, and a distribution board. The UPS units' heat goes back to mechanical, and the two run in turn until neither changes. The joined result says what feeds what, down to each pump, writes the panel schedule, and gives the current from the utility.
 - **Exchange with outside engines.** An engine reads one file of inputs and writes one design file, in any language: see [`docs/connecting_an_engine.md`](docs/connecting_an_engine.md). The studio offers each discipline's inputs, takes its design back in place of the stand-in, says when a design is out of date and which input changed, and gives the joined report across all of them. An uploaded file is only read, never saved or run, and only its sender sees it.
-- **Projects.** Each building has a folder in `projects/`, and everything outside it is shared: the rules, the template, the catalogs and the engines. The studio shows a menu when there is more than one, and `python workflow.py --project <folder>` works with one of them. The sample is `projects/sample_10mw`.
+- **Projects.** Each building has a folder in `projects/`, and everything outside it is shared: the rules, the template, the catalogs and the engines. The studio shows a menu when there is more than one, and `python workflow.py --project <folder>` works with one of them. The sample is `projects/sample_10mw`; the new one, `projects/campus_74mw`, starts from a Master Plan.
+- **Master Plan.** A project can start from what the whole site has to hold: MW of compute for each phase, which building it is in, and whether it is a duplicate of an earlier one. What isn't drawn yet is a failure at the top of the page, so nobody takes one phase for the whole.
+- **Nothing left out quietly.** When there is no room to draw something, such as the busway to the racks, that is a failed check, first in the list.
+- **Generators, batteries and fuel.** The batteries last as long as the generator takes to start, by its maker's numbers and the tries it is allowed. Under each generator is a tank for the hours the Master Plan asks for at the load it carries: double-walled, or single-walled inside walls that hold a spill and rain. Each has a fill point a truck can draw up to, with a curb, and steps to the generator.
+- **Fire road.** A site can have a road round the building. The checks measure the way round to the farthest wall, and the road's width.
 - **Equipment from makers' catalogs.** `catalog/equipment/` lists chillers, dry coolers, generator sets, transformers, switchgear, UPS units, batteries, pumps and drives, with sizes, weights, ratings and where each number comes from; what no maker's page gives says TBD. A project names the unit it wants, or the stand-in engine takes the smallest that does the job without too many of them. The equipment schedule and the hover tips give the model. An engineer checks each one with its maker.
 - **Engines for any size of building.** The stand-in engines work from 1 to 200 MW, on any layout: they find rooms by what they are for, not by name, and choose the units, the loops, the bays of the chiller yard, the rows of generators and the rows of UPS units to suit. The tests run them on two plain buildings with nothing chosen for them, and nothing may be wrong where there is room. What doesn't fit, or can't be worked out, is reported and never stops the page. The limit today is overhead: in the sample building the busway and the racks' pipes fit up to about 13 MW at 40 kW a rack, and removing it is the next step ([where this is going](docs/direction.md)).
 - **Space to build and to grow.** Each engine says the least room its equipment needs in the yards and rooms, now and when the project has grown (2.2 times the power in the same hall, unless the project says otherwise). The studio, under *Exchange with the disciplines' engines*, and the joined report set that beside what the architect gave, and say what fits, what doesn't and what has no room to grow. The tests build plain buildings to exactly the sizes asked for, and nothing may be wrong in them.
@@ -141,7 +145,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | --- | --- |
 | `graph_engine.py` | `Node`, `Graph`, formula helpers, checks, report generation, `build_graph()` |
 | `rules/*.yaml` | Engineering rules, one file per discipline: inputs with sources, formulas, checks, worked examples |
-| `projects/` | One folder for each project: `project.yaml` (its compute power and location, the rack once it is chosen, and any change to the usual values with a reason), `layout.yaml` (rooms, walls, exits and delivery routes), `doors.yaml`, `windows.yaml` and `site.yaml`. Everything else is shared by all of them |
+| `projects/` | One folder for each project: `project.yaml` (its compute power or its Master Plan, its location, and any change to the usual values with a reason), `white_space.yaml` (the rack, by its name in the catalog), `layout.yaml` (rooms, walls, exits and delivery routes), `doors.yaml`, `windows.yaml` and `site.yaml`. Everything else is shared by all of them |
 | `catalog/` | What there is to choose from: window sizes, bar sizes, pipe and breakers |
 | `catalog/equipment/`, `equipment.py` | Makers' equipment, one file for each kind, and the module that reads it and picks a unit |
 | `rules.py` | Loads and validates the rule files (Pydantic schema) and builds the graph |
@@ -151,7 +155,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `windows.py`, `window_table.py` | Windows and their catalog, and the studio's window schedule |
 | `swings.py` | What a door leaf sweeps, whether two doors hit each other, and a door's hand |
 | `templates/template.yaml`, `templates/schedules/` | The same for every project: who reads what from whom, usual values, and the columns of each schedule |
-| `project.py` | Reads and checks the template and the project file |
+| `project.py`, `master_plan.py` | Reads and checks the template, the project file and its Master Plan |
 | `engines/` | The disciplines' stand-in engines, each with its rules, and what runs them together |
 | `docs/direction.md` | Where the project is going, what doesn't work yet, and the order of the work |
 | `standards/design_lessons.yaml` | What makes a good layout, and the test that keeps each lesson |
@@ -186,7 +190,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1254 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1296 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -197,7 +201,7 @@ pip install -r requirements.txt
 python graph_engine.py          # baseline run, writes calc_report.md
 python -m pytest                # the quick tests, includes tests for the viewer
 python -m pytest --all          # every test: also the slow ones that click through the studio page
-python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment
+python design_agent.py          # needs ANTHROPIC_API_KEY set in the environment; add campus_74mw for that project
 python view.py                  # writes web/scene.json and view.html, and opens the viewer
 python -m http.server           # then open http://localhost:8000/web/ for the three.js viewer on its own
 python -m streamlit run app.py  # the studio, with live controls and the 3D viewer
@@ -211,7 +215,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1254 tests, run on every push)
+- [x] Test suite (1296 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

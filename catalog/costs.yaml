@@ -10,6 +10,10 @@ as_of: January 2027
 
 items:
   generator: {price: 1200, per: kW, weeks: 80, source: "irecruit.co, Backup Generator Cost per MW, Dec 2026: $600 to $2,140 installed; weeks: Cushman & Wakefield 2026 guide, 60 to 100"}
+  fuel tank: {price: 60000, per: each, install: 1.3, weeks: 30, source: "TBD: our estimate for about 8,000 gallons, double-walled, without the fuel"}
+  fill point: {price: 8000, per: each, install: 1.5, weeks: 12, source: "TBD: our estimate for the fill box, its alarm and shutoff, and the curbed pad"}
+  access stair: {price: 5000, per: each, install: 1.5, weeks: 10, source: "TBD: our estimate"}
+  containment wall: {price: 6000, per: each, source: "TBD: our estimate for one side round a tank"}
   transformer: {price: 27, per: kW, install: 1.6, weeks: 90, source: "gigaenergy.com, 3000 kVA padmount from $80,000, and it lists them in stock; weeks: Cushman & Wakefield 2026 guide, 68 to 113; install TBD"}
   switchgear: {price: 200, per: kW, install: 1.25, weeks: 54, source: "TBD: our estimate; weeks: datamintelligence.com 2026, low-voltage switchgear about 54"}
   ups: {price: 640, per: kW, install: 1.15, weeks: 39, source: "irecruit.co, UPS System Cost per kW, Dec 2026: $800,000 for 1,250 kW of modules; weeks: terrapincg.com 2026, 30 to 48"}

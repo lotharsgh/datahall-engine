@@ -1,0 +1,56 @@
+# Building 1, phase 1: its rooms, walls, exits and delivery routes. Placeholder layout: it shows the engine, not a design.
+# In the studio's plan view x runs down the page, from north to south, and y across it, from west to east. Power comes in
+# from the west and water from the east, with the racks between. Each strip runs the whole length of the phase, so the
+# building grows by another phase at its north end, and every phase brings its own wall for power and for cooling.
+# The rules that size and check the rooms are in rules/architectural.yaml, the same for every project.
+discipline: architectural
+
+rooms:
+  # the strips, from west to east, all as long as the one that needs the most
+  - {name: electrical, purpose: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: data_hall_length_m, width: electrical_needs_width_m, at_most: {length: 72 ft}, floor_load: 200 psf,
+     source: what its equipment needs, assumption: "along the west wall, where the duct banks come in"}
+  - {name: ups_battery, purpose: ups, label: UPS / battery, x: {after: outside}, y: {after: electrical}, length: data_hall_length_m, width: ups_battery_needs_width_m, floor_load: 240 psf,
+     at_most: {length: 72 ft}, source: what its equipment needs, assumption: "a room of its own, next to electrical: the batteries stand behind a wall. Another aisle goes beside the first when a row gets longer than a phase"}
+  - {name: power_way, purpose: power way, label: Power way, x: {after: outside}, y: {after: ups_battery}, length: data_hall_length_m, width: power_way_needs_width_m,
+     source: the busways that turn in it, assumption: "a service strip: every busway from the UPS room turns here, and not over the racks; people walk under it"}
+  - {name: data_hall, purpose: racks, label: Data hall, x: {after: outside}, y: {after: power_way}, length: "max(hall_length_m, electrical_needs_length_m, ups_battery_needs_length_m, mechanical_needs_length_m)", width: hall_width_m,
+     source: racks and clearances, assumption: "as wide as the racks need, and as long as the longest strip; no false ceiling"}
+  - {name: mechanical, purpose: mechanical, label: Mechanical, x: {after: outside}, y: {after: data_hall}, length: data_hall_length_m, width: "max(mechanical_needs_width_m, telecom_y_end_m - mechanical_y_m)", at_most: {length: 72 ft}, source: what its equipment needs,
+     assumption: "along the east wall, where the water comes in; never short of the south end's east wall, so the building has straight sides"}
+  # the south end, which every phase of the building shares
+  - {name: corridor, label: Corridor, x: {after: data_hall}, y: {after: outside}, length: 12 ft, width: "max(mechanical_y_end_m, telecom_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: "placeholder; passes the end of every strip, so equipment reaches each from the high bay"}
+  - {name: high_bay, label: High bay, x: {after: corridor}, y: {after: outside}, length: high_bay_least_m, width: 40 ft, floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder. Truck wheel loads are concentrated and need their own check"}
+  - {name: storage, label: Storage, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: high_bay}, length: high_bay_least_m, width: 10 ft, floor_load: 125 psf, source: "TBD: architect", assumption: placeholder size}
+  - {name: janitor, label: Janitor, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: storage}, length: high_bay_least_m, width: 5 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: restrooms, label: Restrooms, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: janitor}, length: high_bay_least_m, width: 10 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: kitchen, label: Kitchen, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: restrooms}, length: high_bay_least_m, width: 10 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_1, label: Office 1, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: kitchen}, length: high_bay_least_m, width: 10 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: office_2, label: Office 2, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: office_1}, length: high_bay_least_m, width: 10 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: control, label: Control room, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: office_2}, length: high_bay_least_m, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: lobby, label: Lobby, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: control}, length: high_bay_least_m, width: 12 ft, source: "TBD: architect", assumption: placeholder size}
+  - {name: telecom, label: Telecom, ceiling: finished_ceiling_m, x: {after: corridor}, y: {after: lobby}, length: high_bay_least_m, width: 16 ft, source: "TBD: architect", assumption: placeholder size}
+
+entrance: lobby                 # inside doors open away from here, into the rooms, unless a door says otherwise
+
+walls:                          # only walls that differ from the exterior and partition defaults
+  - {between: [mechanical, data_hall], thickness: 8 in, source: "TBD: architect", assumption: "placeholder; heavier wall against pump noise, vibration and leaks"}
+  - {between: [electrical, ups_battery], thickness: 8 in, source: "TBD: fire protection engineer", assumption: "placeholder; a fire wall round the batteries"}
+  - {between: [ups_battery, power_way], thickness: 8 in, source: "TBD: fire protection engineer", assumption: "placeholder; a fire wall round the batteries"}
+
+room_rules:                     # distances between inside faces, so the wall counts
+  - {room: electrical, near: ups_battery, distance: 1 ft, reason: short feeders, source: "TBD: architect with electrical engineer"}
+  - {room: restrooms, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: kitchen, away_from: data_hall, distance: 8 ft, reason: leaks, source: "TBD: architect"}
+  - {room: office_1, away_from: electrical, distance: 8 ft, reason: noise and arc flash, source: "TBD: architect with electrical engineer"}
+
+exits:                          # doors that lead outside; the numbers and their source are the engineer's
+  - {room: data_hall, at_least: 2, apart: 0.5, source: "TBD: architect, per the building code", assumption: placeholder; spacing as a fraction of the room's diagonal}
+  - {room: electrical, at_least: 2, source: "TBD: electrical engineer, per NEC 110.26", assumption: placeholder}
+
+routes:                         # the largest load on each way in
+  - {name: racks, label: Racks, through: [outside_x1, high_bay, corridor, data_hall],
+     width: rack_width_m + crate_allowance_m, length: rack_depth_m + crate_allowance_m, height: rack_height_m + crate_allowance_m,
+     source: "TBD: architect with rack vendor", assumption: one crated rack at a time}
+  - {name: electrical_gear, label: Electrical gear, through: [outside_x1, high_bay, corridor, electrical], width: 4 ft, length: 10 ft, height: 8 ft, source: "TBD: electrical engineer", assumption: placeholder}
+  - {name: ups_gear, label: UPS gear, through: [outside_x1, high_bay, corridor, ups_battery], width: 4 ft, length: 10 ft, height: 8 ft, source: "TBD: electrical engineer", assumption: placeholder}
+  - {name: pumps, label: Pumps, through: [outside_x1, high_bay, corridor, mechanical], width: 4 ft, length: 6 ft, height: 8 ft, source: "TBD: mechanical engineer", assumption: placeholder}

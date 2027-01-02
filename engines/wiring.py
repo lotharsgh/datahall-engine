@@ -19,9 +19,9 @@ EDGE = 0.15                                          # m: from a wall to the nea
 
 
 class NoRoom(Exception):
-    short = 0.0                                      # m: how much longer the electrical room has to be for it to fit, where that is what is wrong
-
     """The busway doesn't fit, and why."""
+
+    short = 0.0                                      # m: how much longer the electrical room has to be for it to fit, where that is what is wrong
 
 
 @dataclass
@@ -96,6 +96,106 @@ def way_out(hall, room):
     return max(gaps, key=gaps.get)
 
 
+def in_line(hall, ups_room, home):
+    """True when the UPS room stands between the electrical room and the hall, so the power goes straight through from one to the next."""
+    out, way = way_out(hall, ups_room)
+    along = "y" if out == "x" else "x"
+    (u, du), (e, de), (a, da), (b, db) = span(ups_room, out), span(home, out), span(ups_room, along), span(home, along)
+    return (e >= u + du - 1e-6 if way > 0 else e + de <= u + 1e-6) and min(a + da, b + db) > max(a, b)
+
+
+def give_places(units, ups_room, out, way, wide):
+    """Give each unit its two places along the room, for its busways in and out. Units across an aisle from each other stand level, so each row has its own.
+
+    Raises:
+        NoRoom: When too many stand level.
+    """
+    along = "y" if out == "x" else "x"
+    middle = lambda u: sum(span(u.box, out)) - span(u.box, out)[1] / 2
+    levels = sorted({round(middle(u), 2) for u in units}, key=lambda o: way * o)
+    for u in units:
+        u.line = levels.index(round(middle(u), 2))
+        low, long = span(u.box, along)
+        if long / (2 * len(levels)) < wide:
+            raise NoRoom("the UPS units stand too many deep for each to have its own way in and out")
+        u.places = [low + long * (2 * u.line + n + 0.5) / (2 * len(levels)) for n in (0, 1)]
+
+
+def spread_places(units, ups_room, out, way, step):
+    """Two places for each unit along the room, all at least a busway and its gap apart, for rows that don't stand level: every busway passes over the rows nearer to where it comes from or goes to.
+
+    The first is for the way in. They are spread as far apart as they all can be.
+
+    Raises:
+        NoRoom: When there are more busways than places for them.
+    """
+    along, middle = "y" if out == "x" else "x", lambda u: sum(span(u.box, out)) - span(u.box, out)[1] / 2
+    rows = sorted({round(middle(u), 2) for u in units}, key=lambda o: way * o)
+    spans = [(span(u.box, along)[0] + step / 2, sum(span(u.box, along)) - step / 2) for u in units]
+    for pitch in [step * (1 + k / 10) for k in range(20, -1, -1)]:
+        found, at, left = [[] for _ in units], min(low for low, _ in spans), {n: 2 for n in range(len(units))}
+        while left:
+            ready = [n for n in left if spans[n][0] <= at + 1e-9]
+            if not ready:
+                at = min(spans[n][0] for n in left)
+                continue
+            n = min(ready, key=lambda n: (spans[n][1] - (left[n] - 1) * pitch, n))         # the one that must be served soonest
+            if at > spans[n][1] + 1e-9:
+                break
+            found[n].append(at)
+            left[n] -= 1
+            if not left[n]:
+                del left[n]
+            at += pitch
+        if not left:
+            for u, places in zip(units, found):
+                u.places, u.line = places, rows.index(round(middle(u), 2))
+            return
+    raise NoRoom("there isn't a place along the UPS room for every busway in and out")
+
+
+def straight_in(units, risers, out, way, level, high, step, at, middle, shown):
+    """The ways in where the electrical room, the UPS room and the hall stand in line: [[run, ...], ...], none crossing another.
+
+    The units are numbered in the order their risers stand, so each busway only steps along to its unit's place, in a
+    lane of its own over the electrical room. Of those that step the same way, the farthest along turns first.
+
+    Raises:
+        NoRoom: When the lanes don't fit before the first row of units; `short` says by how much.
+    """
+    on, along = -way, (lambda p: p[1]) if out == "x" else (lambda p: p[0])
+    far = lambda p: p[0] if out == "x" else p[1]
+    order = sorted(units, key=lambda u: u.places[0])
+    start, turns = {u.number: along(risers[u.number]) for u in order}, {}
+    if sorted(start.values()) != [start[u.number] for u in order]:
+        raise NoRoom("the busways come up in another order than their UPS units stand in")
+    for right in (True, False):                      # a lane for each that steps the same way without a break
+        group = []
+        for u in (order[::-1] if right else order):
+            steps = u.places[0] - start[u.number]
+            if abs(steps) > 0.01 and (steps > 0) == right:
+                group.append(u)
+                turns[u.number] = len(group)
+            else:
+                group = []
+    lanes_, first = max(turns.values(), default=0), far(next(iter(risers.values())))
+    nearest = min((middle(u) for u in units), key=lambda o: on * o)
+    short = (lanes_ + 1) * step - on * (nearest - first)
+    if short > 1e-6:
+        why = NoRoom(f"{lanes_} busways side by side take {shown(lanes_ * step)} over the electrical room, and there is {shown(max(on * (nearest - first) - step, 0))}")
+        why.short = short
+        raise why
+    runs = []
+    for u in order:
+        a, o = start[u.number], middle(u)
+        lane = first + on * step * turns.get(u.number, 0)
+        path = [at(first, a, high), at(first, a, level)]
+        path += [at(lane, a, level), at(lane, u.places[0], level)] if u.number in turns else []
+        end = u.places[0] if u.number in turns else a
+        runs.append([f"IN-{u.number}", f"BANK-{u.block + 1}", f"UPS-{u.number}", [*path, at(o, end, level), at(o, end, u.top)], "from its block's switchgear"])
+    return runs
+
+
 def share_racks_out(units, rows):
     """Which racks each UPS feeds, row after row: {UPS number: [(row, its first rack, the one after its last), ...]}."""
     live, total = [u for u in units if u.racks > 0], sum(r["racks"] for r in rows)
@@ -151,7 +251,7 @@ def _run(key, kind, start, end, wide, high, path, note):
             "path": [{"x": p["x"], "y": p["y"], "bottom": f"{p['z'] - high / 2:.6f} m above floor"} for p in path]}
 
 
-def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, trial=False):
+def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, trial=False, power_way=None, used=None):
     """Every busway: [run, ...] as a design holds them, or for a trial only how many of the ways in cross.
 
     Args:
@@ -164,6 +264,8 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
         home: The electrical room's area.
         bank_axis: The way the duct banks lie side by side, "x" or "y".
         shown: Writes a length in m in the project's units.
+        power_way: The strip between the UPS room and the hall where the ways out turn, when the layout has one; otherwise they turn over the hall.
+        used: A dict to be told how wide the lanes of the ways out are, under "lanes", in m.
 
     Raises:
         NoRoom: When they can't all hang side by side.
@@ -182,14 +284,8 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
     (h_low, h_long), (e_low, e_long) = span(hall, out), span(home, out)
     middle = lambda u: sum(span(u.box, out)) - span(u.box, out)[1] / 2
 
-    # Each unit's two places along the room: units across an aisle from each other stand level, so each row has its own.
-    levels = sorted({round(middle(u), 2) for u in units}, key=lambda o: way * o)
-    for u in units:
-        u.line = levels.index(round(middle(u), 2))
-        low, long = span(u.box, along)
-        if long / (2 * len(levels)) < wide:
-            raise NoRoom("the UPS units stand too many deep for each to have its own way in and out")
-        u.places = [low + long * (2 * u.line + n + 0.5) / (2 * len(levels)) for n in (0, 1)]
+    through = in_line(hall, ups_room, home)
+    spread_places(units, ups_room, out, way, step) if through else give_places(units, ups_room, out, way, wide)
     units = sorted(units, key=lambda u: u.places[1])
 
     # In: up from the duct bank, over to a lane that runs the length of the hall, and across to the unit.
@@ -213,7 +309,7 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
             if first - step < over < first + needs + step and over + step + needs <= room_for_in:
                 first = over + step
     has = (room_for_in - first) * turn
-    if needs > has + 1e-6:
+    if needs > has + 1e-6 and not through:
         why = NoRoom(f"{len(units)} busways side by side take {shown(needs + wide)}, and there is {shown(max(has, 0) + wide)} between the electrical room and the {'UPS room' if beside else 'data hall'}")
         over = past[1] - e_low - e_long              # how much of the UPS room's side the electrical room leaves: longer than that doesn't help
         why.short = needs - has if beside and straight and needs - has <= over + 1e-6 else 0.0
@@ -226,6 +322,9 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
     before = [u for u in units if (middle(u) - lanes_middle) * turn < 0]                          # those on the side the lanes start from: the nearest first
     after = [u for u in units if u not in before]                                                 # the others: the farthest first
     in_order = sorted(before, key=lambda u: onward * u.places[0]) + sorted(after, key=lambda u: -onward * u.places[0])
+    if through:
+        runs, in_order, last_in = straight_in(units, risers, out, way, level[0], high, step, at, middle, shown), [], 0.0
+        flat = [r[3] for r in runs]
     for n, u in enumerate(in_order):
         x, y = risers[u.number]
         o, a = (x, y) if out == "x" else (y, x)
@@ -254,6 +353,9 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
     feeds, across_rows = share_racks_out(units, rows), [r["y"] + rack_layout["rack"]["width"] / 2 for r in rows]
     ends = {u.number: [across_rows[n] for n, _, _ in feeds.get(u.number, [])] or [across_rows[0], across_rows[-1]] for u in units}
     near = near_far[1] - way * (EDGE + wide / 2)
+    if power_way:
+        low, long = span(power_way, out)
+        near = (low + long if way > 0 else low) - way * (EDGE + wide / 2)
     if out == "x":                                   # the lane along the hall crosses the rows
         near = min(near, max(r["x"] + r["length"] for r in rows) - wide) if way > 0 else max(near, min(r["x"] for r in rows) + wide)         # it comes down over the racks, not in the walk past their ends
         reach = [(min(u.places[1], *ends[u.number]) - wide, max(u.places[1], *ends[u.number]) + wide) for u in units]
@@ -274,8 +376,10 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
         if count * step > long:
             raise NoRoom(f"{count} busways side by side over the racks take {shown(count * step)}, and the rows are {shown(long)} long")
         place, count = lanes([(min(u.places[1], m) - wide, max(u.places[1], m) + wide) for u, m in zip(units, mains)], near, -way * step, step)
+    if used is not None:
+        used["lanes"] = 2 * EDGE + wide + (count - 1) * step
     clear = near - way * (count - 1) * step
-    if (crossed or not beside) and (clear - last_in) * way < step - 1e-6 and not (level_out and not crossed and len(level_out) == len(units)):
+    if not through and (crossed or not beside) and (clear - last_in) * way < step - 1e-6 and not (level_out and not crossed and len(level_out) == len(units)):
         raise NoRoom("the busways into the UPS units and out of them don't both fit over the data hall")
     so_far = {}                                      # {row: how many busways it has so far}
     of_row = [sum(1 for given in feeds.values() for n, _, _ in given if n == row) for row in range(len(rows))]

@@ -1,0 +1,33 @@
+# The 74 MW campus: two buildings in four phases, the first two small and the last two big. Only what is this project's own.
+# templates/template.yaml says what must be here and holds the usual values.
+project: 74 MW campus
+source: Master Plan
+location: New Mexico
+
+master_plan:                    # what the owner wants. Each discipline works out the rest: white space its racks, electrical its generators
+  source: project requirement
+  utility_side: west            # the high-voltage lines are west of the site, and carry enough for every phase
+  fuel_hours: 48                # the generators run this long on the fuel kept on site; TBD: owner
+  # fuel_tank_wall: double      # only when the owner insists; otherwise the electrical engineer chooses
+  phases:                       # in the order they are built. A phase gives its compute, or the earlier phase it is a duplicate of
+    - {name: phase 1, building: 1, compute: 10 MW}
+    - {name: phase 2, building: 1, duplicate_of: phase 1}
+    - {name: phase 3, building: 2, compute: 27 MW}
+    - {name: phase 4, building: 2, duplicate_of: phase 3}
+
+clear_height: 20 ft             # finished floor to the trusses
+
+battery_for: generators         # the batteries carry the racks until the generators do, so electrical works out how long from the generator it picks
+battery_time: 1                 # minutes: the least anyone has asked for
+
+future:                         # the phases are the growth. To try more, copy this folder and say yes there
+  design_for_it: no
+
+equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
+  generator: 20V4000 DS3000
+  transformer: Eaton 3000
+  switchgear: LV 4000 A
+  ups: MegaFlex 1200
+
+changes:
+  - {name: busway_zone, value: 24 in, reason: "20 ft clear leaves room for three layers of busway: out from the UPS room, along the power way, and over the racks"}

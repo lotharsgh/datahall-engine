@@ -29,7 +29,7 @@ def pytest_collection_modifyitems(config, items):
         items[:] = [i for i in items if i not in slow]
 
 
-OWN_CATALOGS = {"test_equipment", "test_any_size", "test_project"}             # tests of the real catalogs
+OWN_CATALOGS = {"test_equipment", "test_any_size", "test_project", "test_campus"}             # tests of the real catalogs
 
 
 @pytest.fixture(scope="module", autouse=True)

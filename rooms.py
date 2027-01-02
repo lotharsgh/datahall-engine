@@ -48,7 +48,7 @@ class Place(Strict):
         return [r for r in [*after, self.align] if r and r != OUTSIDE]
 
 
-PURPOSES = Literal["racks", "electrical", "ups", "mechanical"]          # rooms a discipline's equipment goes in
+PURPOSES = Literal["racks", "electrical", "ups", "mechanical", "power way"]          # rooms a discipline's equipment or runs go in; a power way is a strip between the UPS room and the racks, for the busway to turn in
 
 
 class Room(Strict):

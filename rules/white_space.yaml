@@ -8,9 +8,9 @@ inputs:
   - {name: density_kw, from_project: kw_per_rack, value: 40, units: kW/rack, category: requirement, assumption: stand-in rack, source: "TBD: owner, when the hardware is chosen"}
   - {name: rack_weight_kg, from_project: rack_weight, value: 1200, units: kg, category: criterion, assumption: loaded rack weight, source: "TBD: OCP Open Data Center Spec"}
   - {name: liquid_cooled_share, from_project: liquid_cooled_share, value: 0.7, category: criterion, assumption: "stand-in; part of the rack's heat that liquid carries away, 0 to 1; the rest goes to the air", source: "TBD: rack vendor, when the hardware is chosen"}
-  - {name: rack_width_m, value: 0.6, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
-  - {name: rack_depth_m, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
-  - {name: rack_height_m, value: 2.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_width_m, from_project: rack_width, value: 0.6, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_depth_m, from_project: rack_depth, value: 1.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
+  - {name: rack_height_m, from_project: rack_height, value: 2.2, units: m, category: criterion, source: "TBD: OCP Open Data Center Spec"}
   # how they stand
   - {name: rack_gap_m, value: 0.0, units: m, category: criterion, assumption: "bayed racks bolt side to side, so no gap", source: "TBD: rack vendor"}
   - {name: cold_aisle_m, value: 4 ft, units: m, category: criterion, assumption: "between the fronts of two rows; for server lifts and carts", source: "NVIDIA DGX SuperPOD Data Center Design guide: 36 in at least, 48 in recommended"}

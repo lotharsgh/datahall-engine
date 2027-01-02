@@ -1,0 +1,9 @@
+# Racks full of computers, for white space to choose from. rating: what one draws. length: along the row.
+# From published figures. SIMPLIFIED, NOT FOR DESIGN: the rack's maker gives the real ones for what is ordered.
+# TBD marks what no maker's page we found gives.
+catalog: racks
+rated_in: kW
+units:
+  - {unit: Stand-in 40 kW, maker: TBD, rating: 40 kW, length: 600 mm, width: 1200 mm, height: 2200 mm, weight: 1200 kg, liquid_share: 0.7, assumption: "a stand-in, as in rules/white_space.yaml", source: "TBD: OCP Open Data Center Spec"}
+  - {unit: GB300 NVL72, maker: NVIDIA, rating: 132 kW, length: 600 mm, width: 1200 mm, height: 2236 mm, weight: 3000 lb, liquid_share: 0.85, assumption: "the low end of 132 to 142 kW; its weight is the GB200 NVL72's; TBD: rack maker, for the size and the share that liquid takes", source: "moduledge.com, Dec 2026, for its power; backuppower.ai for the weight"}
+  - {unit: Vera Rubin NVL72, maker: NVIDIA, rating: 227 kW, length: 600 mm, width: 1200 mm, height: 2236 mm, liquid_share: 1.0, assumption: "within the 190 to 230 kW that analysts give; fully liquid-cooled; TBD: rack maker, for its size and weight", source: "metrocoloadvisory.com, Oct 2026; hk-gba.com, Oct 2026, for its cooling"}

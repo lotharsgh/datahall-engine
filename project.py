@@ -12,6 +12,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
+from equipment import named
+from master_plan import MasterPlan
 from units import read_amount, read_yaml
 
 ROOT = Path(__file__).parent
@@ -20,11 +22,12 @@ SCHEDULE_TEMPLATES = ROOT / "templates" / "schedules"
 PROJECTS_DIR = ROOT / "projects"                    # one folder for each project; everything else is shared by all of them
 PROJECT_DIR = PROJECTS_DIR / "sample_10mw"           # the one that opens when none is named
 PROJECT_FILE = "project.yaml"                        # in its folder, beside layout, doors, windows and site
+WHITE_SPACE_FILE = "white_space.yaml"                # there too, when white space has chosen a rack
 BATTERY_FOR = ("generators", "controlled shutdown")   # why the batteries last as long as they do: until generators take over, or the computers are off
 PROJECT = "project_inputs"                           # what the project file itself sends
 
 Name = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]*$")]
-Kind = Literal["text", "length", "weight", "power", "cooling", "share", "factor", "minutes", "count", "current", "voltage", "flow", "speed"]
+Kind = Literal["text", "length", "weight", "power", "cooling", "share", "factor", "minutes", "count", "current", "voltage", "flow", "speed", "hours"]
 
 
 class Strict(BaseModel):
@@ -300,6 +303,7 @@ class Project:
         given: {input name: value}, in the engine's internal units.
         changes: {default name: Change}.
         future: The Future it designs for.
+        plan: Its MasterPlan, or None for a project that is one load. Its first phase gives `it_load`.
         worked_out: {name: value} the rules can ask for with from_project, besides what is given.
         equipment: {kind of unit: its name in the catalog}, the ones this project has chosen.
     """
@@ -327,6 +331,7 @@ class Project:
             self.future = Future.model_validate(data.pop("future")) if data.get("future") is not None else None
         except ValidationError as e:
             raise ValueError(f"{file}: future: {first_problem(e)}") from e
+        self.plan = self._plan(file, data)
         self.costs, self.on_hand = data.pop("costs", None) or {}, data.pop("on_hand", None) or {}
         for field, held in (("costs", self.costs), ("on_hand", self.on_hand)):
             if not isinstance(held, dict) or not all(isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e12 for k, v in held.items()):
@@ -360,6 +365,23 @@ class Project:
         for name in sorted({*template.most_loaded.values()}):
             if self.value(name) <= 0:
                 raise ValueError(f"{file}: changes: {name}: give more than 0, or nothing may be loaded at all")
+
+    @staticmethod
+    def _plan(file, data):
+        """The Master Plan, with what it says about the load and the fuel put among the project's own values."""
+        given = data.pop("master_plan", None)
+        if given is None:
+            return None
+        try:
+            plan = MasterPlan.model_validate(given)
+        except ValidationError as e:
+            raise ValueError(f"{file}: master_plan: {first_problem(e)}") from e
+        for name, value in (("it_load", plan.load(plan.drawn)), ("fuel_hours", plan.fuel_hours), ("fuel_tank_wall", plan.fuel_tank_wall)):
+            if data.get(name) is not None:
+                raise ValueError(f"{file}: {name}: the Master Plan gives it, so leave it out here")
+            if value is not None:
+                data[name] = value
+        return plan
 
     @staticmethod
     def _read(file, name, kind, value):
@@ -410,7 +432,37 @@ def load_project(path=PROJECT_DIR / PROJECT_FILE, template=None):
     Raises:
         ValueError: If either file is wrong, naming what.
     """
-    return Project(read_yaml(path), template or load_template(), Path(path).name)
+    data, rack = read_yaml(path), Path(path).with_name(WHITE_SPACE_FILE)
+    if rack.exists():
+        data = {**(data or {}), **_rack(read_yaml(rack), data or {})}
+    return Project(data, template or load_template(), Path(path).name)
+
+
+class RackChoice(Strict):
+    """white_space.yaml: the rack white space asks for, by its name in catalog/equipment/racks.yaml."""
+    source: str = Field(min_length=1)
+    rack: str = Field(min_length=1)
+    why: str = ""
+
+
+def _rack(data, given):
+    """What white space's choice of rack gives the project: {input name: value}.
+
+    Raises:
+        ValueError: If the file is wrong, or the project gives the same things itself.
+    """
+    try:
+        unit = named("racks", RackChoice.model_validate(data or {}).rack)
+    except ValidationError as e:
+        raise ValueError(f"{WHITE_SPACE_FILE}: {first_problem(e)}") from e
+    except ValueError as e:
+        raise ValueError(f"{WHITE_SPACE_FILE}: {e}") from e
+    found = {"kw_per_rack": unit.rating, "rack_weight": unit.values.get("weight_kg"), "liquid_cooled_share": unit.values.get("liquid_share"),
+             "rack_width": unit.values["length_m"], "rack_depth": unit.values["width_m"], "rack_height": unit.values["height_m"]}
+    twice = [name for name in found if given.get(name) is not None]
+    if twice:
+        raise ValueError(f"{WHITE_SPACE_FILE}: the project gives {', '.join(twice)} too; leave it to one of them")
+    return {name: value for name, value in found.items() if value is not None}
 
 
 class Column(Strict):

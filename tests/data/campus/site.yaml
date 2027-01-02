@@ -1,0 +1,69 @@
+# The site layout of the 74 MW campus: where things go outside. The architect places them; each discipline says how big its
+# own equipment is. Every size here is a placeholder until it is confirmed.
+# In the studio's plan view: outside_x0 = top (north)   outside_x1 = bottom (south)   outside_y0 = left (west)   outside_y1 = right (east)
+source: "TBD: architect with civil engineer"
+
+gravel:                         # everywhere outside, so trucks can turn and drive wherever they need to
+  cover_under: 48 in            # least depth to the top of anything buried outside
+
+yards:
+  - name: generator_yard
+    label: Electrical yard
+    side: outside_y0            # west, where the utility comes from
+    beside: electrical
+    from_building: 54 ft        # room for the fire road, and to drive beside it
+    length: needed              # along the building: one row of blocks as far as at_most goes, then another behind it
+    at_most: {length: 92 ft}
+    width: needed               # switchgear, a transformer and a generator on its tank for each block
+    clear_around: 12 ft
+    walls: 3
+  - name: chiller_yard
+    label: Mechanical yard
+    side: outside_y1            # east
+    beside: mechanical
+    apart: 30 ft
+    from_building: 54 ft
+    length: needed
+    at_most: {length: 134 ft}
+    width: needed
+    clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
+    walls: 3
+
+roads:                          # round the building, for fire engines. Fire engines must come near every wall, and the road behind a yard is too far away
+  - name: fire_road
+    label: Fire road
+    sides: [outside_x0, outside_x1, outside_y0, outside_y1]
+    from_building: 12 ft
+    width: 26 ft                # 20 ft at least; 26 ft where ladder trucks set up
+
+keep_clear:
+  - name: truck_pad
+    label: Concrete pad
+    side: outside_x1
+    beside: high_bay
+    length: 40 ft
+    width: 60 ft                # room to park a 53 ft trailer; the fire road crosses it, so nobody may park across that
+
+routes:                         # buried, one trench each
+  - name: power
+    from: generator_yard
+    to: electrical
+    from_building: 6 ft
+    enters: outside_y0
+    inside: 4 ft
+    side_by_side:
+      - duct bank
+    assumed_width: 24 in
+  - name: chilled_water
+    from: chiller_yard
+    to: mechanical
+    from_building: 6 ft
+    enters: outside_y1
+    inside: 4 ft
+    side_by_side:
+      - chilled water supply
+      - chilled water return
+      - warm water supply
+      - warm water return
+    working_space: 24 in
+    assumed_width: 18 in

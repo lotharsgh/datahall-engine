@@ -35,6 +35,30 @@ lessons:
   - lesson: The building may grow into its open ground. Nothing else may stand there.
     why: The ground is kept for it.
     kept_by: [test_open_ground_is_kept_clear_beside_the_hall, test_free_floor_is_used_before_open_ground]
+  - lesson: Nothing is left out of a design without a failure that says so at the top.
+    why: At 20 MW the racks had no power, and only a note under "Still to settle" said it. An agent was told that nothing was wrong.
+    kept_by: [test_what_does_not_fit_is_said_and_not_drawn, test_what_the_plan_asks_for_and_is_not_drawn_is_a_failure_at_the_top, test_the_agent_sees_what_the_engines_could_not_draw]
+  - lesson: Power comes in on one side and water on the other, with the racks between, and a building grows by whole phases.
+    why: Each phase brings its own walls for both, so the runs stay short and nothing piles up in a corner.
+    kept_by: [test_power_goes_straight_from_the_west_to_the_racks, test_the_yards_are_west_and_east_and_every_strip_is_as_long_as_the_hall]
+  - lesson: Leave a strip between rooms for what has to turn there.
+    why: Busways that turn over the racks are in the way of everything else over them.
+    kept_by: [test_the_busways_turn_in_the_power_way_and_not_over_the_racks]
+  - lesson: The batteries carry the racks until the generators do, so the generator's own times say how long that is.
+    why: A number somebody typed can be too long, or too short for a generator that needs three tries.
+    kept_by: [test_the_batteries_last_until_the_generators_take_over, test_a_longer_time_asked_for_wins_over_the_generators]
+  - lesson: A fuel tank holds the hours the Master Plan asks for, at the load its generator really carries.
+    why: What it burns is on its data sheet.
+    kept_by: [test_every_generator_has_fuel_for_the_hours_the_plan_asks_for]
+  - lesson: A spill is held. A double-walled tank holds its own; a single-walled one stands inside walls that hold all of it, and rain.
+    why: 40 CFR 112, and the ground.
+    kept_by: [test_a_single_walled_tank_stands_inside_walls_that_hold_all_of_it]
+  - lesson: A fuel truck can draw up to every fill point, and the driver needs no catwalk.
+    why: The fill box is at standing height at the end of the tank, on a curbed pad.
+    kept_by: [test_a_truck_can_draw_up_to_every_fill_point]
+  - lesson: A fire engine can come within 150 ft of every outside wall. The road behind a yard is too far away.
+    why: International Fire Code 503.1.1.
+    kept_by: [test_a_fire_engine_can_come_near_every_wall, test_the_way_round_to_the_farthest_wall_is_measured_round_the_building]
   - lesson: UPS units and batteries can be worked on from the front.
     why: Working space.
     kept_by: [test_every_ups_and_battery_can_be_worked_on_from_the_front]
@@ -48,9 +72,12 @@ to_build:
   - lesson: When something doesn't fit, whoever could make room is asked to.
     why: A room that only looks after itself stops too soon, as the UPS room does at 20 MW.
     done_when: a working 20 MW is found with nobody's help
-  - lesson: Nothing is left out of a design without a failure that says so at the top.
-    why: At 20 MW the racks had no power, and only a note under "Still to settle" said it.
+  - lesson: Every slider can be moved from end to end, and the racks have power and cooling at every stop, or the page says why not.
+    why: Nobody should find the stop where it breaks before we do.
     done_when: every slider is tried from end to end by a test
+  - lesson: When a block fails, the spare one takes its load.
+    why: Today nothing joins the blocks, so a spare can't.
+    done_when: the electrical engineer has chosen how, and a check loses each block in turn
   - lesson: Use all three dimensions. Stack runs, remove a ceiling or raise a roof before giving up.
     why: 24 busways in one layer don't fit where 12 over 12 would.
     done_when: busway may lie in more than one layer, and height is worked out

@@ -66,7 +66,7 @@ def test_what_does_not_fit_is_said_and_not_drawn(tmp_path):
     p, g = hall(tmp_path / "hall", 56000)
     model = Joined(run(p, g), g, p)
     assert not [r for r in model.runs if r.type == "busway"] and [r for r in model.runs if r.type == "cable tray"]
-    assert any(re.search(r"the busway .* isn't drawn: \d+ busways side by side take \d+'", f.message) for f in model.to_settle())
+    assert any(re.search(r"the busway .* isn't drawn: \d+ busways side by side take \d+'", f.message) for f in model.findings() if f.check == "not drawn")
 
 
 def test_each_battery_has_a_disconnect_beside_it_facing_the_same_aisle(sample):

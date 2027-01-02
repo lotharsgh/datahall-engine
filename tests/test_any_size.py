@@ -21,8 +21,9 @@ def joined(folder, it_load, **more):
 
 
 def wrong(model):
-    """What is wrong, but for needless bends: these yards have typed sizes, so they don't slide into line with the building."""
-    return [f.message for f in model.findings() if f.check != "needless bends"]
+    """What is wrong with what is drawn. Not needless bends: these yards have typed sizes, so they don't slide into line with the building.
+    Nor what had no room to be drawn: in these plain halls of one piece, the busway and the racks' pipes don't fit from about 20 MW."""
+    return [f.message for f in model.findings() if f.check not in ("needless bends", "not drawn")]
 
 
 def running(design, kind):

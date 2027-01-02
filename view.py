@@ -109,7 +109,7 @@ def layout_boxes(v):
             "open_sides": v["open_sides"],
             "windows": v["windows"],
             "shell": [(0.0, 0.0, 0.0, L, W, ceiling)],
-            **{name: v.get("site", {}).get(name, []) for name in ("yards", "keep_clear", "routes")}}
+            **{name: v.get("site", {}).get(name, []) for name in ("yards", "roads", "keep_clear", "routes")}}
 
 
 def room_boxes(g):
@@ -660,6 +660,7 @@ def scene(g, model=None):
                        "box": pt(b)} for r, b in zip(g.layout.rooms.values(), v["rooms"])],
             "yards": [{"label": a.label, "size": f"{g.shown(b[3], 'm')} x {g.shown(b[4], 'm')}", "box": pt(b)}
                       for name, areas in (("yards", g.site.yards), ("keep_clear", SitePlan(g).site.keep_clear)) for a, b in zip(areas, shapes[name])]
+                     + [{"label": r.label, "size": f"{g.shown(r.width, 'm')} wide", "box": pt(strips[0].box(0.0, 0.02))} for r in g.site.roads for strips in [SitePlan(g).roads[r.name]]]
                      if g.site else [],
             "layers": layers,
             "groups": [*DRAWING.groups, *(x for x in groups if x not in DRAWING.groups)],                # the layer panel's sections, in order

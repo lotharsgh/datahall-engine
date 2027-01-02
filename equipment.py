@@ -29,6 +29,14 @@ class _Listed(BaseModel):
     weight: str | None = None
     power: str | None = None                         # what it draws at its rating
     minutes: float | None = Field(default=None, gt=0)      # how long it gives its rating, for a battery
+    liquid_share: float | None = Field(default=None, ge=0, le=1)      # the part of a rack's heat that liquid takes
+    ready_seconds: float | None = Field(default=None, gt=0)           # a generator, from its start signal to taking load
+    starts: int | None = Field(default=None, ge=1)                    # how many times it tries
+    crank_seconds: float | None = Field(default=None, gt=0)           # each time
+    rest_seconds: float | None = Field(default=None, gt=0)            # and between
+    fuel_half: str | None = None                                      # what it burns in an hour at half its rating, such as "103 gal"
+    fuel_three_quarters: str | None = None
+    fuel_full: str | None = None
     coldest_water: float | None = None               # °F: its rating holds for water no colder than this
     assumption: str = ""
     source: str = Field(min_length=1)
@@ -97,6 +105,13 @@ def _unit(listed, rated_in):
     values = {k: to_internal(text, unit) for k, (text, unit) in amounts.items()}
     if listed.minutes:
         amounts["lasts"], values["lasts"] = (listed.minutes, ""), listed.minutes
+    for name in ("liquid_share", "ready_seconds", "starts", "crank_seconds", "rest_seconds"):
+        if (said := getattr(listed, name)) is not None:
+            key = name.replace("seconds", "time")
+            amounts[key], values[key] = (said, ""), float(said)
+    for name in ("fuel_half", "fuel_three_quarters", "fuel_full"):
+        if said := getattr(listed, name):
+            amounts[f"{name}_m3"], values[f"{name}_m3"] = (said, "m³"), to_internal(said, "m³")
     for k, value in values.items():
         if not value > 0:
             raise ValueError(f"{listed.unit}: {k} must be more than 0")

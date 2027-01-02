@@ -143,7 +143,8 @@ def fit(project, g, sent, design_all):
         moved = _line_up(g, designs)
         past, new = _past(g, designs), {}
         for place, size in todo:
-            at, least = now[place, size], up(space.get((place, size), now[place, size]))
+            at = now[place, size]
+            least = up(space[place, size]) if (place, size) in space else at             # nobody has said yet
             out = past.get(place, [0.0, 0.0])[_ways(g, place).index(size)]
             if out > 1e-3:                           # too small: a step more, then two, then four, or halfway to a size that was enough
                 low[place, size] = at

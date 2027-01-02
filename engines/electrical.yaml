@@ -28,6 +28,23 @@ inputs:
   - {name: service_v, value: 480 V, units: V, category: criterion, assumption: between phases, source: "TBD: electrical engineer"}
   - {name: enclosure_adds_length_m, value: 240.2 in, units: m, category: criterion, assumption: "what a sound enclosure adds to a generator set", source: "TBD: generator maker; from Cat's enclosure for the 3516C, a similar set"}
   - {name: enclosure_adds_height_m, value: 26.1 in, units: m, category: criterion, assumption: "what a sound enclosure adds to a generator set", source: "TBD: generator maker; from Cat's enclosure for the 3516C, a similar set"}
+  # starting: how long the batteries must carry the racks. The times are the generator's own, from its catalog
+  - {name: a_minute_long, value: 60, category: constant, source: arithmetic, assumption: seconds}
+  - {name: transfer_time, value: 5, category: criterion, assumption: "seconds, from a generator ready to the load on it: to get in step with the others and close the breakers", source: "TBD: electrical engineer with switchgear maker"}
+  # its fuel, when the project says for how many hours
+  - {name: fuel_time, value: 0, category: requirement, assumption: "hours: how long the generators run on the fuel in their tanks; 0 draws no tanks", source: "the project, from its Master Plan"}
+  - {name: busiest_kw, value: 0 kW, units: kW, category: criterion, assumption: "the engine puts the load of the busiest block here; every tank is sized for it", source: electrical stand-in engine}
+  - {name: tank_usable, value: 0.85, category: criterion, assumption: "of a tank, the part that can be drawn", source: "csemag.com, designing generator fuel systems: 80% to 85%"}
+  - {name: tank_double_flag, value: 1, category: criterion, assumption: "1 = double-walled, its own containment, with a leak sensor between the walls, a high-level alarm and a shutoff; 0 = single-walled, inside walls that hold all of it", source: "TBD: electrical engineer with fire protection engineer"}
+  - {name: tank_wall_m, value: 2 in, units: m, category: criterion, assumption: "what the walls and the space between add on each side", source: "TBD: tank maker"}
+  - {name: rain_m, value: 6 in, units: m, category: criterion, assumption: "room left for rain inside the walls round a single-walled tank", source: "40 CFR 112.8(c)(2) asks for enough; TBD: civil engineer"}
+  - {name: curb_gap_m, value: 3 ft, units: m, category: criterion, assumption: "from a single-walled tank to the walls round it, to walk", source: "TBD: civil engineer"}
+  - {name: curb_thick_m, value: 8 in, units: m, category: criterion, source: "TBD: structural engineer"}
+  - {name: fill_length_m, value: 4 ft, units: m, category: criterion, assumption: "out from the tank: a curbed pad that catches what drips from the hose, with the fill box at standing height", source: "TBD: civil engineer; 40 CFR 112.7(c) sets no size"}
+  - {name: fill_width_m, value: 5 ft, units: m, category: criterion, source: "TBD: civil engineer"}
+  - {name: fill_height_m, value: 42 in, units: m, category: criterion, assumption: "the fill box, so the driver needs no catwalk", source: "TBD: tank maker"}
+  - {name: truck_front_m, value: 12 ft, units: m, category: criterion, assumption: "kept clear in front of a fill point, for a fuel truck to draw up", source: "TBD: civil engineer"}
+  - {name: stair_width_m, value: 4 ft, units: m, category: criterion, assumption: "steps and a landing up to the generator's doors, which its tank lifts off the ground", source: "TBD: architect"}
   - {name: yard_row_gap_m, value: 20 ft, units: m, category: criterion, assumption: "between one row of blocks and the next, to drive", source: "TBD: electrical engineer with civil engineer"}
   - {name: yard_gap_m, value: 8 ft, units: m, category: criterion, assumption: "between units, for air, service and separation", source: "TBD: electrical engineer with fire protection engineer"}
   # its duct bank
@@ -86,7 +103,7 @@ calculations:
   - {name: ups_load_kw, formula: it_per_block_kw / ups_per_block, units: kW, assumption: what one UPS sends to the racks}
   - {name: ups_heat_kw, formula: ups_load_kw * ups_loss_share, units: kW, assumption: "one UPS's heat, for mechanical to carry away"}
   - {name: battery_need_kw, formula: ups_most_kw * (1 + ups_loss_share), units: kW, assumption: "one UPS with the most put on it, and what it loses itself"}
-  - {name: battery_gives_kw, formula: "battery_kw * min(1, battery_lasts / battery_time)", units: kW, assumption: "from one cabinet for the whole time: its rating, or less when its energy has to last longer"}
+  - {name: battery_gives_kw, formula: "battery_kw * min(1, battery_lasts / battery_needed_time)", units: kW, assumption: "from one cabinet for the whole time: its rating, or less when its energy has to last longer"}
   - {name: battery_cabinets, formula: ceil(battery_need_kw / battery_gives_kw), units: pieces, assumption: "for one UPS with the most put on it"}
   - {name: battery_row_m, formula: battery_cabinets * battery_length_m + disconnect_length_m, units: m, assumption: "one UPS's cabinets side by side, and their disconnect"}
   - {name: busway_a, formula: ups_kw * watts_per_kilowatt / (root_three * service_v), units: A, assumption: "a UPS at its full rating, so what is put on it is no more than the share the project allows; power factor 1"}
@@ -99,7 +116,26 @@ calculations:
   - {name: bank_width_m, formula: conduits_across * conduit_m + (conduits_across - 1) * conduit_gap_m + 2 * bank_cover_m, units: m}
   - {name: bank_height_m, formula: conduit_rows * conduit_m + (conduit_rows - 1) * conduit_gap_m + 2 * bank_cover_m, units: m}
 
+  - {name: ready_time, formula: "((generator_starts - 1) * (generator_crank_time + generator_rest_time) + generator_ready_time + transfer_time) / a_minute_long", assumption: "minutes: when it takes its last try to start; the batteries carry the racks until then. One that never starts is what the spare block is for"}
+  - {name: battery_needed_time, formula: "max(battery_time, ready_time)", assumption: "minutes: what was asked for, or longer when the generators need it"}
+  - {name: tank_load_share, formula: "max(total_kw / running_blocks, busiest_kw) / generator_kw", assumption: "of a generator's rating, on the busiest one"}
+  - {name: fuel_hour_m3, formula: "generator_fuel_half_m3 + min(max(tank_load_share - 0.5, -0.5), 0.25) * (generator_fuel_three_quarters_m3 - generator_fuel_half_m3) / 0.25 + max(tank_load_share - 0.75, 0) * (generator_fuel_full_m3 - generator_fuel_three_quarters_m3) / 0.25", units: m³, assumption: "what one burns in an hour: read off its data sheet, straight between half, three quarters and full load"}
+  - {name: tank_m3, formula: fuel_hour_m3 * fuel_time / tank_usable, units: m³, assumption: "one generator's tank, all of it; the spare has one too"}
+  - {name: tank_length_m, formula: generator_length_m + enclosure_adds_length_m, units: m, assumption: "as long as the generator in its enclosure, which stands on it"}
+  - {name: tank_height_m, formula: "tank_m3 / ((tank_length_m - 2 * tank_wall_m) * (generator_width_m - 2 * tank_wall_m)) + 2 * tank_wall_m", units: m}
+  - {name: curb_height_m, formula: "tank_m3 / ((tank_length_m + 2 * curb_gap_m) * (generator_width_m + 2 * curb_gap_m)) + rain_m", units: m, assumption: "the walls round a single-walled tank hold all of it, and rain"}
+
 examples:
+  - {node: ready_time, given: {generator_starts: 3, generator_crank_time: 15, generator_rest_time: 30, generator_ready_time: 15, transfer_time: 5, a_minute_long: 60}, expect: 1.8333333, note: "(2 x 45 + 15 + 5) / 60 = 110 / 60"}
+  - {node: battery_needed_time, given: {battery_time: 1, ready_time: 1.83}, expect: 1.83, note: the generators need longer than was asked for}
+  - {node: battery_needed_time, given: {battery_time: 15, ready_time: 1.83}, expect: 15, note: "a controlled shutdown, say, needs longer than the generators"}
+  - {node: tank_load_share, given: {total_kw: 12000, running_blocks: 6, busiest_kw: 2100, generator_kw: 2800}, expect: 0.75, note: "2100 / 2800: the busiest carries more than 12000 / 6"}
+  - {node: fuel_hour_m3, given: {tank_load_share: 0.6, generator_fuel_half_m3: 0.0001, generator_fuel_three_quarters_m3: 0.00014, generator_fuel_full_m3: 0.00018}, expect: 0.000116, note: "0.0001 + 0.1 x 0.00004 / 0.25"}
+  - {node: fuel_hour_m3, given: {tank_load_share: 0.8, generator_fuel_half_m3: 0.0001, generator_fuel_three_quarters_m3: 0.00014, generator_fuel_full_m3: 0.00018}, expect: 0.000148, note: "0.00014 + 0.05 x 0.00004 / 0.25"}
+  - {node: tank_m3, given: {fuel_hour_m3: 0.5, fuel_time: 48, tank_usable: 0.8}, expect: 30, note: 0.5 x 48 / 0.8}
+  - {node: tank_length_m, given: {generator_length_m: 7.3, enclosure_adds_length_m: 6.1}, expect: 13.4, note: 7.3 + 6.1}
+  - {node: tank_height_m, given: {tank_m3: 30, tank_length_m: 13.5, generator_width_m: 3.1, tank_wall_m: 0.05}, expect: 0.846269, rel: 0.0001, note: "30 / (13.4 x 3.0) + 0.1"}
+  - {node: curb_height_m, given: {tank_m3: 30, tank_length_m: 13.5, generator_width_m: 3.1, curb_gap_m: 0.9, rain_m: 0.15}, expect: 0.550174, rel: 0.0001, note: "30 / (15.3 x 4.9) + 0.15"}
   - {node: ups_output_kw, given: {it_load_kw: 10000, kept_kw: 81}, expect: 10081, note: 10000 + 81}
   - {node: total_kw, given: {it_load_kw: 10000, ups_output_kw: 10000, ups_loss_share: 0.04, other_share: 0.01, mechanical_kw: 1255}, expect: 11755, note: "10000 x 1.05 + 1255"}
   - {node: block_kw, given: {generator_kw: 2800, transformer_kva: 2500}, expect: 2500, note: the transformer gives less}
@@ -116,8 +152,8 @@ examples:
   - {node: ups_load_kw, given: {it_per_block_kw: 2000, ups_per_block: 2}, expect: 1000, note: 2000 / 2}
   - {node: ups_heat_kw, given: {ups_load_kw: 1000, ups_loss_share: 0.04}, expect: 40, note: 4% of 1000}
   - {node: battery_need_kw, given: {ups_most_kw: 960, ups_loss_share: 0.04}, expect: 998.4, note: 960 x 1.04}
-  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 5}, expect: 263, note: its rating for its own time}
-  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_time: 10}, expect: 131.5, note: the same energy over twice the time}
+  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_needed_time: 5}, expect: 263, note: its rating for its own time}
+  - {node: battery_gives_kw, given: {battery_kw: 263, battery_lasts: 5, battery_needed_time: 10}, expect: 131.5, note: the same energy over twice the time}
   - {node: battery_cabinets, given: {battery_need_kw: 1200, battery_gives_kw: 263}, expect: 5, note: 4.6 rounds up}
   - {node: battery_row_m, given: {battery_cabinets: 4, battery_length_m: 0.6, disconnect_length_m: 0.61}, expect: 3.01, note: 4 x 0.6 + 0.61}
   - {node: busway_a, given: {ups_kw: 1200, watts_per_kilowatt: 1000, root_three: 1.7320508, service_v: 480}, expect: 1443.4, rel: 0.001, note: "1200000 / (1.732 x 480)"}

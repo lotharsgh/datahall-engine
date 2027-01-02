@@ -1,18 +1,36 @@
+"""An agent that answers questions about one project by using tools. It needs ANTHROPIC_API_KEY, and runs on your own PC only.
+
+The model never touches the design. It asks for a tool, the loop in chat() runs it, and the answer goes back. So the agent
+knows only what its tools return: with --blind it gets the tools it had before it could see what the engines draw, and
+will say a design is sound while its racks have no power.
+
+Run with:  python design_agent.py [project] [--blind]
+"""
 import json
-import anthropic
 import os, re
+import sys
 from datetime import datetime 
 import graph_engine
-from units import to_internal
+from units import in_mw, to_internal
 
 
 MODEL = "claude-haiku-5-5"
-client = anthropic.Anthropic()
-g = graph_engine.build_graph()
-BASELINE = {n.name: n.value for n in g.nodes.values() if not n.formula}
+MOST_TOLD = 25                                       # failures given in full; the rest are only counted
+g, BASELINE = None, {}
+
+
+def open_project(name=None):
+    """Load a project for the tools to work on; None for the sample."""
+    global g, BASELINE
+    g = graph_engine.build_graph(project=name)
+    BASELINE = {n.name: n.value for n in g.nodes.values() if not n.formula}
+
 
 SYSTEM = """You are a data hall design assistant working on a parametric engineering model.
 Rules:
+- A design works only when check_design gives no failures. Never say that one works, or fits,
+  without calling it after the last change. Something not drawn is a failure.
+- Say what is still to settle, apart from the failures.
 - Only state numbers that a tool returned. Never estimate or calculate numbers yourself.
 - For a what-if, call set_param once. Its result already lists every calculated value
   that changed (before and after) and those that didn't, so don't re-read them.
@@ -35,10 +53,17 @@ tools = [
     {"name": "list_calculations",
      "description": "List all calculated values with their current results, units and formulas.",
      "input_schema": {"type": "object", "properties": {}}},
+    {"name": "check_design",
+     "description": ("Run every discipline's engine on the design as it is now and check the whole of it: "
+                     "whether the racks have power and cooling, everything fits and is drawn, rooms and yards hold "
+                     "what stands in them, and what the Master Plan asks for that isn't drawn. Returns the failures, what is "
+                     "still to settle, the sizes of the rooms and yards, the equipment, the cost and the time. "
+                     "The only tool that can say whether a design works. Takes a few seconds."),
+     "input_schema": {"type": "object", "properties": {}}},
     {"name": "list_violations",
-     "description": ("List every design check that currently fails, with its message, "
-                     "the rule it checks and the input values that caused the failure. "
-                     "Returns an empty list when all checks pass."),
+     "description": ("List the checks in the rule files that fail, such as floor load and door sizes, with the rule and "
+                     "the input values. It doesn't see the equipment, pipes or power: an empty list does NOT "
+                     "mean the design works. Use check_design for that."),
      "input_schema": {"type": "object", "properties": {}}},
     {"name": "set_param",
      "description": ("Change an input parameter. Returns every calculated value that "
@@ -64,6 +89,38 @@ tools = [
                                                   "description": "Short label, e.g. '80 kW, 1800 kg racks'"}},
                       "required": ["scenario"]}},
 ]
+
+
+BLIND = {"list_violations": ("List every design check that currently fails, with its message, the rule it checks and the input values that caused the failure. "
+                             "Returns an empty list when all checks pass.")}                  # what it was told before it had check_design
+
+
+def offered(blind=False):
+    """The system prompt and the tools the model gets; blind, as they were before check_design."""
+    if not blind:
+        return SYSTEM, tools
+    rules = SYSTEM.split("- A design works only")[0] + "- Only state" + SYSTEM.split("- Only state", 1)[1]
+    return rules, [t | {"description": BLIND.get(t["name"], t["description"])} for t in tools if t["name"] != "check_design"]
+
+
+def check_design():
+    """Run the engines and check everything, as plain data for the model."""
+    from collections import Counter
+    from coordination import Joined
+    from cost import dollars, estimate
+    from engines import run
+    g.project.given["it_load"] = g.get("it_load_kw")
+    try:
+        model = Joined(run(g.project, g), g, g.project)
+    except (ValueError, ArithmeticError) as e:
+        return {"works": False, "failures": [f"the engines stopped: {e}"]}
+    size = lambda a: f"{g.shown(a.dx, 'm')} (x) by {g.shown(a.dy, 'm')} (y)"
+    failures = [f"{f.check}: {f.message}" for f in model.findings()] + [g.failure(n.name) for n in g.violations()] + (model.plan.problems() if model.plan else [])
+    cost = estimate(model)
+    return {"project": g.project.name, "compute": in_mw(g.get("it_load_kw")), "works": not failures, "failures": failures[:MOST_TOLD],
+            "more_failures": max(0, len(failures) - MOST_TOLD), "still_to_settle": [f.message for f in model.to_settle()],
+            "rooms": {model.rooms[n].label: size(a) for n, a in model.room_of.items() if model.rooms[n].purpose}, "yards": {n: size(a) for n, a in model.plan.yards.items()} if model.plan else {},
+            "equipment": dict(Counter(i.type for i in model.items)), "to_build": dollars(cost.total), "per_MW": dollars(cost.per_mw), "months": round(cost.months)}
 
 
 def unique_report_path(scenario):
@@ -92,6 +149,8 @@ def run_tool(name, args):
         return [{"name": n.name, "value": g.get(n.name), "units": n.units,
                  "shown": g.shown(g.get(n.name), n.units), "formula": n.formula}
                 for n in g.nodes.values() if n.formula]
+    if name == "check_design":
+        return check_design()
     if name == "list_violations":
         return [{"check": n.name, "message": g.failure(n.name), "rule": n.formula,
                  "values": n.inputs}
@@ -144,9 +203,12 @@ def run_tool(name, args):
     raise ValueError(f"unknown tool: {name}")
 
 
-def chat():
+def chat(blind=False):
+    """Talk to the agent until told to quit."""
+    import anthropic
+    client, (system, offers) = anthropic.Anthropic(), offered(blind)
     messages = []                         # the whole conversation, kept across questions
-    print("Data hall design agent. Type 'quit' to exit.")
+    print(f"Data hall design agent, on {g.project.name}{', without check_design' if blind else ''}. Type 'quit' to exit.")
     while True:
         q = input("\nyou> ").strip()
         if q.lower() in ("quit", "exit"):
@@ -156,8 +218,8 @@ def chat():
         messages.append({"role": "user", "content": q})
 
         while True:                       # the agent loop, same as agent.py
-            reply = client.messages.create(model=MODEL, max_tokens=1500, system=SYSTEM,
-                                           tools=tools, messages=messages)
+            reply = client.messages.create(model=MODEL, max_tokens=1500, system=system,
+                                           tools=offers, messages=messages)
             messages.append({"role": "assistant", "content": reply.content})
             if reply.stop_reason != "tool_use":
                 print("\nagent> " + "".join(b.text for b in reply.content if b.type == "text"))
@@ -176,4 +238,9 @@ def chat():
             messages.append({"role": "user", "content": results})
 
 if __name__ == "__main__":
-    chat()
+    words = [a for a in sys.argv[1:] if a != "--blind"]
+    try:
+        open_project(words[0] if words else None)
+    except ValueError as e:
+        sys.exit(f"Stopped: {e}")
+    chat("--blind" in sys.argv[1:])

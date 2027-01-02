@@ -89,6 +89,16 @@ class KeepClear(Area):
     """Where nothing may stand, against the building."""
 
 
+class Road(Strict):
+    """A road round the building, for fire engines, along the sides it names."""
+    name: Name
+    label: str = Field(min_length=1)
+    sides: list[Literal["outside_x0", "outside_x1", "outside_y0", "outside_y1"]] = Field(min_length=1, max_length=4)
+    from_building: Length = Field(ge=0)              # to its near edge
+    width: Length = Field(gt=0)
+    assumption: str = ""
+
+
 class Route(Strict):
     """Services buried side by side from a yard to a room."""
     name: Name
@@ -108,13 +118,14 @@ class Site(Strict):
     source: str = Field(min_length=1)
     gravel: Gravel | None = None
     yards: list[Yard] = []
+    roads: list[Road] = []
     keep_clear: list[KeepClear] = []
     routes: list[Route] = []
 
     @model_validator(mode="after")
     def _names_agree(self):
         """Each name once, and every yard named is there, above the one that names it."""
-        names = [a.name for a in [*self.yards, *self.keep_clear, *self.routes]]
+        names = [a.name for a in [*self.yards, *self.roads, *self.keep_clear, *self.routes]]
         twice = sorted({n for n in names if names.count(n) > 1})
         if twice:
             raise ValueError(f"'{twice[0]}' is there twice")
@@ -200,6 +211,7 @@ class SitePlan:
     Attributes:
         site: The Site.
         yards, clear: {name: Rect}.
+        roads: {name: [Rect, ...]}, a strip for each side it runs along, each long enough to meet the next.
         building: The building's Rect.
     """
 
@@ -224,6 +236,39 @@ class SitePlan:
         for y in self.site.yards:
             self.yards[y.name] = self._area(y, y.from_building)
         self.clear = {k.name: self._area(k, 0.0) for k in self.site.keep_clear}
+        self.roads = {r.name: [self._strip(r, side) for side in r.sides] for r in self.site.roads}
+
+    def _strip(self, road, side):
+        """A road along one side of the building, as far as the corners of the ring it makes."""
+        L, W, near, far = self._extent["x"], self._extent["y"], road.from_building, road.from_building + road.width
+        axis, end = SIDES[side]
+        at = (L + near if end else -far) if axis == "x" else (W + near if end else -far)
+        if axis == "x":
+            return Rect(at, -far, road.width, W + 2 * far)
+        low, high = (near if f"outside_x{k}" in road.sides else far for k in (0, 1))                # the corners are the other strips'
+        return Rect(-low, at, L + low + high, road.width)
+
+    def farthest_wall(self):
+        """The part of the outside walls farthest from a road, as a hose goes round the building: (how far in m, the side it is on); None without roads."""
+        if not self.site.roads:
+            return None
+        L, W = self._extent["x"], self._extent["y"]
+        ring = [("outside_y0", L), ("outside_x1", W), ("outside_y1", L), ("outside_x0", W)]                # the sides in the order they go round
+        here = {side: min((r.from_building for r in self.site.roads if side in r.sides), default=None) for side, _ in ring}
+        found = []
+        for n, (side, long) in enumerate(ring):
+            if here[side] is not None:
+                found.append((here[side], side))
+                continue
+            def round_to(step):
+                """From this side's end to the nearest side with a road, going one way."""
+                far, k = 0.0, (n + step) % 4
+                while here[ring[k][0]] is None:
+                    far, k = far + ring[k][1], (k + step) % 4
+                return far + here[ring[k][0]]
+            a, b = round_to(-1), round_to(1)
+            found.append(((a + b + long) / 2 if abs(a - b) <= long else min(a, b) + long, side))
+        return max(found)
 
     def _keep_ground(self, grows):
         """Keep the ground clear that the hall is to grow over. Free floor on the way there is used first, so there may be none to keep.
@@ -378,7 +423,8 @@ class SitePlan:
                 if lane.kind not in sent:
                     routes += path_boxes(self.path(r.name, lane.kind, lane.wide), lane.wide, lane.wide)
         return {"yards": [r.box(z, thin) for r in self.yards.values()],
-                "keep_clear": [r.box(z, thin * 1.5) for r in self.clear.values()], "routes": routes}
+                "keep_clear": [r.box(z, thin * 1.5) for r in self.clear.values()], "routes": routes,
+                "roads": [r.box(z, thin * 0.75) for strips in self.roads.values() for r in strips]}
 
     def problems(self):
         """What doesn't work about the layout itself, before anyone's equipment is in it: [text, ...]."""
@@ -401,6 +447,16 @@ class SitePlan:
                     found.append(f"{y.label} and {z.label} are {shown(gap)} apart; they need {shown(want)} to drive between them")
             if min(y.length, y.width) <= 2 * y.clear_around:
                 found.append(f"{y.label} has no room for equipment inside its {shown(y.clear_around)} of clear space")
+        for road in self.site.roads:
+            for name, r in self.yards.items():
+                deep = max(r.overlap(s) for s in self.roads[road.name])
+                if deep > TOUCH:
+                    found.append(f"{label[name]} reaches {shown(deep)} into {road.label}")
+            if road.width < self.project.value("fire_road_width") - TOUCH:
+                found.append(f"{road.label} is {shown(road.width)} wide; it needs {shown(self.project.value('fire_road_width'))}")
+        far = self.farthest_wall()
+        if far and far[0] > self.project.value("fire_reach") + TOUCH:
+            found.append(f"a fire engine can't come within {shown(self.project.value('fire_reach'))} of every outside wall: the one at {far[1]} is up to {shown(far[0])} away round the building")
         trenches = {}
         for r in self.site.routes:
             lanes = self.lanes(r.name)

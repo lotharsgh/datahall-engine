@@ -1,7 +1,7 @@
 discipline: architectural
 
 inputs:
-  - {name: clear_height_m, value: 16 ft, units: m, category: criterion, assumption: "finished floor to the underside of the trusses, unless a room has its own height", source: "TBD: architect"}
+  - {name: clear_height_m, from_project: clear_height, value: 16 ft, units: m, category: criterion, assumption: "finished floor to the underside of the trusses, unless a room has its own height", source: "TBD: architect"}
   - {name: hall_ceiling_m, value: 12 ft, units: m, category: criterion, assumption: "finished floor to the data hall's false ceiling; pipes and conduits run above it", source: "TBD: architect"}
   - {name: ceiling_space_m, value: 4 ft, units: m, category: criterion, assumption: "least from the data hall's false ceiling to the trusses, for busway, pipes, air, lights and sprinklers", source: project requirement}
   - {name: passage_ceiling_m, value: 10 ft, units: m, category: criterion, assumption: "false ceiling where equipment comes through; above the 9 ft doors", source: "TBD: architect"}

@@ -121,6 +121,12 @@ layers:
     color: "#7FA37A"
     opacity: 0.45
     outline: {color: "#4C6B48", width: 2}
+  roads:
+    label: Fire road
+    group: Architectural
+    color: "#6E7276"
+    opacity: 0.5
+    outline: {color: "#44474A", width: 1}
   keep_clear:
     label: Keep clear
     group: Architectural
@@ -147,6 +153,10 @@ equipment:                      # each kind of item or run in the disciplines' d
   warm water supply: {label: Warm water supply, color: "#D9822B"}
   warm water return: {label: Warm water return, color: "#B8348C"}         # magenta: red is kept for fire pipes
   generator: {label: Generators, color: "#8E9A5B", symbol: generator}
+  fuel tank: {label: Fuel tanks, color: "#B7A37A"}
+  fill point: {label: Fuel fill points, color: "#D8B23C"}
+  access stair: {label: Stairs to the generators, color: "#8C8C8C"}
+  containment wall: {label: Walls round fuel tanks, color: "#B5B2A8"}
   transformer: {label: Transformers, color: "#9A8F7A", symbol: transformer}
   switchgear: {label: Switchgear, color: "#A7A2B8"}
   ups: {label: UPS, color: "#A7A2B8"}
