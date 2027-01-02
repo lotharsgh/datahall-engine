@@ -13,6 +13,7 @@ from datetime import datetime
 import pandas as pd
 import streamlit as st
 
+import cost
 import graph_engine
 import schedule_file
 import sizes
@@ -264,6 +265,9 @@ def exchange(g, model, work):
             back.caption(f"No {d} design yet. Upload one under Engines in the sidebar.")
     st.download_button("Download joined report", report(g.project, model.designs, g), file_name="joined_report.md", mime="text/markdown",
                        help="Who can start, one equipment schedule, the buried runs and the checks, across every discipline")
+
+
+MOST_LOADS = 20                                    # as many loads as the cost panel works out at a time
 
 
 def arrived(g):
@@ -1081,6 +1085,44 @@ for s in schedules:
                 if n.name not in failing:
                     st.caption(f":red[This change would fail a check. {drawn.failure(n.name)}]")
 st.iframe(viewer_html(scene(drawn, model if drawn is g else join(drawn)[0])), height=750)      # an HTML string or a URL
+
+def cost_panel(model):
+    """What this design would cost and how long it would take, with the project's settings to change for a look."""
+    costs = cost.load_costs()
+    usual, changed = cost.settings_for(g.project, costs), {}
+    st.caption("Every number here starts at a usual value, or the project's own, and can be changed, to 0 too. Changes count only for this visit: to keep one, put it under `costs` in the project's project.yaml. "
+               "Prices are in catalog/costs.yaml, each with where it is from.")
+    for start in range(0, len(costs.settings), 3):
+        for cell, (name, s) in zip(st.columns(3), list(costs.settings.items())[start:start + 3]):
+            changed[name] = float(cell.number_input(f"{s.label} ({s.unit})", min_value=0.0, max_value=1e9, value=usual[name], key=fresh(f"cost:{name}"), help=s.source))
+    found = cost.estimate(model, costs, changed)
+    st.markdown(cost.words(found, costs).replace("$", "\\$"))
+    st.markdown(cost.cost_table(found).replace("$", "\\$"))
+    st.markdown("**Where the price jumps**")
+    st.caption("The same project at other IT loads, each with its own equipment, rooms and yards. It takes a second or more for each.")
+    low, high = (int(cell.number_input(f"{word} (MW)", min_value=1, max_value=100, value=at, key=fresh(f"cost:{word}"))) for cell, word, at in zip(st.columns(2), ("From", "To"), (5, 14)))
+    if st.button("Work it out", key="cost:loads"):
+        if not low <= high <= low + MOST_LOADS:
+            st.warning(f"Give a range of up to {MOST_LOADS} MW, the lower one first.")
+        else:
+            def prepare(other):
+                """Put the sidebar's other settings in."""
+                for name, value in values.items():
+                    if name != "it_load_kw":
+                        other.set(name, value)
+            try:
+                with st.spinner("Working out each load"):
+                    st.markdown(cost.loads_table(cost.at_loads(PROJECT, range(low, high + 1), changed, prepare)).replace("$", "\\$"))
+            except (ValueError, ArithmeticError) as e:
+                st.warning(str(e))
+
+
+if model and g.site and g.project:
+    with st.expander("Cost and time"):
+        try:
+            cost_panel(model)
+        except ValueError as e:
+            st.warning(str(e))
 
 if work and g.site:
     with st.expander("Exchange with the disciplines' engines"):

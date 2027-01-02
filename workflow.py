@@ -424,6 +424,11 @@ def report(project, designs, g):
     space = space_table(model)
     if space:
         parts += ["## Design for the future", future_words(model), "## Space the equipment needs", "The least that works: a room's doors take more.", space]
+    if g is not None and g.layout and designs:
+        from cost import cost_table, estimate, load_costs, words
+        costs = load_costs()
+        found = estimate(model, costs)
+        parts += ["## Cost and time", words(found, costs), cost_table(found)]
     layout = model.plan.problems() if model.plan else []
     if layout:
         parts += ["## The site layout itself", "\n".join(f"- FAIL {p}" for p in layout)]

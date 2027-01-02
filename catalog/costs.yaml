@@ -1,0 +1,64 @@
+# What things cost and how long they take to come, for rough estimates that compare one layout with another. NOT QUOTES.
+# Change any line when better numbers arrive; cost.py reads this file each time. A source that starts with TBD is our own
+# estimate, for whoever buys it to replace. Prices are US dollars, national, late 2026, before tax and freight.
+#
+# price: for one `per`: each, kW (of what it gives), ton (of cooling), ft (of length), inch ft (of length, for each
+#        inch across, insulation included), sq ft.
+# install: what its price is multiplied by to have it installed and working; leave it out when the price includes that.
+# weeks: from order to delivery. bend: dollars for each 90-degree bend, for each inch across when the run is priced by the inch.
+as_of: January 2027
+
+items:
+  generator: {price: 1200, per: kW, weeks: 80, source: "irecruit.co, Backup Generator Cost per MW, Dec 2026: $600 to $2,140 installed; weeks: Cushman & Wakefield 2026 guide, 60 to 100"}
+  transformer: {price: 27, per: kW, install: 1.6, weeks: 90, source: "gigaenergy.com, 3000 kVA padmount from $80,000, and it lists them in stock; weeks: Cushman & Wakefield 2026 guide, 68 to 113; install TBD"}
+  switchgear: {price: 200, per: kW, install: 1.25, weeks: 54, source: "TBD: our estimate; weeks: datamintelligence.com 2026, low-voltage switchgear about 54"}
+  ups: {price: 640, per: kW, install: 1.15, weeks: 39, source: "irecruit.co, UPS System Cost per kW, Dec 2026: $800,000 for 1,250 kW of modules; weeks: terrapincg.com 2026, 30 to 48"}
+  battery: {price: 65000, per: each, install: 1.15, weeks: 39, source: "TBD: about $400 per kW at 10 minutes (irecruit.co, Dec 2026), shared among our cabinets; weeks as the UPS"}
+  battery disconnect: {price: 8000, per: each, install: 1.3, weeks: 30, source: "TBD: our estimate"}
+  panel: {price: 30000, per: each, install: 1.4, weeks: 44, source: "TBD: our estimate; weeks: gigaenergy.com 2026, switchboards average 44"}
+  chiller: {price: 1150, per: ton, install: 1.5, weeks: 34, source: "terrapincg.com, Nov 2026: $900 to $1,400 for air-cooled magnetic-bearing, 26 to 42 weeks; install TBD"}
+  dry cooler: {price: 350, per: ton, install: 1.5, weeks: 25, source: "TBD: our estimate; weeks: terrapincg.com, Nov 2026, 20 to 30"}
+  cooling unit: {price: 900, per: ton, install: 1.5, weeks: 16, source: "TBD: our estimate; weeks: terrapincg.com, Nov 2026, 11 to 20"}
+  pump: {price: 25000, per: each, install: 2, weeks: 18, source: "latestcost.com 2026: $1,500 to $50,000 installed; these are large; weeks: terrapincg.com, Nov 2026, 12 to 24"}
+  pump drive: {price: 10000, per: each, install: 1.4, weeks: 18, source: "TBD: our estimate; weeks as the pumps"}
+  cdu: {price: 150, per: kW, install: 1.3, weeks: 23, source: "TBD: our estimate; weeks: energy-solutions.co 2026, 20 to 26"}
+  busway: {price: 600, per: ft, bend: 1500, weeks: 26, source: "TBD: our estimate for about 1,600 A, installed"}
+  cable tray: {price: 60, per: ft, source: "TBD: our estimate, with its cables"}
+  conduit: {price: 60, per: ft, bend: 150, source: "TBD: our estimate, with its wire"}
+  duct bank: {price: 900, per: ft, bend: 3000, source: "TBD: our estimate for 10 conduits in concrete with their wire"}
+  chilled water supply: {price: 20, per: inch ft, bend: 60, source: "TBD: our estimate for welded steel, insulated, with its share of valves and trench"}
+  chilled water return: {price: 20, per: inch ft, bend: 60, source: "as the supply"}
+  warm water supply: {price: 20, per: inch ft, bend: 60, source: "as chilled water"}
+  warm water return: {price: 20, per: inch ft, bend: 60, source: "as chilled water"}
+  rack water supply: {price: 35, per: inch ft, bend: 120, source: "TBD: our estimate for stainless, flushed clean"}
+  rack water return: {price: 35, per: inch ft, bend: 120, source: "as the supply"}
+
+places:                         # by the square foot
+  building: {price: 300, per: sq ft, source: "buildermuse.com, Apr 2026: shell $250 to $400"}
+  data hall: {price: 150, per: sq ft, source: "TBD: our estimate for containment, ceiling, lights and fire protection, on top of the building"}
+  yards: {price: 25, per: sq ft, source: "TBD: our estimate for pads, gravel, drainage and walls"}
+
+models: {}                      # a unit with a price of its own, by its maker and name: "Trane TCAA220": {price: 300000, per: each, install: 1.5, weeks: 34, source: "quote, date"}
+
+# What a project can change, in its project.yaml under `costs`, or in the studio for a look. Any of them may be 0.
+settings:
+  small_items: {label: "Small items", value: 12, unit: "%", source: "TBD: our estimate; windows, doors, controls, lighting and the like, on everything above"}
+  contractor: {label: "Contractor's costs and fee", value: 10, unit: "%", source: "Turner & Townsend 2025 index: 10% of the total"}
+  design_fees: {label: "Design and permits", value: 7, unit: "%", source: "TBD: our estimate"}
+  contingency: {label: "Contingency", value: 10, unit: "%", source: "TBD: our estimate"}
+  design_months: {label: "Design and permits", value: 9, unit: months, source: "irecruit.co, Nov 2026: design 6 to 12, permits 6 to 18, overlapping"}
+  order_month: {label: "Long-lead equipment ordered in month", value: 3, unit: months, source: "TBD: project manager"}
+  shell_months: {label: "Site work and shell", value: 6, unit: months, source: "TBD: our estimate, for a building of 20,000 sq ft"}
+  shell_more: {label: "More shell time for each further 20,000 sq ft", value: 1, unit: months, source: "TBD: our estimate"}
+  install_months: {label: "Installing the equipment", value: 5, unit: months, source: "TBD: our estimate"}
+  test_months: {label: "Testing and commissioning", value: 4, unit: months, source: "irecruit.co, Nov 2026: 3 to 6"}
+  rent: {label: "Lost rent, per kW per month", value: 195.94, unit: "$", source: "CBRE North America Data Center Trends, H2 2025: 250 to 500 kW in primary markets"}
+  overhead: {label: "Site overhead while waiting, per MW per month", value: 37000, unit: "$", source: "STL Partners 2025, $2.2 million a month at 60 MW"}
+  penalties: {label: "Owed to tenants, per MW per month", value: 20000, unit: "$", source: "STL Partners 2025, $1.2 million a month at 60 MW"}
+  electric_minimum: {label: "Minimum electric bill, per month", value: 0, unit: "$", source: "TBD: the utility's contract; often 80% of the capacity reserved, for loads over 20 to 100 MW"}
+  interest: {label: "Loan interest, per year", value: 7, unit: "%", source: "TBD: lender; shown apart, as rent normally pays it"}
+
+not_counted:                    # said with every estimate
+  - land, the utility's service and substation, and roads to the site
+  - racks, servers and network
+  - fan coils, the electrical room's switchboards, controls and fire alarm beyond the allowance, and a cold-water tank

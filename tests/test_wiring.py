@@ -100,7 +100,7 @@ def test_a_low_room_has_no_headroom():
 
 def test_what_is_laid_now_for_later_lies_under_todays(sample):
     banks = [s for s in sample.stubs if s.startswith("BANK")]
-    assert len(banks) == 7 and len(sample.stubs) == sum(l.more for d in sample.designs for l in d.later) > 7
+    assert len(banks) == 7 and len(sample.stubs) == sum(l.more for d in sample.designs for l in d.later if l.kind == "duct banks")
     today, later = sample.points["BANK-1"], sample.points["BANK-1-LATER"]
     assert [p[:2] for p in later] == [p[:2] for p in today[:-1]] and later[0][2] < today[0][2] - sample.entries["BANK-1"].high
     assert max(p[2] for p in later) < 0              # capped below the floor

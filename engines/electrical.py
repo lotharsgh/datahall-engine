@@ -152,7 +152,7 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
         for at in slots(line["begin"], line["begin"] + line["long"], each, v("ups_gap_m"), line["shut"], line["count"]):
             units.append(stand(line, "UPS", "ups", len(units) + 1, at + (each - ups[0]) / 2, ups, line["toward"], **says(g, "ups"), gives={"power": v("ups_kw")}, needs=heat, headroom=v("ups_headroom_m")))
             begins = at + (each - v("battery_row_m")) / 2
-            cells.append(stand(line, "BAT", "battery", len(cells) + 1, begins, lineup, 1 - line["toward"], **told,
+            cells.append(stand(line, "BAT", "battery", len(cells) + 1, begins, lineup, 1 - line["toward"], count=cabinets, **told,
                                note=f"{cabinets} cabinets side by side, {v('battery_time'):g} minutes for UPS-{len(units)}"))
             cuts.append(stand(line, "DS", "battery disconnect", len(cuts) + 1, begins + lineup[0], cut, 1 - line["toward"], note=f"for the batteries of UPS-{len(units)}"))
             if line["toward"] == 0:                  # its front is in line with the batteries', on the aisle

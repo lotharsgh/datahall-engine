@@ -130,6 +130,7 @@ class Item(Entry):
     needs: Supply = Supply()
     model: Annotated[str, Field(max_length=100)] = ""  # its maker's name for it, such as "Trane TCAA220"
     keeps_running: bool = False                      # may not stop when the utility is lost, so it is fed from a UPS
+    count: int = Field(default=1, ge=1, le=100)      # how many units this box holds side by side, such as a lineup of cabinets
     spare: bool = False                              # stands by: there in case another one fails, and not part of the load
 
     def corner(self, ground=0.0):

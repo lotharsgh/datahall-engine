@@ -99,6 +99,13 @@ Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_
 changing how anything is placed or routed. When someone points out a better way, add the lesson with a check or a
 test that fails without it, so a later change can't undo it unseen.
 
+## Cost and time
+`cost.py` multiplies what the designs hold by `catalog/costs.yaml`. A price is for each, by the kW, ton, foot, inch-foot or
+square foot, with a source; one that starts with TBD is our estimate. A new kind of item needs a line there, or the
+estimate lists it under "No price". `settings` are what a project may change under `costs` in its `project.yaml`, 0
+included; `on_hand: {transformer: 7}` says how many of a kind can be had now. They are estimates to compare layouts:
+never present one as a quote.
+
 ## Rooms and yards that size themselves
 `fitting.py` gives a room or a yard the size its equipment needs, so a change anywhere (the load, the battery time, a
 unit) moves the walls, the slab and the yards with it. In `layout.yaml` a size refers to what a room needs:

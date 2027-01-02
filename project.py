@@ -327,6 +327,10 @@ class Project:
             self.future = Future.model_validate(data.pop("future")) if data.get("future") is not None else None
         except ValidationError as e:
             raise ValueError(f"{file}: future: {first_problem(e)}") from e
+        self.costs, self.on_hand = data.pop("costs", None) or {}, data.pop("on_hand", None) or {}
+        for field, held in (("costs", self.costs), ("on_hand", self.on_hand)):
+            if not isinstance(held, dict) or not all(isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e12 for k, v in held.items()):
+                raise ValueError(f"{file}: {field}: give a name and a number, 0 or more, for each")
         self.inputs = inputs = {i.name: i for group in template.project_inputs.values() for i in group}
         for name in data:
             if name not in inputs:

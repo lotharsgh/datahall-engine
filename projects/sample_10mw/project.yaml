@@ -24,7 +24,11 @@ future:                         # every project says whether it designs for grow
   power_and_cooling:
     times: 2.2                  # for racks that draw more, and for more of them
     how: open ground            # yards grow over open ground; or "built now": yards and rooms are full size from the start
-  stubbed_in: [pipes, duct banks]       # put in the ground now for what comes later; [] for nothing
+  stubbed_in: [duct banks]      # put in the ground now for what comes later; [] for nothing. No pipes: where they would come up isn't known, and the growth may have a mechanical room of its own
+
+# costs:                        # this project's own, in place of the settings in catalog/costs.yaml; any may be 0
+#   rent: 180
+# on_hand: {transformer: 7}     # units of a kind that can be had now, so nothing waits for them until more are needed
 
 equipment:                      # units chosen from catalog/equipment/; an engine chooses any that isn't here
   chiller: TCAA220

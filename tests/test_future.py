@@ -90,6 +90,7 @@ def test_a_yard_must_have_ground_to_grow_over(tmp_path):
 def test_future_runs_are_drawn_apart_from_todays():
     from view import equipment_layers
     g = build_graph()
+    g.project.future.stubbed_in = ["pipes"]
     model = Joined(run(g.project, g), g, g.project)
     layers = {l["name"]: l for l in equipment_layers(model)[0]}
     now, later = layers["chilled_water_supply"], layers["chilled_water_supply_later"]
