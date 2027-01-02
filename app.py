@@ -21,7 +21,7 @@ from coordination import Joined, load_designs, parse_design
 from door_table import (COLUMNS, doors_from_rows, entry_problem, follow, length_or_none, neighbours, new_row, places,
                         rows_from_doors, wall_sketch)
 from doors import KINDS, Door, door_hand, swing_problems
-from engines import design_text, run
+from engines import design_text, fit_sizes, run
 from openings import in_wall, opening_problem, overlap_problem
 from rooms import unassigned_m2
 from project import PROJECT_DIR, PROJECT_FILE, load_project, project_folders
@@ -266,6 +266,11 @@ def exchange(g, model, work):
                        help="Who can start, one equipment schedule, the buried runs and the checks, across every discipline")
 
 
+def arrived(g):
+    """The designs that have come from a discipline: the uploaded ones, then the ones in designs/."""
+    return ({d.discipline: d for d in load_designs(template=g.project.template).values()} | uploaded).values()
+
+
 def design(**lists):
     """The design with the sidebar's values, on the files' schedules or these; raises if they don't work.
 
@@ -276,6 +281,12 @@ def design(**lists):
     new = sizes.resize(graph_engine.build_graph(project=PROJECT, **lists), changed)
     for name, value in values.items():
         new.set(name, value)
+    if new.project:                                # the rooms and yards that size themselves follow the sliders
+        new.project.given["it_load"] = new.get("it_load_kw")
+        try:
+            fit_sizes(new.project, new, arrived(new))
+        except ValueError:
+            pass                                   # the engines can't work with this: join() says why
     for name, size in bars.items():                # a bar size sets its diameter and weight nodes
         set_bar(new, name, size, CATALOG)
     new.violations()                               # computes every check, so a bad row fails here and not halfway down the page
@@ -807,8 +818,9 @@ def size_schedule(rows):
     st.subheader("Room and yard sizes")
     st.caption("Lengths need a unit: 24 ft, 90 in, 7'-6\". Press Enter or Tab after typing. A room's length is its size down the plan view, "
                "and its width is across it. A yard's length runs along the building, and its width away from it. "
-               f"Sizes in gray follow from others and can't be typed. Doors and equipment move with the walls. {HOW_KEPT}")
+               f"A faint size is as big as what stands there needs, and changes with it; type one to fix it. Sizes in gray follow from others and can't be typed. Doors and equipment move with the walls. {HOW_KEPT}")
     version, out, gray, shares = state("room", "version", 0), [], [], [1.6, 1, 1]
+    as_is = last_good()
     for box in st.columns(2):
         for cell, heading in zip(box.columns(shares), ("Room or yard", *sizes.FIELDS)):
             cell.markdown(f"**{heading}**")
@@ -819,17 +831,17 @@ def size_schedule(rows):
             typed = {}
             for cell, (label, field) in zip(cells, sizes.FIELDS.items()):
                 if row[label] is None:
-                    gray.append((cell, f"{row['name']}_{field}_m"))
+                    gray.append((cell, row["name"], field))
                 else:
                     typed[label] = cell.text_input(f"{row['Place']} {label.lower()}", row[label], key=f"size:{version}:{row['name']}:{field}",
-                                                   label_visibility="collapsed", help=label)
+                                                   placeholder=shown(sizes.now(as_is, row["name"], field)), label_visibility="collapsed", help=label)
             out.append(row | typed)
     try:
         now = design(**st.session_state.get("good_lists", {}) | {"sizes": sizes.changes(out, schedules[0].listed)})
     except (ValueError, ArithmeticError):          # what was typed can't be used: the page says why, and shows the last that could
         now = last_good()
-    for cell, node in gray:
-        cell.caption(shown(now.get(node)))
+    for cell, place, field in gray:
+        cell.caption(shown(sizes.now(now, place, field)))
     return out
 
 
@@ -934,8 +946,7 @@ def join(g):
     """
     g.project.given["it_load"] = g.get("it_load_kw")      # the slider's: what a discipline assumes is a share of it
     try:
-        sent = {d.discipline: d for d in load_designs(template=g.project.template).values()} | uploaded
-        designs = run(g.project, g, sent.values())
+        designs = run(g.project, g, arrived(g))
         return Joined(designs, g, g.project), Workflow(g.project, designs, g), ""
     except (ValueError, ArithmeticError) as e:
         return None, None, str(e)

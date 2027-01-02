@@ -1,15 +1,19 @@
 """Room and yard sizes as a table people can change: read from the files, applied to a design, and saved back.
 
 Only lengths someone typed are changed, and only as measurements such as "24 ft", never as formulas. A size the
-rule file works out from others (the data hall's, a corridor's) is shown but can't be typed over.
+rule file works out from others (the data hall's, a corridor's) is shown but can't be typed over. One that a place
+works out from what stands in it can: a measurement typed there fixes it.
 """
 import re
 
 import yaml
 
 from door_table import measurement
+from rooms import NEED
+from site_plan import NEEDED
 from units import to_internal
 
+ITSELF = ""                                          # shown for a size that works itself out
 FIELDS = {"Length": "length", "Width": "width"}
 MOST = 300.0                                         # m: longer than any room or yard, so a slip of the keys can't draw a mile of building
 SIZE = re.compile(r"(.*\S)\s+([^\d\s]+)")            # "24 ft" as its number and its unit
@@ -36,14 +40,20 @@ def size_rows(g, files):
         files: {list: its entries as the file has them}, for "rooms" and "yards", as listed() reads them.
 
     Returns:
-        [{"list", "name", "Place", "Length", "Width"}, ...]. A length is the file's own text, or None for one it works out.
+        [{"list", "name", "Place", "Length", "Width"}, ...]. A length is the file's own text, "" for one the place works out
+        from what stands in it, or None for one that follows from others.
     """
     rows = []
     for name, places in (("rooms", g.layout.rooms.values()), ("yards", g.site.yards if g.site else [])):
         for p in places:
-            typed = {label: _typed(files[name][p.name][field]) for label, field in FIELDS.items()}
+            typed = {label: ITSELF if sizes_itself(files[name][p.name][field], p.name) else _typed(files[name][p.name][field]) for label, field in FIELDS.items()}
             rows.append({"list": name, "name": p.name, "Place": p.label} | typed)
     return rows
+
+
+def sizes_itself(value, place):
+    """True for a size the file leaves to what stands in the place, and to nothing else."""
+    return value == NEEDED or any(room == place for room, _ in NEED.findall(str(value)))
 
 
 def _typed(value):
@@ -81,14 +91,21 @@ def changes(rows, before):
     return found
 
 
+def now(g, place, field):
+    """A room's or a yard's length or width as it is, in m."""
+    yard = next((y for y in g.site.yards if y.name == place), None) if g.site else None
+    return getattr(yard, field) if yard else g.get(f"{place}_{field}_m")
+
+
 def resize(g, changed):
-    """Put changed sizes into a design: rooms through their nodes, yards in its site layout."""
+    """Put changed sizes into a design: rooms through their nodes, yards in its site layout. They stay as typed, whatever stands there."""
     for (kind, name), new in changed.items():
         if kind == "rooms":
             for field, text in new.items():
-                g.set(f"{name}_{field}_m", metres(text))
+                g.fix(f"{name}_{field}_m", metres(text), "typed in the studio")
     if g.site:
-        yards = [y.model_copy(update={f: metres(t) for f, t in changed.get(("yards", y.name), {}).items()}) for y in g.site.yards]
+        new = {y.name: {f: metres(t) for f, t in changed.get(("yards", y.name), {}).items()} for y in g.site.yards}
+        yards = [y.model_copy(update=new[y.name] | {"needed": [s for s in y.needed if s not in new[y.name]]}) for y in g.site.yards]
         g.site = g.site.model_copy(update={"yards": yards})
     return g
 

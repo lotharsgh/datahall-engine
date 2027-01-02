@@ -16,7 +16,7 @@ doors:                          # clear openings; centered on the shared wall un
   - {between: [mechanical, electrical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [electrical, outside_y0], width: 3 ft, height: 7 ft, offset: 9 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [high_bay, mechanical], width: 90 in, height: 9 ft, source: "TBD: architect", assumption: placeholder}
-  - {between: [electrical, ups_battery], width: 90 in, height: 9 ft, offset: 8 ft, source: "TBD: architect", assumption: placeholder}
+  - {between: [electrical, ups_battery], width: 90 in, height: 9 ft, offset: 6 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [ups_battery, outside_x0], width: 3 ft, height: 7 ft, offset: door_ups_battery_outside_x0_wall_m - door_ups_battery_outside_x0_width_m - 1.5 * door_side_margin_m, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, telecom], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}
   - {between: [corridor, storage], width: 3 ft, height: 7 ft, source: "TBD: architect", assumption: placeholder}

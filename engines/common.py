@@ -151,6 +151,39 @@ def door_fronts(inputs, room):
     return [d["keep_clear"][room] for d in inputs["doors"].values() if room in d["keep_clear"]]
 
 
+def resized(room, doors, axis, long):
+    """A room made so long along an axis, and its door_fronts() where they would be then: one near its far end moves with that end, and one in the middle stays in the middle."""
+    size, (start, now) = "length" if axis == "x" else "width", span(room, axis)
+    def moves(door):
+        """How much of the room's change a door moves by."""
+        at = (door[axis] + door[size] / 2 - start) / now
+        return 0.0 if at < 1 / 3 else 1.0 if at > 2 / 3 else 0.5
+    return room | {size: long}, [f | {axis: f[axis] + (long - now) * moves(f)} for f in doors]
+
+
+def least_room(room, doors, axis, low, high, fits):
+    """The shortest a room can be along an axis for what goes in it, within a couple of inches: m, or `high` when nothing fits.
+
+    Args:
+        room: The room as it is now.
+        doors: Its door_fronts().
+        axis: "x" or "y".
+        low, high: The shortest and the longest to try, in m.
+        fits: Says whether everything goes in: called with a room and its doors.
+    """
+    at = low
+    while at < high:
+        if fits(*resized(room, doors, axis, at)):
+            return at
+        at += 0.05
+    return high
+
+
+def inside(items, room):
+    """True when nothing stands past a room's ends."""
+    return all(i["position"][k] >= room[k] - 1e-6 and i["position"][k] + i["size"][s] <= room[k] + room[s] + 1e-6 for i in items for k, s in (("x", "length"), ("y", "width")))
+
+
 def grown(area, by):
     """An area with a margin all round it."""
     return {"x": area["x"] - by, "y": area["y"] - by, "length": area["length"] + 2 * by, "width": area["width"] + 2 * by}

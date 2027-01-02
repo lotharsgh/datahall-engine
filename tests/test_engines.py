@@ -457,9 +457,10 @@ def test_no_route_or_no_pipe_says_so(tmp_path):
 
 def test_engines_that_never_settle_are_stopped(tmp_path, monkeypatch):
     turn = iter(range(1000))
-    restless = lambda data: {"discipline": "mechanical", "source": f"try {next(turn)}"}
-    monkeypatch.setattr(engines, "ENGINES", {"mechanical": restless})
-    with pytest.raises(ValueError, match="mechanical engines keep changing"):
+    unit = lambda kind: {"id": f"U-{next(turn)}", "type": kind, "position": {"x": 1, "y": 1}, "size": {"length": 1, "width": 1, "height": 1}, "needs": {"power": 1, "cooling": 1}}
+    restless = lambda who, kind: lambda data: {"discipline": who, "source": "never the same twice", "items": [unit(kind)]}
+    monkeypatch.setattr(engines, "ENGINES", {"mechanical": restless("mechanical", "chiller"), "electrical": restless("electrical", "ups")})
+    with pytest.raises(ValueError, match="engines keep changing"):
         run(this(), building(tmp_path))
 
 

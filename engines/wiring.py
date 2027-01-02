@@ -19,6 +19,8 @@ EDGE = 0.15                                          # m: from a wall to the nea
 
 
 class NoRoom(Exception):
+    short = 0.0                                      # m: how much longer the electrical room has to be for it to fit, where that is what is wrong
+
     """The busway doesn't fit, and why."""
 
 
@@ -212,7 +214,10 @@ def wire(v, units, hall, rooms, rack_layout, risers, home, bank_axis, shown, tri
                 first = over + step
     has = (room_for_in - first) * turn
     if needs > has + 1e-6:
-        raise NoRoom(f"{len(units)} busways side by side take {shown(needs + wide)}, and there is {shown(max(has, 0) + wide)} between the electrical room and the {'UPS room' if beside else 'data hall'}")
+        why = NoRoom(f"{len(units)} busways side by side take {shown(needs + wide)}, and there is {shown(max(has, 0) + wide)} between the electrical room and the {'UPS room' if beside else 'data hall'}")
+        over = past[1] - e_low - e_long              # how much of the UPS room's side the electrical room leaves: longer than that doesn't help
+        why.short = needs - has if beside and straight and needs - has <= over + 1e-6 else 0.0
+        raise why
     e_side = span(home, along)
     center = lambda area: sum(span(area, along)) - span(area, along)[1] / 2
     onward = 1 if sum(u.places[0] for u in units) / len(units) > center(home) else -1              # the way from the electrical room to the UPS units

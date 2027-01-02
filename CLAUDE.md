@@ -94,6 +94,16 @@ The engine counts and measures; how many exits, how far apart and how big a load
 
 Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout. Tests of the studio page use `studio_page()` from the same file, which runs `app.py` on a frozen project in a temporary folder.
 
+## Rooms and yards that size themselves
+`fitting.py` gives a room or a yard the size its equipment needs, so a change anywhere (the load, the battery time, a
+unit) moves the walls, the slab and the yards with it. In `layout.yaml` a size refers to what a room needs:
+`width: "max(electrical_needs_width_m, mechanical_needs_width_m)"`; in `site.yaml` a yard says `width: needed`.
+`at_most: {width: ...}` says how far it may go before another row goes beside the first. Each engine's `space` says
+the least it needs; where units still go past the end of their row the place grows a step at a time. Sizes are
+rounded up to `size_step_m`. They always start over from the most, so the result never depends on what was tried
+before. A size given as a measurement ("30 ft") is fixed, and the checks say when things don't fit it. Offices,
+restrooms and the like are for people, not equipment, so they stay as typed.
+
 ## The template and the project
 
 `templates/template.yaml` is the same for every project: what a project must give, what each discipline reads and sends, what it may assume until the real thing arrives, and the usual values with their sources. A project's `project.yaml` holds one project's own values, and any change to a usual value with its reason. `project.py` reads both; `workflow.py` says who can start, what is assumed, owed and out of date.

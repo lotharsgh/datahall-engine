@@ -72,7 +72,7 @@ def test_the_projects_own_files_can_be_changed():
     for path, name in ((PROJECT_DIR / "layout.yaml", "rooms"), (PROJECT_DIR / "site.yaml", "yards")):
         text = Path(path).read_text(encoding="utf-8").replace("\r\n", "\n")
         entries = sizes.listed(path, name)
-        place, field = next((n, f) for n, e in entries.items() for f in ("width", "length") if sizes._typed(e[f]))
+        place, field = next((n, f) for n, e in entries.items() for f in ("width", "length") if sizes._typed(e[f]) or sizes.sizes_itself(e[f], n))
         new = sizes.update_sizes(text, name, {(name, place): {field: "77 ft"}})
         assert sum(a != b for a, b in zip(text.split("\n"), new.split("\n"))) == 1
     assert sizes.listed(Path("nowhere.yaml"), "rooms") == {}

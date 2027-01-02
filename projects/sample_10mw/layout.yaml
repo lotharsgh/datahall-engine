@@ -11,12 +11,14 @@ discipline: architectural
 rooms:
   - {name: data_hall, purpose: racks, label: Data hall, ceiling: hall_ceiling_m, x: {after: ups_battery}, y: {after: [electrical, mechanical]}, length: hall_length_m, width: hall_width_m,
      source: racks and clearances, assumption: as big as the rack layout needs; enter a size here and the racks must fit in it}
-  - {name: electrical, purpose: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: 20 ft, width: 29 ft, floor_load: 200 psf, source: "TBD: architect", assumption: placeholder size}
-  - {name: mechanical, purpose: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: data_hall_x_end_m - mechanical_x_m, width: 29 ft, source: "TBD: architect",
-     assumption: "placeholder; runs from electrical to the far end of the data hall, so all the pumps fit on its inner wall, as deep as the high bay; includes the fire riser"}
-  - {name: ups_battery, purpose: ups, label: UPS / battery, x: {after: outside}, y: {after: electrical}, length: 30 ft, width: 92 ft, floor_load: 240 psf, source: "TBD: architect",
-     assumption: "placeholder; beside electrical, for short feeders; two aisles, each with UPS units on one side and their batteries on the other. The heaviest are the battery cabinets: 268 psf where they stand, about 225 psf under their pad, with the pad"}
-  - {name: high_bay, label: High bay, x: {after: mechanical}, y: {after: outside}, length: storage_x_end_m - high_bay_x_m, width: 29 ft, height: 20 ft,
+  - {name: electrical, purpose: electrical, label: Electrical, x: {after: outside}, y: {after: outside}, length: electrical_needs_length_m, width: "max(electrical_needs_width_m, mechanical_needs_width_m, high_bay_least_m)", floor_load: 200 psf,
+     source: what its equipment needs, assumption: "one depth for electrical, mechanical and the high bay, whichever needs the most"}
+  - {name: mechanical, purpose: mechanical, label: Mechanical, x: {after: electrical}, y: {after: outside}, length: "max(data_hall_x_end_m - mechanical_x_m, mechanical_needs_length_m)", width: electrical_width_m, source: what its equipment needs,
+     assumption: "runs from electrical to the far end of the data hall or farther, so all the pumps fit on its inner wall, as deep as electrical; includes the fire riser"}
+  - {name: ups_battery, purpose: ups, label: UPS / battery, x: {after: outside}, y: {after: electrical}, length: ups_battery_needs_length_m, width: ups_battery_needs_width_m,
+     at_most: {width: data_hall_y_end_m - ups_battery_y_m}, floor_load: 240 psf, source: what its equipment needs,
+     assumption: "grows along the data hall to its far end, and then by another aisle; beside electrical, for short feeders; two aisles, each with UPS units on one side and their batteries on the other. The heaviest are the battery cabinets: 268 psf where they stand, about 225 psf under their pad, with the pad"}
+  - {name: high_bay, label: High bay, x: {after: mechanical}, y: {after: outside}, length: storage_x_end_m - high_bay_x_m, width: electrical_width_m, height: 20 ft,
      floor_load: 250 psf, source: "TBD: architect", assumption: "placeholder; runs from mechanical to the front wall. Truck wheel loads are concentrated and need their own check"}
   - {name: corridor, label: Corridor, ceiling: passage_ceiling_m, x: {after: data_hall}, y: {after: high_bay}, length: 12 ft,
      width: "max(data_hall_y_end_m, telecom_y_end_m) - corridor_y_m", source: "TBD: architect", assumption: placeholder; runs to the far end of the building}

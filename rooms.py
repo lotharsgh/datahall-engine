@@ -9,6 +9,7 @@ electrical_x_end_m. It knows geometry only; which room goes where is the archite
 x runs along the racks' rows, y across them, both from the slab's corner. A room is a
 rectangle between finished wall faces, so the space between two rooms is their wall.
 """
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -59,6 +60,7 @@ class Room(Strict):
     y: Place
     length: Value                                    # along x, inside face to inside face
     width: Value                                     # along y
+    at_most: dict[Literal["length", "width"], Value] = {}      # how far it may go as its equipment needs more, before another row goes beside the first
     height: Value | None = None                      # floor to the underside of the trusses; none: clear_height_m
     ceiling: Value | None = None                     # floor to the false ceiling; none: open to the trusses
     floor_load: Value | None = None                  # kPa, checked against the slab's rating
@@ -155,6 +157,25 @@ def rect(name):
     return f"{name}_x_m, {name}_y_m, {name}_length_m, {name}_width_m"
 
 
+START = 60.0                                         # m: a size to start from where nothing says the most; the engines' needs take its place
+NEED = re.compile(r"\b([a-z][a-z0-9_]*?)_needs_(length|width)_m\b")
+
+
+def adjusting(layout):
+    """The sizes the layout leaves to what stands in the rooms, as in `width: electrical_needs_width_m`: [(room, "length" or "width"), ...].
+
+    Raises:
+        ValueError: If one names something that isn't a room.
+    """
+    found = {}
+    for r in layout.rooms.values():
+        for room, size in [m for text in (r.length, r.width) if isinstance(text, str) for m in NEED.findall(text)]:
+            if room not in layout.rooms:
+                raise ValueError(f"room '{r.name}': {room}_needs_{size}_m: '{room}' is not a room")
+            found[room, size] = True
+    return list(found)
+
+
 def _is_formula(value):
     """True for text naming other nodes ("hall_length_m"); False for a number or "20 ft"."""
     if not isinstance(value, str):
@@ -230,12 +251,17 @@ def layout_nodes(layout):
     for w, wall_node in zip(layout.wall_list, layout.walls.values()):
         node(wall_node, w.thickness, "m", w.source, w.assumption)
 
+    for room, size in adjusting(layout):
+        node(f"{room}_needs_{size}_m", START, "m", "what its equipment needs", "worked out by fitting.py from the engines' designs")
+
     for i, r in enumerate(layout.rooms.values()):
         n, about = r.name, {"source": r.source, "assumption": r.assumption}
         node(f"{n}_x_m", start(r, "x"), "m", **about)
         node(f"{n}_y_m", start(r, "y"), "m", **about)
         node(f"{n}_length_m", r.length, "m", **about)
         node(f"{n}_width_m", r.width, "m", **about)
+        for size, limit in r.at_most.items():
+            node(f"{n}_most_{size}_m", limit, "m", **about)
         node(f"{n}_height_m", r.height if r.height is not None else "clear_height_m", "m", **about)
         if r.ceiling is not None:
             node(f"{n}_ceiling_m", r.ceiling, "m", **about)

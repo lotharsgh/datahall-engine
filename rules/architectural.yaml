@@ -9,6 +9,8 @@ inputs:
   - {name: exterior_wall_m, value: 4 in, units: m, category: criterion, assumption: "default exterior wall, finished inside face to the slab edge; the finished wall is flush with the slab", source: "TBD: architect"}
   - {name: partition_wall_m, value: 6 in, units: m, category: criterion, assumption: "default wall between rooms, finished face to finished face", source: "TBD: architect"}
   - {name: layout_tolerance_m, value: 1 mm, units: m, category: constant, assumption: rounding allowed when rooms and walls are compared, source: project choice}
+  - {name: high_bay_least_m, value: 29 ft, units: m, category: criterion, assumption: "least depth of a high bay, to unload a truck and turn what comes off it", source: "TBD: architect"}
+  - {name: size_step_m, value: 6 in, units: m, category: criterion, assumption: "rooms and yards that size themselves are rounded up to a multiple of this", source: project requirement}
   - {name: double_door_over_m, value: 4 ft, units: m, category: criterion, assumption: "a door with a wider clear opening is a double door", source: "TBD: architect"}
   - {name: default_door_width_m, value: 3 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}
   - {name: default_door_height_m, value: 7 ft, units: m, category: criterion, assumption: "clear opening the studio offers for a new door", source: "TBD: architect"}

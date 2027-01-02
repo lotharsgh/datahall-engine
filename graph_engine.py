@@ -322,6 +322,20 @@ class Graph:
         n.value = value
         self._mark_dirty(name)
 
+    def fix(self, name, value, source):
+        """Give a node a value of its own in place of its formula, as when a person types a size that follows from others.
+
+        Args:
+            name: The node's name.
+            value: Its value, in its declared unit.
+            source: Where the value comes from.
+        """
+        n = self.nodes[name]
+        if n.formula:
+            n.formula, n.deps, n.inputs, n.category, n.source = "", [], {}, "criterion", source
+            n.dirty = False
+        self.set(name, value)
+
     def _mark_dirty(self, name):
         """Mark every node downstream of `name` for recomputation."""
         for n in self.dependents(name):
@@ -569,7 +583,8 @@ def build_graph(doors=None, windows=None, catalog=None, project=None):
         project: The name of its folder in projects/; None for the sample project.
 
     Returns:
-        A Graph with every rule file's nodes, its `show` set from the display settings.
+        A Graph with every rule file's nodes, its `show` set from the display settings, and its rooms and yards that
+        size themselves sized for the project's own load.
 
     Raises:
         ValueError: If there is no such project, a rule file or the settings file is
@@ -577,7 +592,11 @@ def build_graph(doors=None, windows=None, catalog=None, project=None):
     """
     from project import project_folder
     from rules import load_rules        # imported here: rules.py imports Graph from this file
-    return load_rules(doors=doors, place=project_folder(project) if project else None, windows=windows, catalog=catalog)
+    g = load_rules(doors=doors, place=project_folder(project) if project else None, windows=windows, catalog=catalog)
+    if g.project and g.layout:
+        from engines import fit_sizes
+        fit_sizes(g.project, g)
+    return g
 
 
 

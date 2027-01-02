@@ -14,8 +14,9 @@ yards:                          # the only places equipment may stand outside. l
     side: outside_x0
     beside: electrical          # centered on this room
     from_building: 54 ft        # room to drive between, and for the chiller yard round the corner to line up with its room
-    length: 144 ft              # one row of blocks
-    width: 110 ft               # a transformer, a generator and outdoor switchgear for each block
+    length: needed              # one row of blocks as far as at_most goes, then another behind it
+    at_most: {length: 150 ft}
+    width: needed               # a transformer, a generator and outdoor switchgear for each block
     clear_around: 12 ft         # inside the yard, round the equipment: to work and bring in small equipment
     walls: 3                    # the open side faces the building; noted, not drawn yet
   - name: chiller_yard
@@ -24,8 +25,9 @@ yards:                          # the only places equipment may stand outside. l
     beside: mechanical          # straight out from it, or as near as `apart` allows
     apart: 30 ft                # from any other yard, so a truck crane or a telehandler can pass between them; TBD civil engineer
     from_building: 40 ft
-    length: 134 ft              # two rows of units, dry coolers in both if it comes to that, and an aisle that points at the building
-    width: 112 ft               # six units side by side on each side of an aisle
+    length: needed              # two rows of units, dry coolers in both if it comes to that, and an aisle that points at the building
+    at_most: {length: 134 ft}
+    width: needed               # six units side by side on each side of an aisle
     clear_around: 12 ft         # the chiller's maker gives the real one, so hot air isn't drawn back in
     walls: 3
 

@@ -48,6 +48,7 @@
 - **Drawing standard as data.** Layer colors, opacity, outlines, which check turns a layer red, and the dimension style live in `standards/drawing.yaml`, validated like the rule files and shared by both viewers.
 - **Design studio (Streamlit).** Controls rerun the engine live; results, checks, the 3D viewer and a calculation package download for the scenario. The sidebar has a collapsible section per discipline, built from `standards/studio.yaml`: which inputs get a slider or a pick-one control, with each slider's range in US or SI units, and bar-size pickers (#3 to #8, from the rebar catalog) for the slab, footing and tie bars. A picked size changes the bar's diameter and weight and everything downstream, and the calculation package marks it as a studio pick. Adding a control is a line of YAML, checked against the rule files.
 - **Room and yard sizes.** Under Schedules in the studio's sidebar, type a new length or width for a room or a yard: the walls, doors, yards, routes and both engines' equipment follow, and the checks say what fits.
+- **Rooms and yards that size themselves.** The electrical, mechanical and UPS rooms and both yards are as big as their equipment needs, rounded up to 6 in, and the building and its slab follow. Change the load or the battery time and the walls move. Type a size and it stays fixed; the checks then say whether everything fits.
 - **Door schedule.** Under Schedules in the studio's sidebar, every door in a table: move, resize, add or delete one and the drawing, checks and report follow. Adding a door offers only rooms that share a wall and says how big a door fits there as it is typed, keeping the trim and some finished wall clear of the side walls (8 in, set in `rules/architectural.yaml`). Inside doors open into the room you reach from the lobby and outside doors open out, unless the schedule says otherwise; the studio works out the hand (LH, RH, LHR, RHR), the drawing shows each swing, and doors that hit each other or a wall fail by name. An entry can also be a roll-up door, or an open side with no door. An edit that can't work (a deleted door a delivery needs) says why, and the last doors that worked stay on screen. A new door starts at the default size in the rule file, with a sketch of where it lands in its wall. Tick a door in the table and *Edit door* opens the same fields filled in, to move it to another wall or change anything about it; *Delete door* names the ticked doors and asks before they go. The drawing follows the fields while a door or window is added or edited, before anything is saved. Undo and redo step through every change. On your own computer, *Save to project* writes the project's `doors.yaml`, changing only the lines of doors that changed so comments stay; the online studio offers that file as a download instead. The page is public, so a length takes a plain measurement only, never a formula.
 - **One form for every discipline.** Each discipline's engine sends a YAML file in the same form: *items* (chillers, transformers, switchgear) as boxes with what they give and need, and *runs* (pipes, duct banks, busway) along a path. `coordination.py` joins the files with the building and finds what no single discipline can see in its own: a chilled water pipe through a duct bank, equipment nothing feeds, equipment or a low pipe in front of a door, a run through the racks or one that stops short of what it serves, racks without enough power or cooling, a buried run too shallow or too close to another, a pipe through the footing. Files hold measurements only, never formulas, so a file from someone else can't run code. The distances are in `templates/template.yaml`, each with its source.
 - **Site layout.** A project's `site.yaml` says where things go outside: yards for generators and chillers, a concrete pad at the truck door to keep clear, and buried routes, with open gravel for trucks everywhere else. A route names its yard, its room and what runs in it side by side; the engine works out the path, keeping each service's order and working space through every turn, deep enough for trucks to pass over. Equipment outside a yard or too near its yard's edge fails, and so do routes that run into each other. It all moves with the building, and the viewer draws it.
@@ -153,6 +154,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `docs/connecting_an_engine.md` | How an engine outside this repo connects: the file it reads and the file it writes |
 | `symbols.py` | The marks on equipment in the drawing: fans, pumps, generators, transformers |
 | `catalog/pipe_us.yaml`, `catalog/breakers_us.yaml` | US steel pipe by nominal size (ASME B36.10M); standard breaker ratings (NEC 240.6) |
+| `fitting.py` | Rooms and yards that size themselves to what stands in them |
 | `workflow.py` | Who can start, what is assumed, owed and out of date; schedules made from the designs; the joined report |
 | `coordination.py` | The form every discipline sends its design in, its reader, and the checks across disciplines when they are joined |
 | `engines/rack_water.py` | The mechanical stand-in's cooling units in the data hall, and the water to the racks |
@@ -179,7 +181,7 @@ Lengths in ft-in show under 12" in inches (8", 5/8") and from 12" up in feet and
 | `web/scene.json` | Baseline scene, written by `python view.py` |
 | `app.py` | Design studio (Streamlit): discipline sections of controls, results, checks, 3D viewer, calculation package download |
 | `standards/studio.yaml`, `studio.py` | Which inputs get studio controls, per discipline, with slider ranges per display system and bar-size pickers; validated against the rule files |
-| `tests/` | pytest suite, 1214 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
+| `tests/` | pytest suite, 1232 tests: engine behavior, worked examples from the rule files, rule-file and drawing-standard validation, layout, dimensions, scene, viewer embedding, checks and reports |
 | `calc_report.md` | Calculation package for the baseline design |
 
 
@@ -204,7 +206,7 @@ python -m pytest --all --cov --cov-report=term-missing    # Test for code covera
 
 - [x] Dependency graph with traceability and calculation report
 - [x] Design agent with grounded what-ifs and scenario reports
-- [x] Test suite (1214 tests, run on every push)
+- [x] Test suite (1232 tests, run on every push)
 - [x] Rule files per discipline, schema validation, worked-example tests
 - [x] Check nodes (pass/fail limits) in reports and the agent
 - [x] CI with GitHub Actions

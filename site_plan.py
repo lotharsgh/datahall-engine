@@ -9,13 +9,13 @@ Files hold measurements only, never formulas. x, y and z are the building's (see
 """
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 import solids
 from project import first_problem, load_project
-from rooms import SIDES
+from rooms import SIDES, START
 from units import amount, read_yaml
 
 SITE_FILE = "site.yaml"                              # in the schedules folder
@@ -63,11 +63,25 @@ class Area(Strict):
         return self
 
 
+NEEDED = "needed"                                    # a yard's length or width left to what stands in it
+
+
 class Yard(Area):
     """Where outdoor equipment stands."""
+    needed: list[str] = []                           # which of its sizes are, filled in here
+    at_most: dict[Literal["length", "width"], Length] = {}     # how far it may go before another row goes behind the first
     from_building: Length = Field(ge=0)              # to its near edge
     clear_around: Length = Field(default=0.0, ge=0)
     walls: int = Field(default=0, ge=0, le=4)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _left_open(cls, data):
+        """Give a size that says `needed` one to start from; fitting.py works out the real one."""
+        if not isinstance(data, dict):
+            return data
+        sizes = [s for s in ("length", "width") if data.get(s) == NEEDED]
+        return data | {s: START for s in sizes} | ({"needed": sizes} if sizes else {})
 
 
 class KeepClear(Area):

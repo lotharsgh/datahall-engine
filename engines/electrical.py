@@ -12,13 +12,14 @@ import math
 from functools import lru_cache
 from pathlib import Path
 
-from engines.common import along_walls, both_ways, door_fronts, fair, grown, ranks, rooms_for, row, says, size, sizing, slots, span
+from engines.common import along_walls, both_ways, door_fronts, fair, grown, inside, least_room, ranks, resized, rooms_for, row, says, size, sizing, slots, span
 from engines.wiring import NoRoom, Unit, dc, wire
 from rooms import SIDES
 from units import in_mw, read_yaml
 
 RULES = Path(__file__).with_suffix(".yaml")
 TRIES = 10                                           # the most blocks to add when loads don't divide evenly
+LONGER = 15.0                                        # m: the most that doors can add to a room
 BESIDE_BANKS = 0.6                                   # m: between the outer duct banks and the side walls, clear of the footings
 BREAKERS = Path(__file__).parent.parent / "catalog" / "breakers_us.yaml"
 SOURCE = "Electrical stand-in engine: simplified, not for design"
@@ -113,10 +114,17 @@ def ups_rows(v, g, homes, fronts, total, on_pad, heat):
         for rows in range(1, max(1, int((deep + back + 1e-6) // (wide + back))) + 1):
             first, mine = low + (deep - rows * wide - (rows - 1) * back) / 2, []
             walk = [(begin + long - v("ups_walk_m"), begin + long) if at_end else (begin, begin + v("ups_walk_m"))] if rows > 1 else []
+            def stretch(n, kind):
+                """What a row's units of one kind take across the room, with those back to back with them in the next row: they share a pad."""
+                other, unit = n + (1 if (n % 2 == 0) == (kind == "battery") else -1), (ups if kind == "ups" else battery)[1]
+                begins = first + n * (wide + back) + (0.0 if (n % 2 == 0) == (kind == "ups") else wide - unit)
+                if not 0 <= other < rows:
+                    return begins, unit
+                return (begins if other > n else begins - back - unit), 2 * unit + back
             for n in range(rows):
                 start = first + n * (wide + back)
                 here = {"ups": start, "battery": start + ups[1] + aisle} if n % 2 == 0 else {"battery": start, "ups": start + battery[1] + aisle}
-                stands = [(here["ups"], ups[1]), (here["battery"], battery[1])]                 # a door's floor may reach into the aisle, but not under them
+                stands = [stretch(n, "ups"), stretch(n, "battery")]                 # a door's floor may reach into the aisle, but not under them
                 shut = walk + [(a, a + d) for f in doors for a, d in [span(f, along)] if any(span(f, axis)[0] < s + t and s < sum(span(f, axis)) for s, t in stands)]
                 fits = [at for at in slots(begin, begin + long, each, v("ups_gap_m"), shut, total) if at + each <= begin + long + 1e-6]
                 mine.append({"name": name, "axis": axis, "begin": begin, "long": long, "at": here, "shut": shut, "holds": len(fits), "count": 0, "toward": 1 - n % 2})
@@ -207,7 +215,7 @@ def grown_rules(read, g, by, extra):
     return sizing(RULES, "electrical", more, {kind: unit.name for kind, unit in g.picked.items()}, {"more_blocks": g.get("more_blocks") + extra})
 
 
-def space_for(v, later, least, inputs, route, yard, counts, homes):
+def space_for(v, later, least, inputs, route, yard, counts, homes, boards_in, ups_in, short):
     """The least room the blocks need in the yard and the rooms, now and grown: entries for the design's `space`.
 
     Args:
@@ -216,6 +224,8 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
         route: The duct banks', with the yard's name and the electrical room's.
         counts: How many blocks stand in each row of the yard; more blocks take more rows of as many.
         homes: The UPS rooms.
+        boards_in, ups_in: Whether the boards, and the UPS units, all go in a room with these doors: called with (room, its doors).
+        short: How much longer than it is the electrical room has to be for the busways, in m.
     """
     pitch, gap, depths, lane = yard_rows(v)
     deep = lambda rows: rows * (sum(depths) + 2 * gap) + (rows - 1) * lane + 2 * yard["clear_around"]
@@ -230,7 +240,12 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
         """(along the wall the duct banks come in by, in from it): the banks side by side, and the boards on the far wall."""
         banks, boards = v("blocks") * v("bank_width_m") + (v("blocks") - 1) * apart + 2 * BESIDE_BANKS, v("blocks") * (v("board_width_m") + v("board_gap_m")) + 2 * v("board_wall_gap_m")
         return max(banks, boards), comes_up + v("bank_width_m") / 2 + v("board_front_m") + v("board_length_m") + v("board_wall_gap_m")
-    found.append(both_ways(route["to"], entry[0] == "x", electrical(v), electrical(later), "the duct banks side by side and a row of boards facing them; doors take more"))
+    now, then, size = electrical(v), electrical(later), "length" if entry[0] == "x" else "width"
+    other = "y" if entry[0] == "x" else "x"
+    narrow = resized(home, door_fronts(inputs, route["to"]), other, min(now[0], span(home, other)[1]))
+    deep = least_room(*narrow, entry[0], now[1], now[1] + LONGER, boards_in)
+    now = now[0], max(deep, home[size] + short if short > 0 else 0.0)
+    found.append(both_ways(route["to"], entry[0] == "x", now, tuple(max(pair) for pair in zip(now, then)), "the duct banks side by side and a row of boards facing them, clear of the doors, and the busways over them; later, doors take more"))
 
     if homes:                                        # all of them in the first room
         name, room = homes[0]
@@ -248,8 +263,14 @@ def space_for(v, later, least, inputs, route, yard, counts, homes):
             return rows
         fits = [r for r in range(1, 100) if ups(v, r)[1] <= wide + 1e-6 and ups(v, r)[0] <= long + 1e-6]
         now, then = fits[0] if fits else rows_for(v), max(rows_for(later), rows_for(least))
-        found.append(both_ways(name, room["length"] <= room["width"], ups(v, now), tuple(max(pair) for pair in zip(ups(later, then), ups(least, then))),
-                               f"{v('blocks') * v('ups_per_block'):.0f} UPS units in {now} row{'s' * (now > 1)} facing their batteries, later {later('blocks') * later('ups_per_block'):.0f} in {then}; doors take more"))
+        runs = "y" if room["length"] <= room["width"] else "x"                        # the way the rows go
+        as_wide = lambda across: resized(room, door_fronts(inputs, name), "x" if runs == "y" else "y", across)
+        down = lambda rows: least_room(*as_wide(ups(v, rows)[1]), runs, ups(v, rows)[0], ups(v, rows)[0] + LONGER, ups_in)
+        if fits and down(now) > long + 1e-6 and now + 1 in fits:                       # the doors leave too little of each row
+            now += 1
+        needs = down(now), ups(v, now)[1]
+        found.append(both_ways(name, runs == "y", needs, tuple(max(pair) for pair in zip(ups(later, then), ups(least, then))),
+                               f"{v('blocks') * v('ups_per_block'):.0f} UPS units in {now} row{'s' * (now > 1)} facing their batteries, clear of the doors, later {later('blocks') * later('ups_per_block'):.0f} in {then}; doors take more"))
     return found
 
 
@@ -364,8 +385,9 @@ def design(data):
     if entry[0] == "y":
         banks = {"x": route["comes_up"]["x"] - whole / 2, "y": route["comes_up"]["y"] - v("bank_width_m") / 2, "length": whole, "width": v("bank_width_m")}
     beside = "y" if entry[0] == "x" else "x"
-    boards = along_walls(home, [(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
-                         v("board_wall_gap_m"), v("board_front_m"), [*fronts(route["to"]), banks], room=route["to"], bottom=on_pad)
+    boarded = lambda doors, banks: ([(entry[0], 1 - entry[1]), (beside, 1), (beside, 0)], "DB", "panel", blocks, size(v, "board"), v("board_gap_m"),
+                             v("board_wall_gap_m"), v("board_front_m"), [*doors, banks])
+    boards = along_walls(home, *boarded(fronts(route["to"]), banks), room=route["to"], bottom=on_pad)
 
     side = 1
     if racks and len(homes) == 1 and units and all(u["room"] == homes[0][0] for u in units):
@@ -410,18 +432,27 @@ def design(data):
 
     runs = [{"id": f"BANK-{n + 1}", "type": "duct bank", "from": f"SG-{n + 1}", "to": route["to"], "route": name, "width": v("bank_width_m"),
              "height": v("bank_height_m"), "assumption": f"{v('conduits')} conduits, 4 in"} for n in range(blocks)]
-    wiring, unsettled = [], []
+    wiring, unsettled, short = [], [], 0.0
     for battery, cut, ups in zip(cells, cuts, units):
         wiring += dc(v, battery, cut, ups, ups["front"]["side"][0], project["pad_height"] + v("ups_height_m"))
     if homes and racks:
         try:
             wiring += busway(g, inputs, units, each, racks_on, live, racks, homes, route, banks, space, kept, side)
         except NoRoom as e:
+            short = e.short
             unsettled.append(f"the busway from the duct banks to the UPS units and the racks isn't drawn: {e}")
     times = project["power_growth"]
     later = [grown_rules(read, g, times, extra).get for extra in (1, 0)] if times > 1 else [v, v]
     more = int(later[0]("blocks") - blocks)
+    with_pads = lambda doors: [grown(f, project["pad_edge"]) for f in doors]
+    along = "y" if entry[0] == "x" else "x"
+    def boards_in(room, doors):
+        """The boards all go in, with the duct banks in the middle of their wall again."""
+        low, long = span(room, along)
+        at = banks | {along: low + long / 2 - whole / 2}
+        return inside(along_walls(room, *boarded(with_pads(doors), at)), room)
+    ups_in = lambda room, doors: inside([i for of in ups_rows(v, g, [(homes[0][0], room)], lambda _: with_pads(doors), blocks * each, on_pad, heat) for i in of], room)
     return {"discipline": "electrical", "source": SOURCE, "status": "preliminary", "made_from": data["version"],
             "assumption": f"{in_mw(v('total_kw'))} running; {v('site_a'):,.0f} A from the utility at {project['utility_voltage'] / 1000:g} kV",
             "items": [i for rank in ranked for i in rank] + units + cells + cuts + boards, "runs": runs + wiring, "feeds": feeds, "schedules": {"panel": rows},
-            "space": space_for(v, *later, inputs, route, yard, counts, homes)} | ({"later": [{"kind": "duct banks", "more": more, "like": [r["id"] for r in runs], "note": f"from {route['from']} to {route['to']}"}]} if more > 0 else {}) | ({"problems": problems} if problems else {}) | ({"unsettled": unsettled} if unsettled else {})
+            "space": space_for(v, *later, inputs, route, yard, counts, homes, boards_in, ups_in, short)} | ({"later": [{"kind": "duct banks", "more": more, "like": [r["id"] for r in runs], "note": f"from {route['from']} to {route['to']}"}]} if more > 0 else {}) | ({"problems": problems} if problems else {}) | ({"unsettled": unsettled} if unsettled else {})
