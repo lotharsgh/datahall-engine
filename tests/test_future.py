@@ -87,6 +87,16 @@ def test_a_yard_must_have_ground_to_grow_over(tmp_path):
     assert {"engines", "ups_hall"} <= blamed and "fits now, too small later" in space_table(model)
 
 
+def test_future_runs_are_drawn_apart_from_todays():
+    from view import equipment_layers
+    g = build_graph()
+    model = Joined(run(g.project, g), g, g.project)
+    layers = {l["name"]: l for l in equipment_layers(model)[0]}
+    now, later = layers["chilled_water_supply"], layers["chilled_water_supply_later"]
+    assert later["label"].endswith("(future)") and later["opacity"] < 1 == now["opacity"] and later["color"] != now["color"]
+    assert all("future" in tip[0] for tip in later["tube_tips"]) and not any("future" in tip[0] for tip in now["tube_tips"])
+
+
 def test_what_growth_adds_underground_is_listed(tmp_path):
     p, g = hall(tmp_path / "hall", 10000, future={"design_for_it": True, "power_and_cooling": POWER, "stubbed_in": ["duct banks"]})
     words = future_words(Joined(run(p, g), g, p))

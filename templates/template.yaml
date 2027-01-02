@@ -113,6 +113,10 @@ pulled:                         # what wire is pulled through after it is in pla
   kinds: [conduit, duct bank]
   most: most_bends              # under defaults: quarter bends from one place to pull at to the next; end the run at a pull box for more
 
+straight:                       # buried runs that should not step sideways a little with two square turns: things at their ends should line up instead
+  kinds: [chilled water supply, chilled water return, warm water supply, warm water return, duct bank]
+  less_than: short_step         # under defaults: a longer way over is taken as needed
+
 overhead:                       # who hangs where, from the trusses down
   depth: busway_zone            # under defaults: how far down the top layer goes
   on_top: [busway, cable tray, conduit]     # what may hang in it; all else hangs below
@@ -128,6 +132,7 @@ defaults:                       # the usual values; a project changes one by nam
   utility_voltage: {value: 14.4 kV, is: voltage, assumption: "between phases, from the utility", source: "TBD: utility company"}
   door_clear: {value: 3 ft, is: length, assumption: "floor kept clear in front of a door, or its swing when that is more", source: "TBD: architect"}
   most_bends: {value: 4, is: count, assumption: "quarter bends, 360 degrees in all, between places to pull wire from, such as a pull box or a conduit body with a cover", source: "NEC 344.26, 352.26 and 358.26"}
+  short_step: {value: 10 ft, is: length, assumption: "a run that moves over less than this with two 90s has a needless pair: they slow the water and the work, and moving a yard, a row or a trench saves them", source: "project requirement; TBD: mechanical engineer for the distance"}
   elbow_radius: {value: 1.5, is: factor, assumption: "pipe diameters from the middle of a pipe down to the end of its elbow: a long-radius 90", source: "ASME B16.9; taken on the outside of the insulation"}
   straight_to_ceiling: {value: 4 in, is: length, assumption: "straight pipe from the elbow to the false ceiling, so it goes through the tile as a clean circle", source: "TBD: mechanical engineer"}
   busway_zone: {value: 15 in, is: length, assumption: "straight under the trusses, for busway and conduit; pipes hang below it, so a leak can't drip on them", source: "TBD: electrical and mechanical engineers"}

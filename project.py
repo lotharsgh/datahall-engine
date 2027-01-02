@@ -79,6 +79,12 @@ class Pulled(Strict):
     most: Name | None = None                         # a count under defaults
 
 
+class Straight(Strict):
+    """What should run straight, and how far over it may move before two square turns are taken as needed."""
+    kinds: list[str] = []
+    less_than: Name | None = None                    # a length under defaults
+
+
 class Turn(Strict):
     """What a pipe takes to turn down through a false ceiling, by the names under defaults."""
     elbow: Name                                      # its radius, in pipe diameters
@@ -103,6 +109,7 @@ class Template(Strict):
     outage: Outage = Outage()
     overhead: Overhead = Overhead()
     pulled: Pulled = Pulled()
+    straight: Straight = Straight()
     most_loaded: dict[str, Name] = {}                # {kind of item: the share of its rating that may be drawn, under defaults}
     defaults: dict[Name, Default] = {}
 
@@ -138,6 +145,11 @@ class Template(Strict):
             for n in (rule.cover, rule.apart):
                 if n is not None and (n not in self.defaults or self.defaults[n].is_ != "length"):
                     raise ValueError(f"buried: {kind}: '{n}' is not a length under defaults")
+        if self.straight.kinds and (self.straight.less_than not in self.defaults or self.defaults[self.straight.less_than].is_ != "length"):
+            raise ValueError(f"straight: '{self.straight.less_than}' is not a length under defaults")
+        for kind in self.straight.kinds:
+            if self.output_of(kind) is None:
+                raise ValueError(f"straight: '{kind}' is not a kind under made_of")
         for kind in self.pulled.kinds:
             if kind not in kinds:
                 raise ValueError(f"pulled: '{kind}' is not a kind under made_of")

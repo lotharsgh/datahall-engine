@@ -53,6 +53,23 @@ def _most(g, place, size):
     return limits.get(size) or min([START, *limits.values()])
 
 
+def _slide(g, lines):
+    """Slide the yards so their runs leave them in line with the room they go to: {yard: how far along it, or None for halfway}."""
+    if g.site:
+        g.site = g.site.model_copy(update={"yards": [y.model_copy(update={"line_up": lines.get(y.name)}) for y in g.site.yards]})
+
+
+def _line_up(g, designs):
+    """Slide the yards to where the designs say their runs leave them: True when one moved. One with a size someone gave stays centered."""
+    if not g.site:
+        return False
+    want = {s.place: s.runs_leave for d in designs for s in d.space if s.runs_leave}
+    lines = {y.name: want.get(y.name) if "length" in y.needed else None for y in g.site.yards}
+    moved = any(abs((lines[y.name] or 0.0) - (y.line_up or 0.0)) > 1e-3 for y in g.site.yards)
+    _slide(g, lines)
+    return moved
+
+
 def _past(g, designs):
     """How far what stands in each place goes past its end, along x and along y: {place: [m, m]}."""
     from site_plan import SitePlan
@@ -84,7 +101,7 @@ def _ways(g, place):
 def _key(project, g, sent):
     """What the sizes depend on: every input, the layouts, the project and the designs that arrived."""
     ours = {f"{p}_needs_{s}_m" for p, s in places(g)}
-    yards = [y.model_dump(exclude=set(y.needed)) for y in g.site.yards] if g.site else None
+    yards = [y.model_dump(exclude={*y.needed, "line_up"}) for y in g.site.yards] if g.site else None
     site = g.site.model_dump(exclude={"yards"}) if g.site else None
     doors = {k: repr(d) for k, d in g.access.doors.items()} if g.access else None
     nodes = tuple((n, node.formula or repr(node.value)) for n, node in g.nodes.items() if n not in ours)
@@ -106,11 +123,14 @@ def fit(project, g, sent, design_all):
     key = _key(project, g, sent)
     if key in _known:
         _known.move_to_end(key)
-        put(g, _known[key])
+        needs, lines = _known[key]
+        put(g, needs)
+        _slide(g, lines)
         return
     step = g.get("size_step_m")
     fine = lambda metres: max(step, CLOSE * metres)
     up = lambda metres: math.ceil(metres / step - SMALL) * step
+    _slide(g, {})
     for _ in range(3):                               # where one starts may hang on another: a room's most may end where another does
         put(g, {(p, s): _most(g, p, s) for p, s in todo})
     low, fits, more = {}, {}, {}                       # {(place, size): the most that was too small, the least that was enough}
@@ -120,6 +140,7 @@ def fit(project, g, sent, design_all):
         for s in (s for d in designs for s in d.space):
             for size in ("length", "width"):
                 space[s.place, size] = max(space.get((s.place, size), 0.0), getattr(s, size))
+        moved = _line_up(g, designs)
         past, new = _past(g, designs), {}
         for place, size in todo:
             at, least = now[place, size], up(space.get((place, size), now[place, size]))
@@ -137,9 +158,9 @@ def fit(project, g, sent, design_all):
             if least > at + SMALL:                   # its engine asks for more than it has
                 low[place, size], new[place, size] = at, least
                 fits.pop((place, size), None)
-        if all(abs(new[k] - now[k]) < SMALL for k in todo):
+        if not moved and all(abs(new[k] - now[k]) < SMALL for k in todo):
             break
         put(g, new)
-    _known[key] = sizes(g)
+    _known[key] = sizes(g), {y.name: y.line_up for y in g.site.yards} if g.site else {}
     while len(_known) > KEPT:
         _known.popitem(last=False)

@@ -86,6 +86,13 @@ def test_a_second_row_goes_behind_one_as_long_as_it_may_be():
     assert g.get("ups_battery_y_end_m") <= g.get("data_hall_y_end_m") + 1e-6
 
 
+@pytest.mark.parametrize("mw", [2, 10, 20])
+def test_the_mains_leave_the_yard_with_no_step_sideways(mw):
+    _, model = at(mw)
+    mains = [r for r in model.runs if r.id.endswith("-H") and r.type.startswith(("chilled", "warm"))]
+    assert mains and all(model.bends(r) == 0 for r in mains)
+
+
 def test_a_size_someone_types_stays():
     g = build_graph()
     sizes.resize(g, {("rooms", "ups_battery"): {"width": "60 ft", "length": "29 ft"}, ("yards", "generator_yard"): {"length": "150 ft"}})

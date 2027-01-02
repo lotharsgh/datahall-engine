@@ -48,6 +48,13 @@ class FailStyle(Strict):
     label_suffix: str
 
 
+class LaterStyle(Strict):
+    """What is put in the ground now for a later phase."""
+    color: Color = "#A3A3A0"
+    opacity: float = Field(default=0.45, gt=0, le=1)
+    label_suffix: str = " (future)"
+
+
 class DimensionStyle(Strict):
     color: Color
     text_px: int = Field(gt=0)                     # label size on screen
@@ -113,6 +120,7 @@ class Drawing(Strict):
     equipment: dict[str, Equipment] = {}           # kind of item or run -> its style
     dimensions: DimensionStyle
     fail: FailStyle
+    later: LaterStyle = LaterStyle()
     rebar: Rebar | None = None                     # none: rebar as lines only
     wireframe: Wireframe | None = None             # optional dark theme, switched in the viewer
     default_theme: Literal["drawing", "wireframe"] = "drawing"

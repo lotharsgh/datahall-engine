@@ -1,0 +1,40 @@
+# What has been learned about a good layout, so that it isn't lost when something else changes. Each lesson names
+# the tests that fail when it is broken; tests/test_lessons.py checks that they are there. An engine, or an agent
+# that proposes layouts, reads this first. Add one for every lesson, with its test.
+lessons:
+  - lesson: No needless 90s. A buried pipe or duct bank that moves over only a little should have its ends lined up instead.
+    why: They slow the water and the construction.
+    kept_by: [test_the_mains_leave_the_yard_with_no_step_sideways, test_a_short_step_sideways_is_found, test_pipes_step_sideways_only_when_the_aisle_cannot_line_up]
+  - lesson: The busways into the UPS units lie in order and never cross.
+    why: Crossings need height and more bends.
+    kept_by: [test_the_ways_in_are_in_order_and_never_cross, test_they_never_cross_in_other_buildings]
+  - lesson: The UPS farthest down the room feeds the farthest racks.
+    why: The runs nest instead of crossing.
+    kept_by: [test_the_farthest_ups_feeds_the_farthest_racks]
+  - lesson: The UPS room is next to the electrical room, so its feeders are short and none goes over the racks.
+    why: Less busway.
+    kept_by: [test_a_ups_room_next_to_electrical_keeps_the_busway_short]
+  - lesson: More than four 90s in a run of conduit needs a pull box.
+    why: Wire can't be pulled through more.
+    kept_by: [test_too_many_bends_in_conduit_need_a_pull_box]
+  - lesson: At least 4 ft above the data hall's false ceiling. Trusses are never lowered for it.
+    why: Room for busway, pipes, air, lights and sprinklers.
+    kept_by: [test_four_feet_are_kept_above_the_ceiling]
+  - lesson: Pipes hang below the busway.
+    why: A leak can't drip on it.
+    kept_by: [test_busway_hangs_on_top_and_pipes_below_it, test_a_run_in_the_others_layer_is_found]
+  - lesson: A pipe over the ceiling is high enough for an elbow and a straight piece through the tile.
+    why: It goes through as a clean circle.
+    kept_by: [test_pipes_over_the_hall_can_turn_down_through_its_ceiling, test_the_pipes_to_a_cdu_come_straight_down_through_the_ceiling]
+  - lesson: No transformer, generator, switchgear or UPS carries more than 80% of its rating.
+    why: A common design margin.
+    kept_by: [test_nothing_is_loaded_past_the_projects_share]
+  - lesson: Rooms, yards and the slab follow their equipment, and doors stay clear when they do.
+    why: A change in one place must not break another.
+    kept_by: [test_everything_fits_at_any_load_and_battery_time, test_the_slab_follows_the_rooms, test_the_stand_ins_equipment_leaves_every_door_clear]
+  - lesson: The building may grow into its open ground. Nothing else may stand there.
+    why: The ground is kept for it.
+    kept_by: [test_open_ground_is_kept_clear_beside_the_hall, test_free_floor_is_used_before_open_ground]
+  - lesson: UPS units and batteries can be worked on from the front.
+    why: Working space.
+    kept_by: [test_every_ups_and_battery_can_be_worked_on_from_the_front]

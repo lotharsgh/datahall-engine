@@ -240,12 +240,13 @@ def space_for(v, more, inputs, route, yard, units, bays):
         near = max(clear, strip_for(len(mains), max(mains.values()), v("cross_gap_m")))
         low = min([u.u for u in units] + [middle - aisle / 2 for middle, aisle in bays])
         high = max([u.u + u.long for u in units] + [middle + aisle / 2 for middle, aisle in bays])
-        return high - low + 2 * clear, max(u.w for u in units) + max(u.wide for u in units) - min(u.w for u in units) + near + clear      # units are spaced for the widest
+        straight = bays[0][0] - low + clear if len(bays) == 1 else None                       # where the aisle is, with the mains under it
+        return high - low + 2 * clear, max(u.w for u in units) + max(u.wide for u in units) - min(u.w for u in units) + near + clear, straight      # units are spaced for the widest
     if not units:
         return []
-    (a, b), (c, d) = extent(v, units, bays), extent(more.get, later, later_bays)
+    (a, b, straight), (c, d, _) = extent(v, units, bays), extent(more.get, later, later_bays)
     tell = lambda v: f"{v('dry_coolers'):.0f} dry coolers and {v('chillers'):.0f} chillers"
-    found = [{"place": route["from"], "length": a, "width": b, "later_length": c, "later_width": d, "why": f"{tell(v)}, later {tell(more.get)}"}]
+    found = [{"place": route["from"], "length": a, "width": b, "later_length": c, "later_width": d, "why": f"{tell(v)}, later {tell(more.get)}"} | ({"runs_leave": straight} if straight else {})]
 
     axis, end = SIDES[route["enters"]]
     comes_up = Room(room, route["enters"]).place(route["comes_up"]["x"], route["comes_up"]["y"])[1]

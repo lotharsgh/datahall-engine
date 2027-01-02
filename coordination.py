@@ -251,6 +251,7 @@ class Space(Strict):
     height: Length | None = Field(default=None, gt=0)
     later_length: Length | None = Field(default=None, gt=0)      # when the project has grown
     later_width: Length | None = Field(default=None, gt=0)
+    runs_leave: Length | None = Field(default=None, gt=0)          # of a yard: how far along it, from its low end, the middle of its buried runs leaves it
     why: Annotated[str, Field(max_length=300)] = ""
 
 
@@ -515,7 +516,7 @@ class Joined:
 
     @cached_property
     def _findings(self):
-        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0], *self._bends()]
+        return [*self._told(), *self._space(), *self._racks(), *self._cover(), *self._under(), *self._rooms(), *self._access(), *self._overhead(), *self._doors(), *self._site(), *self._ends(), *self._reaches(), *self._supply(), *self._future(), *self._outage()[0], *self._bends(), *self._sidesteps()]
 
     def to_settle(self):
         """What may be wrong, and can't be judged until someone gives a number: [Finding, ...]."""
@@ -537,6 +538,24 @@ class Joined:
         most = self.project.value(pulled.most)
         return [self.finding("too many bends", (r.id,), f"{self.label(r.id)} has {360 * n / 4:.0f} degrees of bends and may have {360 * most / 4:.0f} between places to pull wire from: put a pull box in it", self.points[r.id][0])
                 for r in self.runs if r.type in pulled.kinds for n in [self.bends(r)] if n > most + 0.01]
+
+    def _sidesteps(self):
+        """The buried runs that move over a little with two square turns, where lining up what they join would save both."""
+        straight, found = self.project.template.straight, []
+        if not straight.kinds:
+            return found
+        least = self.project.value(straight.less_than)
+        for r in (r for r in self.runs if r.type in straight.kinds):
+            points = self.points[r.id]
+            legs = [tuple(b - a for a, b in zip(p, q)) for p, q in zip(points, points[1:])]
+            for n, (into, over, on) in enumerate(zip(legs, legs[1:], legs[2:])):
+                wide, before, after = (math.hypot(*leg) for leg in (over, into, on))
+                if max(p[2] for p in points[n:n + 4]) > self.ground or not TOUCH < wide < least or min(before, after) < TOUCH or any(abs(leg[2]) > 0.1 * math.hypot(*leg) for leg in (into, over, on)):
+                    continue
+                dot = lambda a, b: sum(x * y for x, y in zip(a, b))
+                if dot(into, on) > 0.99 * before * after and abs(dot(into, over)) < 0.1 * before * wide:
+                    found.append(self.finding("needless bends", (r.id,), f"{self.label(r.id)} moves over {self.shown(wide)} with two 90s; line up what it joins and it runs straight", points[n + 1]))
+        return found
 
     def _outage(self):
         """Whether the racks are cooled while the batteries carry them: (what is wrong, what can't be judged yet)."""

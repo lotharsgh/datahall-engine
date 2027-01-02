@@ -525,7 +525,7 @@ def _tip(model, key, reasons):
     entry, us = model.entries[key], load_settings().display.system == "us"
     kind = entry.type.upper() if DRAWING.equipment[entry.type].label.isupper() else entry.type
     head = f"{key} ({kind}{f', {entry.model}' if getattr(entry, 'model', '') else ''}{', spare' if getattr(entry, 'spare', False) else ''})"
-    does = ["laid now for later, and capped"] if key in model.stubs else []
+    does = ["for the future: laid now and capped, connected to nothing"] if key in model.stubs else []
     for says in ("gives", "needs"):
         for what, kw in (getattr(entry, says).amounts() if hasattr(entry, says) else {}).items():
             tons = f" ({kw / KW_PER_TON:,.0f} tons)" if us and what == "cooling" and says == "gives" else ""
@@ -553,10 +553,12 @@ def equipment_layers(model):
     ends = Counter(tuple(round(c, 3) for c in p) for r in model.runs if r.diameter for p in (model.points[r.id][0], model.points[r.id][-1]))
     for key, entry in model.entries.items():
         style, group = DRAWING.equipment[entry.type], model.owner[key].replace("_", " ").capitalize()
-        failed = key in wrong
-        layer = layers.setdefault((entry.type, failed), {
-            "name": entry.type.replace(" ", "_") + "_failing" * failed, "label": style.label + DRAWING.fail.label_suffix * failed,
-            "color": DRAWING.fail.color if failed else style.color, "group": group, "opacity": 1.0, "failed": failed,
+        failed, later = key in wrong, key in model.stubs and key not in wrong
+        layer = layers.setdefault((entry.type, failed, later), {
+            "name": entry.type.replace(" ", "_") + "_failing" * failed + "_later" * later,
+            "label": style.label + DRAWING.fail.label_suffix * failed + DRAWING.later.label_suffix * later,
+            "color": DRAWING.fail.color if failed else DRAWING.later.color if later else style.color, "group": group,
+            "opacity": DRAWING.later.opacity if later else 1.0, "failed": failed,
             "outline": {"color": "#2C2C2A", "width": 1}, "boxes": [], "names": [], "tips": []})
         tip = _tip(model, key, wrong.get(key, []))
         if key in model.points and entry.diameter:   # a round one: a cylinder for each leg, and a ball at each bend and where two meet

@@ -145,7 +145,7 @@ equipment:                      # each kind of item or run in the disciplines' d
   rack water supply: {label: Racks' water supply, color: "#58B09C"}
   rack water return: {label: Racks' water return, color: "#2F6F62"}
   warm water supply: {label: Warm water supply, color: "#D9822B"}
-  warm water return: {label: Warm water return, color: "#B5442E"}
+  warm water return: {label: Warm water return, color: "#B8348C"}         # magenta: red is kept for fire pipes
   generator: {label: Generators, color: "#8E9A5B", symbol: generator}
   transformer: {label: Transformers, color: "#9A8F7A", symbol: transformer}
   switchgear: {label: Switchgear, color: "#A7A2B8"}
@@ -182,6 +182,11 @@ rebar:                          # bars at their true diameter when zoomed in clo
 fail:
   color: "#E24B4A"
   label_suffix: " (fails check)"
+
+later:                          # pipes and duct banks laid now for the project's growth, and capped
+  color: "#A3A3A0"              # one gray for all, so they don't read as today's
+  opacity: 0.45
+  label_suffix: " (future)"
 
 default_theme: drawing          # the viewer opens in this look; a button switches
 wireframe:                      # dark, glowing edges, ground grid: same design, different look

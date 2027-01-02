@@ -94,6 +94,11 @@ The engine counts and measures; how many exits, how far apart and how big a load
 
 Layout tests run on a frozen copy, `tests/data/sample_layout.yaml` (use `sample_graph()` from `tests/sample_design.py`), so the architect can move, add or delete rooms and doors in `rules/` without breaking a test. Never assert a room or door of the real layout. Tests of the studio page use `studio_page()` from the same file, which runs `app.py` on a frozen project in a temporary folder.
 
+## What has been learned
+`standards/design_lessons.yaml` lists what makes a good layout and the tests that guard each lesson. Read it before
+changing how anything is placed or routed. When someone points out a better way, add the lesson with a check or a
+test that fails without it, so a later change can't undo it unseen.
+
 ## Rooms and yards that size themselves
 `fitting.py` gives a room or a yard the size its equipment needs, so a change anywhere (the load, the battery time, a
 unit) moves the walls, the slab and the yards with it. In `layout.yaml` a size refers to what a room needs:

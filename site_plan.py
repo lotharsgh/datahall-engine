@@ -68,6 +68,7 @@ NEEDED = "needed"                                    # a yard's length or width 
 
 class Yard(Area):
     """Where outdoor equipment stands."""
+    line_up: Length | None = None                    # how far along it the middle of its runs leaves it, filled in by fitting.py; none: halfway
     needed: list[str] = []                           # which of its sizes are, filled in here
     at_most: dict[Literal["length", "width"], Length] = {}     # how far it may go before another row goes behind the first
     from_building: Length = Field(ge=0)              # to its near edge
@@ -261,7 +262,8 @@ class SitePlan:
         """An area's Rect, its near edge `out` from the building."""
         if a.beside:
             lo, hi = self._room_span(a.beside, a.side)
-            start = self._clear_of_others(a, (lo + hi - a.length) / 2)
+            middle = getattr(a, "line_up", None)
+            start = self._clear_of_others(a, (lo + hi) / 2 - (a.length / 2 if middle is None else middle))          # its runs go straight in, with no step sideways
         else:
             start, length = self._spans[a.next_to]
             start = start + length + a.apart if SIDES[a.toward][1] else start - a.apart - a.length
